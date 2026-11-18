@@ -1156,7 +1156,7 @@ with such a change not applied asks first, since it changes the game for everyon
 | Setting | Default | What it does |
 |---|---|---|
 | `LootShareMode` / `DoubleItemsEnabled` | `ScaleWithPlayers` / on | Taking a hideout furnace fuel (odd mushrooms, odd meat, red eggs, embryos, dead rats, fish, insects, the large odd mushrooms, and any item vanilla flags as an experience item) gives the taker the stack multiplied by party size (the extra goes straight into the taker's bag; the container loses only the real stack, first come first served, so the first taker carries the whole party's share). Only world containers and creature bodies count. Not scaled: wood, nails, regular dog meat, unique items, items players put in containers, players' drops (also after a reload), a player's death bag, and the trade, crafting and oven panes (an item taken back out of the Sell tray is the player's own). |
-| `NamedNpcScaleEnabled` / `NamedNpcAllowlist` | on / `ChomperBlack` | In dreams only, one extra black chomper per extra player, spawned around the original when it first appears and fighting with it. Night hideout monsters are not scaled. |
+| `NamedNpcScaleEnabled` / `NamedNpcAllowlist` | on / `ChomperBlack` | In dreams only, one extra black chomper per extra player, spawned around the original when it first appears and fighting with it. |
 | `FriendlyFireEnabled` | on | See [section 9](#9-player-combat-and-friendly-fire). |
 | `MaxPeerDamage` | 200 | Upper bound on one client-reported hit (anti-grief). |
 | `NightMonsterMultiplier` | x1 | Host settings > Night monsters (x1 to x10). Each hideout's night monsters: how many of each kind may be out at once and the pace they come at, times this. Read live by the host (the only one who spawns them), so it can be changed before hosting or mid-night. Worms, shadows and night events stay vanilla. |
@@ -1164,10 +1164,9 @@ with such a change not applied asks first, since it changes the game for everyon
 
 Other party-relevant rules that are not settings:
 
-- Creature health, damage and numbers are not scaled with party size (apart from
-  the dream chompers). The night monster count is the host's own choice; it follows
-  party size only with Night monsters per player on, and then counts the players
-  home in that hideout, not the whole party.
+- Creature health and damage are independent of party size. The host can scale
+  the number of allowlisted dream creatures with the party and night monsters
+  with the number of living players in each hideout.
 - Players in the level-up menu, a dialogue or the pause menu are protected because
   the world no longer pauses for them (it pauses only when everyone is in the pause
   menu).
