@@ -3,8 +3,17 @@
 ## Versioning
 
 The current product line is `0.9.x`. The plugin and display version are
-**0.9.3**. The current Horde wire protocol is **78**. Every install in a session
+**0.9.4**. The current Horde wire protocol is **78**. Every install in a session
 needs the same DLL; the protocol is checked on join.
+
+## 0.9.4 — night monsters scale per hideout by default
+
+- Night monsters now scale with the living players in each hideout by default.
+  At the base x1 setting, one player gets the vanilla spawn pace and per-kind
+  limit, two together get double, and three together get triple. If two players
+  share one hideout and a third stays elsewhere, the hideouts get x2 and x1
+  respectively. The host can still turn this off in Host settings. Existing
+  saved settings are retained (`ModConfig`, `CoopBalance`, `NightSpawnFlagPatch`).
 
 ## 0.9.3 — shared saves, death bags, and Chapter 2 travel
 

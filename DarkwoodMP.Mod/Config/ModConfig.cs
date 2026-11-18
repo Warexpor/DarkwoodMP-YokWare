@@ -290,7 +290,7 @@ namespace DWMPHorde.Config
                 "Host clamps peer-reported attack/FF damage to this max per hit (anti-grief). A per-peer budget (250 hits/s, burst 500; 4500 damage/s, burst 9000) caps sustained spam while a flamethrower on a pack or shotgun pellets still apply in full.");
             NightMonsterMultiplier = config.Bind("Gameplay", "NightMonsterMultiplier", 1f,
                 "Host: how many night monsters come to each hideout compared with vanilla (1 = vanilla, up to 10). Raises how many of each kind may be out at once and how fast they come. Also in Host settings, mid-game too.");
-            NightMonstersPerPlayer = config.Bind("Gameplay", "NightMonstersPerPlayer", false,
+            NightMonstersPerPlayer = config.Bind("Gameplay", "NightMonstersPerPlayer", true,
                 "Host: a hideout's night monsters also grow with the living players home in it: two players at home get twice as many, three three times, on top of NightMonsterMultiplier (together up to 10). Off: one player's share per hideout. Also in Host settings, mid-game too.");
             PeerMovementVolume = config.Bind("Gameplay", "PeerMovementVolume", 0.85f,
                 "Volume of other players' movement here (footsteps, clothes, dodge and landing steps), 0..1. Their other sounds (shots, hits, tools) stay at full volume.");

@@ -61,4 +61,12 @@ public class ConfigDocTests
         Assert.Matches(@"""LogRedactIPs"",\s*true", src);
         Assert.Matches(@"""ChatEnabled"",\s*true", src);
     }
+
+    [Fact]
+    public void NightMonstersDefaultToOneSharePerPlayer()
+    {
+        string src = TestPaths.Read("DarkwoodMP.Mod", "Config", "ModConfig.cs");
+        Assert.Matches(@"""NightMonsterMultiplier"",\s*1f,", src);
+        Assert.Matches(@"""NightMonstersPerPlayer"",\s*true,", src);
+    }
 }

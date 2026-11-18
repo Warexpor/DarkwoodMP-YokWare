@@ -122,13 +122,13 @@ namespace DWMPHorde.Patches
     }
 
     /// <summary>
-    /// Host with peers: the night's monsters come to every hideout someone is home in, each at
-    /// vanilla's pace and count, around one of the players home there. Out in the forest nobody gets
+    /// Host with peers: the night's monsters come to every hideout someone is home in, around
+    /// one of the players home there. Out in the forest nobody gets
     /// these (vanilla), only the worm. With no peer, vanilla runs, unless the host's night monster
     /// multiplier (<see cref="CoopBalance.NightMonsterMultiplier"/>) is above 1: then the same
     /// per-hideout path runs for the host alone. The multiplier raises how many of each kind may be
     /// out at once and the pace they come at; it is read every tick, so a change applies mid-night.
-    /// With the host's "per player" setting each living player home in a hideout adds a share
+    /// By default each living player home in a hideout adds a share
     /// (<see cref="CoopBalance.NightMonsterMultiplierFor"/>).
     /// </summary>
     [HarmonyPatch(typeof(CharacterSpawner), "spawnNightChar")]

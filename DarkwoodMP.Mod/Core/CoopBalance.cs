@@ -99,7 +99,7 @@ namespace DWMPHorde
         public static float NightMonsterMultiplierFor(int playersHome)
         {
             float v = NightMonsterMultiplier;
-            if (playersHome <= 1 || ModConfig.NightMonstersPerPlayer == null || !ModConfig.NightMonstersPerPlayer.Value)
+            if (playersHome <= 1 || ModConfig.NightMonstersPerPlayer?.Value == false)
                 return v;
             v *= playersHome;
             return v > MaxNightMonsterMultiplier ? MaxNightMonsterMultiplier : v;
