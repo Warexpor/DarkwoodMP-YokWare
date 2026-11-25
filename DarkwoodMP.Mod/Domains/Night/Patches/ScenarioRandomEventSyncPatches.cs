@@ -20,6 +20,20 @@ namespace DWMPHorde.Patches
             var net = ModRuntime.Network;
             if (net == null || !net.IsConnected || net.Role != NetworkRole.Client)
                 return true;
+
+            if (InstalledGame.IsNightmare)
+            {
+                // The overhaul can roll encounters before it checks whether an event is running.
+                // Clients only update the end of the event the host already started.
+                if (__instance != null && __instance.currentEvent != null
+                    && Player.Instance?.whereAmI?.location != null && !Core.isDay()
+                    && __instance.currentEvent.shouldEnd())
+                {
+                    __instance.currentEvent = null;
+                    __instance.setLastTimeCheckedForEvents();
+                }
+                return false;
+            }
             return __instance != null && __instance.currentEvent != null;
         }
     }

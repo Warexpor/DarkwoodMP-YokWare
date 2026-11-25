@@ -153,8 +153,9 @@ namespace DWMPHorde.Networking
                 // on this target is refreshed below, as vanilla refreshes it.
                 // The client's canInterrupt / normalHit, as its vanilla call had them: a quick
                 // swing does not knock a dog over (only a fully charged one does, as for the host).
-                target.getHit(damage, attackerT, msg.CanCutInHalf, byPlayer: true, canInterrupt: msg.CanInterrupt,
-                    normalHit: msg.NormalHit, dontShowHealthBar: true);
+                using (var weapon = new Patches.NightmareAttackWeaponPatch.RemoteWeaponScope(msg))
+                    target.getHit(damage, attackerT, msg.CanCutInHalf, byPlayer: true, canInterrupt: msg.CanInterrupt,
+                        normalHit: msg.NormalHit, dontShowHealthBar: true);
                 HealthBarRefresh.IfShowing(target.gameObject);
                 // Vanilla MeleeSensor: after getHit, each weapon effect goes to character.effects.activate.
                 SensorEffectCodec.Apply(target.effects, msg.Effects, "HandlePlayerAttack");

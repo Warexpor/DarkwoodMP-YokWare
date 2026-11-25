@@ -353,6 +353,11 @@ namespace DWMPHorde.Networking
                     ? Patches.ChapterTransitionHelpers.HostSharePass
                     : Patches.ChapterTransitionHelpers.NextHostSharePass()
             };
+            if (InstalledGame.IsNightmare && Core.currentProfile != null)
+            {
+                begin.NightmareOptions = Sync.NightmareCampaign.CaptureProfile(Core.currentProfile);
+                begin.NightmareOptions.Preferences = Sync.NightmareCampaign.CapturePreferences();
+            }
             int totalChunks = 0;
             for (int i = 0; i < files.Count; i++)
             {

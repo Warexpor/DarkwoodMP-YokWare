@@ -45,6 +45,7 @@ namespace DWMPHorde.Networking
         /// version mismatch can name both versions. Empty from an older build that did not send it.
         /// </summary>
         public string ModVersion;
+        internal GameEdition Edition;
 
         public void Serialize(NetWriter writer)
         {
@@ -58,6 +59,7 @@ namespace DWMPHorde.Networking
             writer.Put(ConnectionKey ?? string.Empty);
             writer.Put(WorldGeneratedLocally);
             writer.Put(PluginInfo.Version);
+            writer.Put((byte)Edition);
         }
 
         public static HandshakeMessage Deserialize(NetReader reader)
@@ -88,6 +90,8 @@ namespace DWMPHorde.Networking
                 msg.WorldGeneratedLocally = reader.GetBool();
             if (reader.AvailableBytes >= 2)
                 msg.ModVersion = reader.GetString();
+            if (reader.AvailableBytes >= 1)
+                msg.Edition = (GameEdition)reader.GetByte();
             return msg;
         }
     }
@@ -365,6 +369,9 @@ namespace DWMPHorde.Networking
         public bool CanInterrupt;
         /// <summary>Vanilla <c>normalHit</c> (false for fire contact: no blood, no hit sound, no wake).</summary>
         public bool NormalHit;
+        /// <summary>Reoccurring Nightmare uses the attacker's weapon and upgrades for hit effects.</summary>
+        public string WeaponType;
+        public string[] WeaponUpgrades;
 
         public void Serialize(NetWriter w)
         {
@@ -378,6 +385,8 @@ namespace DWMPHorde.Networking
             w.Put(IsMelee);
             w.Put(CanInterrupt);
             w.Put(NormalHit);
+            w.Put(WeaponType ?? "");
+            Sync.InvItemUpgradeWire.Write(w, WeaponUpgrades);
         }
 
         public static PlayerAttackMessage Deserialize(NetReader r)
@@ -399,6 +408,8 @@ namespace DWMPHorde.Networking
             msg.IsMelee = r.GetBool();
             msg.CanInterrupt = r.GetBool();
             msg.NormalHit = r.GetBool();
+            msg.WeaponType = r.GetString();
+            msg.WeaponUpgrades = Sync.InvItemUpgradeWire.Read(r);
             return msg;
         }
     }

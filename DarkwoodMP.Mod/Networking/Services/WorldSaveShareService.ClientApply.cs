@@ -22,6 +22,8 @@ namespace DWMPHorde.Networking
         {
             if (_net.Role != NetworkRole.Client)
                 return;
+            if (_net.IsHandshakeComplete == false || msg.NightmareOptions.Present != InstalledGame.IsNightmare)
+                return;
 
             // World package start implies host was ready (compat if HostWorldReady missed).
             _net.NoteClientHostWorldReadyFromShareBegin();
@@ -232,6 +234,8 @@ namespace DWMPHorde.Networking
                 && !Patches.ChapterTransitionHelpers.ChapterShareExpected)
             {
                 GameProfile target = EnsureProfileSlot(matchSlot, _pendingBegin.DayIndex, _pendingBegin.ChapterId, _pendingBegin.Difficulty);
+                if (InstalledGame.IsNightmare)
+                    NightmareCampaign.ApplyProfile(target, _pendingBegin.NightmareOptions);
                 Core.currentProfile = target;
                 try
                 {
@@ -261,6 +265,7 @@ namespace DWMPHorde.Networking
                 meta.WorldSeed = _pendingBegin.ChapterId * 100000 + _pendingBegin.DayIndex;
                 meta.ContentFingerprint = packageFp;
                 meta.LastRefreshedAt = DateTime.Now.ToString("yyyy-MM-dd HH:mm");
+                meta.NightmarePreferences = _pendingBegin.NightmareOptions.Preferences;
                 meta.Note = "Exact match with host package — reused permanent copy (no overwrite).";
                 if (!string.IsNullOrEmpty(_pendingBegin.CampaignId))
                     meta.CampaignId = _pendingBegin.CampaignId;

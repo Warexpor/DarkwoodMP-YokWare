@@ -85,14 +85,13 @@ namespace DWMPHorde
         /// </summary>
         public static bool CanStartSession(out string reason)
         {
-            if (PatchingHealthy)
-            {
-                reason = null;
+            reason = InstalledGame.SessionBlockReason;
+            if (PatchingHealthy && reason == null)
                 return true;
-            }
-            reason = string.IsNullOrEmpty(PatchStatusText)
-                ? "Multiplayer disabled: game patches were not applied (see log)."
-                : PatchStatusText;
+            if (!PatchingHealthy)
+                reason = string.IsNullOrEmpty(PatchStatusText)
+                    ? "Multiplayer disabled: game patches were not applied (see log)."
+                    : PatchStatusText;
             ModLog.Warn(LogCat.Core, "Session start refused: " + reason);
             return false;
         }
@@ -114,6 +113,7 @@ namespace DWMPHorde
                 PersistentDataPathPatch.ResetCache();
 
                 ModLog.Init(Log);
+                InstalledGame.Identify();
             }
             catch (System.Exception ex)
             {
@@ -388,6 +388,7 @@ namespace DWMPHorde
         public static void Stop()
         {
             Network?.StopNetwork();
+            Networking.Steam.NightmareSteamRuntime.Shutdown();
             UiInputLock.ReleaseAll();
             ModConfig.FlushPendingSave();
             _harmony?.UnpatchSelf();

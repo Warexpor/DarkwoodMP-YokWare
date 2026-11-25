@@ -121,7 +121,10 @@ namespace DWMPHorde.Sync
         {
             // Back at the title: whatever world is loaded next comes from a share or a save.
             if (string.Equals(scene.name, "Darkwood", System.StringComparison.OrdinalIgnoreCase))
+            {
                 Patches.ClientChapterWorld.Reset();
+                NightmareCampaign.ClearPreferences();
+            }
             if (!_pending) return;
             // Back at the title ("Darkwood", Core.returnToMainMenu) instead of the chapter: the
             // transition was abandoned. Kept armed, the resume fired on a later, unrelated chapter

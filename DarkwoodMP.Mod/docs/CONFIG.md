@@ -57,11 +57,17 @@ changes are kept without asking.
 | `HostMigrationEnabled` | `true` | When the host crashes or times out, the survivors elect the lowest remaining player id as the new host (LAN and Steam) and reconnect to it. |
 | `ReconnectSeconds` | `20` | Client: when the link to the host is lost (timeout, network gone; not when the host closes it), the client keeps dialing the same host for this many seconds (0..900), keeping its world, and is told on the HUD and in the chat. Only after that does host migration (or leaving) run. A Steam host that left its lobby is gone at once. 0 = no reconnect, straight to migration as before. |
 
+## Compatibility
+
+| Key | Default | Meaning |
+|-----|---------|---------|
+| `EnableNightmarePlaytest` | `false` | Enables co-op with the verified Reoccurring Nightmare v1.1g files. Restart after changing it. |
+
 ## Saves
 
 | Key | Default | Meaning |
 |-----|---------|---------|
-| `SaveRootOverride` | empty | Absolute path for save data (`1_4Save/profs`). Empty means the Unity default; a SecondDarkwood install auto-isolates to `LocalLow/.../Darkwood_Second` (a ThirdDarkwood one to `Darkwood_Third`). Set it manually if a dual-box setup still shares a save tree. |
+| `SaveRootOverride` | empty | Absolute path for save data (`1_4Save/profs`). Empty means the Unity default; SecondDarkwood and ThirdDarkwood use `Darkwood_Second` and `Darkwood_Third`. Reoccurring Nightmare v1.1g adds `ReoccurringNightmare-1.1g` under the effective root, including a custom root. |
 | `PreferredCoopCopySlot` | `0` | Last local profile slot (1-5) used for a permanent co-op world copy; 0 means none. The join profile picker marks it "last used"; empty slots are still preferred when free. |
 
 ## Gameplay

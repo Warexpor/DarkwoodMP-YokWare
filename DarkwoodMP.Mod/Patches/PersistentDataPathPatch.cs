@@ -67,7 +67,7 @@ namespace DWMPHorde.Patches
                     : "";
                 if (!string.IsNullOrEmpty(cfg))
                 {
-                    _cached = Path.GetFullPath(cfg);
+                    _cached = WithEditionDirectory(Path.GetFullPath(cfg));
                     return _cached;
                 }
 
@@ -83,7 +83,7 @@ namespace DWMPHorde.Patches
                     string parent = Path.GetDirectoryName(unityDefault);
                     if (!string.IsNullOrEmpty(parent))
                     {
-                        _cached = Path.Combine(parent, "Darkwood_" + suffix);
+                        _cached = WithEditionDirectory(Path.Combine(parent, "Darkwood_" + suffix));
                         return _cached;
                     }
                 }
@@ -94,8 +94,14 @@ namespace DWMPHorde.Patches
                 // fall through to unity default
             }
 
-            _cached = unityDefault;
+            _cached = WithEditionDirectory(unityDefault);
             return _cached;
+        }
+
+        private static string WithEditionDirectory(string root)
+        {
+            string edition = InstalledGame.SaveDirectory;
+            return edition == null ? root : Path.Combine(root, edition);
         }
 
         /// <summary>Tests / config change after bind — clear cache once at startup only.</summary>

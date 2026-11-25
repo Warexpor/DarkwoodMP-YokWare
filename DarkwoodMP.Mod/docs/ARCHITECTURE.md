@@ -40,6 +40,13 @@ behaves), see [HOW_COOP_WORKS.md](HOW_COOP_WORKS.md).
   is the only tolerant reader.
 - Any wire change (a field added, removed or reordered, or a new message id)
   bumps `PluginInfo.ProtocolVersion`. New ids go after the current highest.
+- Both ends compare the game edition in the handshake. The host waits for a
+  matching edition before sending world data. The Reoccurring Nightmare
+  playtest identifies v1.1g by the hashes of its game DLL and resources file.
+- Reoccurring Nightmare world packages include the host's profile options and
+  campaign preferences. The profile options are copied into the received slot.
+  The preference values are read from that slot's co-op metadata when playing
+  the campaign. Players keep their own unlocks and settings in Unity.
 - `NetMessageType` attributes:
   - `[Forwardable]`: a client may send it; after the host applied it, the host
     relays the body to the other clients.

@@ -3,8 +3,32 @@
 ## Versioning
 
 The current product line is `0.9.x`. The plugin and display version are
-**0.9.4**. The current Horde wire protocol is **78**. Every install in a session
+**0.9.5**. The current Horde wire protocol is **79**. Every install in a session
 needs the same DLL; the protocol is checked on join.
+
+## 0.9.5 — Reoccurring Nightmare co-op playtest
+
+- YokWare recognizes the Reoccurring Nightmare v1.1g code and resource files.
+  Enable `EnableNightmarePlaytest` and restart to host or join. Reoccurring
+  Nightmare uses a separate save folder even when the playtest option is off.
+- Hosting checks both players' game editions before sending world data. A mixed
+  vanilla and overhaul lobby is refused with a reason. The handshake now uses
+  protocol 79 (`InstalledGame`, `HandshakeMessage`).
+- Vine rotation sync supports both builds of the game. Reoccurring Nightmare
+  removed the vanilla field that tracks whether a spawner has run
+  (`CosmeticRolls`).
+- Only the host rolls the overhaul's night encounters. A client can end a
+  running event using the shared clock without rolling another encounter
+  (`ClientNightEventStartBlockPatch`).
+- World transfers keep the host's modes, mutators, and workbench variants.
+  The old co-op save marker used the same profile field as Gung-ho.
+  The received campaign uses the host's values (`NightmareCampaign`).
+- The overhaul's enemy retargeting uses the chased player's skill. Reinforced
+  doors keep their type and health for connected and late-joining players.
+- Hits from a client carry the attacker's weapon and upgrades so the overhaul's
+  damage and bleeding rules use the weapon that hit the target.
+- On Steam launches, YokWare can initialize Steamworks if the overhaul's
+  SteamManager skips it. GOG still uses Local network (`NightmareSteamRuntime`).
 
 ## 0.9.4 — night monsters scale per hideout by default
 

@@ -81,16 +81,9 @@ namespace DWMPHorde.Networking
                 $"Steam player {playerId} connected sid={remote.m_SteamID} (peers={_steamPeers.Count})");
 
             if (HostRequiresPassword())
-            {
-                // Password mode: only the host Handshake goes out now (the client answers it with
-                // the key). WorldSession and the join bulk follow once the password is verified
-                // (SessionHandlers), and a peer that never proves it is dropped after a grace.
                 _steamPeers.MarkUnauthenticated(playerId, UnityEngine.Time.unscaledTime);
-                SendHostHandshake(playerId);
-                return true;
-            }
 
-            CompleteHostPeerJoin(playerId);
+            SendHostHandshake(playerId);
             return true;
         }
 
@@ -102,17 +95,15 @@ namespace DWMPHorde.Networking
                 {
                     ProtocolVersion = PluginInfo.ProtocolVersion,
                     PlayerId = (short)playerId,
-                    HostPlayerId = (short)_localPlayerId
+                    HostPlayerId = (short)_localPlayerId,
+                    Edition = InstalledGame.Edition,
                 }.Serialize(w);
             }, DeliveryMethod.ReliableOrdered);
         }
 
-        /// <summary>Shared host post-connect (Handshake + WorldSession) for LAN and Steam.</summary>
-        private void CompleteHostPeerJoin(int playerId, bool sendHandshake = true)
+        /// <summary>Send the world identity once the host has accepted the peer's handshake.</summary>
+        private void CompleteHostPeerJoin(int playerId)
         {
-            if (sendHandshake)
-                SendHostHandshake(playerId);
-
             WorldSessionMessage session = _worldSync.BuildHostSession();
             SendToPlayer(playerId, NetMessageType.WorldSession, w => session.Serialize(w),
                 DeliveryMethod.ReliableOrdered);
@@ -158,6 +149,7 @@ namespace DWMPHorde.Networking
                     ChapterId = worldChapterId,
                     ConnectionKey = IsSteamSession ? Config.ModConfig.GetConnectionKey() : string.Empty,
                     WorldGeneratedLocally = alreadyInWorld && Patches.ClientChapterWorld.GeneratedLocally,
+                    Edition = InstalledGame.Edition,
                 }.Serialize(w);
             }, DeliveryMethod.ReliableOrdered);
 
@@ -234,6 +226,7 @@ namespace DWMPHorde.Networking
 
         private void PollSteamBackend()
         {
+            NightmareSteamRuntime.PumpCallbacks();
             if (_backend != ConnectionBackend.Steam || _steam == null || !_steam.IsActive)
                 return;
             _steam.Poll();

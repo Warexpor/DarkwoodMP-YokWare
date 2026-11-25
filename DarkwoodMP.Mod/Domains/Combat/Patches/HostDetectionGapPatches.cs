@@ -185,6 +185,9 @@ namespace DWMPHorde.Patches
     [HarmonyPatch]
     public static class HostForestSkillTargetPatch
     {
+        // The overhaul moved these checks into checkForNewEnemyCloserThanTarget.
+        private static bool Prepare() => !InstalledGame.IsNightmare;
+
         private static IEnumerable<MethodBase> TargetMethods()
         {
             yield return AccessTools.Method(typeof(Character), "processAnims");
@@ -329,7 +332,7 @@ namespace DWMPHorde.Patches
     {
         private static bool Prefix(Character __instance)
         {
-            if (__instance == null || !HostPlayerIdentity.HostWithRemotes())
+            if (InstalledGame.IsNightmare || __instance == null || !HostPlayerIdentity.HostWithRemotes())
                 return true;
 
             List<CharBase> list = __instance.charactersInSight;
@@ -338,27 +341,99 @@ namespace DWMPHorde.Patches
                 CharBase cb = list[i];
                 if (cb == null || !__instance.attacksFaction(cb.faction))
                     continue;
-                Transform pick = cb.transform;
-                PlayerTargetReason reason = PlayerTargetReason.None;
-                if (PlayerTargetArbiter.IsPlayerBody(pick))
-                {
-                    Transform chosen = PlayerTargetArbiter.Choose(__instance, __instance.target,
-                        switchWindow: true, out reason, out bool chosenSensed);
-                    if (chosen != null)
-                    {
-                        if (chosen != pick)
-                            PlayerTargetArbiter.TraceHold(__instance, chosen, pick, "checkForNewEnemyCloserThanTarget", reason);
-                        // A held target out of sight for a moment is not re-committed (that would
-                        // hand the creature its real position); vanilla only attacks what it sees.
-                        if (!chosenSensed && chosen == __instance.target)
-                            return false;
-                        pick = chosen;
-                    }
-                }
-                PlayerTargetArbiter.Commit(__instance, pick, "checkForNewEnemyCloserThanTarget", reason);
+                CommitSightedEnemy(__instance, cb.transform);
                 return false;
             }
             return false;
+        }
+
+        internal static void CommitSightedEnemy(Character character, Transform pick)
+        {
+            const string source = "checkForNewEnemyCloserThanTarget";
+            PlayerTargetReason reason = PlayerTargetReason.None;
+            if (PlayerTargetArbiter.IsPlayerBody(pick))
+            {
+                Transform chosen = PlayerTargetArbiter.Choose(character, character.target,
+                    switchWindow: true, out reason, out bool chosenSensed);
+                if (chosen != null)
+                {
+                    if (chosen != pick)
+                        PlayerTargetArbiter.TraceHold(character, chosen, pick, source, reason);
+                    // A held target out of sight must not reveal its position to the creature.
+                    if (!chosenSensed && chosen == character.target)
+                        return;
+                    pick = chosen;
+                }
+            }
+            PlayerTargetArbiter.Commit(character, pick, source, reason);
+        }
+    }
+
+    /// <summary>Keep the overhaul's retargeting rolls and resolve its player checks for co-op bodies.</summary>
+    [HarmonyPatch(typeof(Character), "checkForNewEnemyCloserThanTarget")]
+    public static class NightmareCloserEnemyPatch
+    {
+        private static bool Prepare() => InstalledGame.IsNightmare;
+
+        private static void AttackSighted(Character character, Transform pick)
+        {
+            if (HostPlayerIdentity.HostWithRemotes())
+                HostCheckForCloserEnemyPatch.CommitSightedEnemy(character, pick);
+            else
+                character.attackCharacter(pick);
+        }
+
+        private static bool ReadEnemySkill(PlayerSkills original, Character character)
+        {
+            if (!HostPlayerIdentity.HostWithRemotes() || !PlayerTargetArbiter.IsPlayerBody(character.target))
+                return original.EnemyOfTheForest;
+            return HostForestSkillTargetPatch.TargetEnemyOfTheForest(character);
+        }
+
+        private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
+        {
+            var code = new List<CodeInstruction>(instructions);
+            var getPlayer = AccessTools.PropertyGetter(typeof(Player), nameof(Player.Instance));
+            var playerTransform = AccessTools.Field(typeof(Player), "_transform");
+            var equals = AccessTools.Method(typeof(UnityEngine.Object), "op_Equality");
+            var enemySkill = AccessTools.Field(typeof(PlayerSkills), nameof(PlayerSkills.EnemyOfTheForest));
+            var attack = AccessTools.Method(typeof(Character), nameof(Character.attackCharacter), new[] { typeof(Transform) });
+            var isPlayer = AccessTools.Method(typeof(HostForestSkillTargetPatch), nameof(HostForestSkillTargetPatch.TargetIsPlayer));
+            var readSkill = AccessTools.Method(typeof(NightmareCloserEnemyPatch), nameof(ReadEnemySkill));
+            var attackSighted = AccessTools.Method(typeof(NightmareCloserEnemyPatch), nameof(AttackSighted));
+
+            int identities = 0;
+            int skills = 0;
+            int attacks = 0;
+            for (int i = 0; i < code.Count; i++)
+            {
+                if (i >= 2 && code[i].Calls(equals) && code[i - 1].LoadsField(playerTransform)
+                    && code[i - 2].Calls(getPlayer))
+                {
+                    code[i - 2].opcode = OpCodes.Nop;
+                    code[i - 2].operand = null;
+                    code[i - 1].opcode = OpCodes.Nop;
+                    code[i - 1].operand = null;
+                    code[i].operand = isPlayer;
+                    identities++;
+                }
+                else if (code[i].LoadsField(enemySkill))
+                {
+                    code[i].opcode = OpCodes.Ldarg_0;
+                    code[i].operand = null;
+                    code.Insert(++i, new CodeInstruction(OpCodes.Call, readSkill));
+                    skills++;
+                }
+                else if (code[i].Calls(attack))
+                {
+                    code[i].opcode = OpCodes.Call;
+                    code[i].operand = attackSighted;
+                    attacks++;
+                }
+            }
+            if (identities != 1 || skills != 2 || attacks != 1)
+                throw new System.InvalidOperationException("Reoccurring Nightmare enemy retargeting hooks did not match v1.1g.");
+            return code;
         }
     }
 

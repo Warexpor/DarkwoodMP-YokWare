@@ -65,7 +65,7 @@ namespace DWMPHorde.Patches
                 SensorEffectWire[] flameEffects = isOwnFlame && FlameOriginContext.HittingEffect != null
                     ? SensorEffectCodec.ToWire(new System.Collections.Generic.List<InvItemEffect> { FlameOriginContext.HittingEffect })
                     : null;
-                net.Send(NetMessageType.PlayerAttack, w => new PlayerAttackMessage
+                var msg = new PlayerAttackMessage
                 {
                     TargetNameHash = stableId,
                     Damage = dmg,
@@ -83,7 +83,9 @@ namespace DWMPHorde.Patches
                     // interrupts nor counts as a normal hit.
                     CanInterrupt = (bool)__args[4],
                     NormalHit = (bool)__args[5]
-                }.Serialize(w), DeliveryMethod.ReliableOrdered);
+                };
+                NightmareAttackWeaponPatch.AddWeapon(ref msg, Player.Instance?.currentItem);
+                net.Send(NetMessageType.PlayerAttack, w => msg.Serialize(w), DeliveryMethod.ReliableOrdered);
                 ClientEntityInterpolationService.ShowHitHealthBar(__instance);
 
                 ModRuntime.LegacyInfo($"[DamageRedirect] sent PlayerAttack: target={entityName} id={stableId} dmg={dmg}");

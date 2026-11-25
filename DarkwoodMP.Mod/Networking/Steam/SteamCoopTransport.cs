@@ -12,7 +12,7 @@ namespace DWMPHorde.Networking.Steam
     /// <summary>
     /// Steam lobbies + SteamNetworkingSockets P2P for YokWare co-op.
     /// Same application framing as LAN (byte type + body); no LiteNetLib on this path.
-    /// Requires the game's existing SteamManager (SteamAPI already Init).
+    /// Uses the game's SteamManager, or the Steamworks runtime on a Steam-launched overhaul.
     /// </summary>
     public sealed partial class SteamCoopTransport
     {
@@ -153,9 +153,14 @@ namespace DWMPHorde.Networking.Steam
         public static bool IsSteamReady(out string failReason)
         {
             failReason = null;
+            if (InstalledGame.IsNightmare && InstalledGame.SessionBlockReason is string block)
+            {
+                failReason = block;
+                return false;
+            }
             try
             {
-                if (!SteamManager.Initialized)
+                if (!SteamManager.Initialized && !NightmareSteamRuntime.TryInitialize())
                 {
                     failReason = "SteamManager not initialized (launch via Steam / check steam_api).";
                     return false;

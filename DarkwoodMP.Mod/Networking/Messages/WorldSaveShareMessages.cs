@@ -1,5 +1,57 @@
 namespace DWMPHorde.Networking
 {
+    /// <summary>Reoccurring Nightmare stores run options in the game's generic profile fields.</summary>
+    internal struct NightmareProfileOptions
+    {
+        internal const int PreferenceCount = 13;
+        internal bool Present;
+        internal byte Flags;
+        internal int Int1, Int2, Int3, Int4;
+        internal float Float1, Float2, Float3, Float4;
+        internal int[] Preferences;
+
+        internal void Write(NetWriter w)
+        {
+            w.Put(Present);
+            if (!Present)
+                return;
+            w.Put(Flags);
+            w.Put(Int1);
+            w.Put(Int2);
+            w.Put(Int3);
+            w.Put(Int4);
+            w.Put(Float1);
+            w.Put(Float2);
+            w.Put(Float3);
+            w.Put(Float4);
+            for (int i = 0; i < PreferenceCount; i++)
+                w.Put(Preferences != null && i < Preferences.Length ? Preferences[i] : 0);
+        }
+
+        internal static NightmareProfileOptions Read(NetReader r)
+        {
+            if (!r.GetBool())
+                return default;
+            var options = new NightmareProfileOptions
+            {
+                Present = true,
+                Flags = r.GetByte(),
+                Int1 = r.GetInt(),
+                Int2 = r.GetInt(),
+                Int3 = r.GetInt(),
+                Int4 = r.GetInt(),
+                Float1 = r.GetFloat(),
+                Float2 = r.GetFloat(),
+                Float3 = r.GetFloat(),
+                Float4 = r.GetFloat(),
+                Preferences = new int[PreferenceCount],
+            };
+            for (int i = 0; i < options.Preferences.Length; i++)
+                options.Preferences[i] = r.GetInt();
+            return options;
+        }
+    }
+
     /// <summary>
     /// Host announces a one-shot new-world save package (files follow as chunks).
     /// </summary>
@@ -28,6 +80,7 @@ namespace DWMPHorde.Networking
         /// own prologue before joining (<c>PersonalPrologue</c>). Protocol 33.
         /// </summary>
         public bool PrologueOffered;
+        internal NightmareProfileOptions NightmareOptions;
 
         public void Serialize(NetWriter w)
         {
@@ -46,6 +99,7 @@ namespace DWMPHorde.Networking
             w.Put(SharePass);
             w.Put(Difficulty);
             w.Put(PrologueOffered);
+            NightmareOptions.Write(w);
         }
 
         public static WorldSaveBeginMessage Deserialize(NetReader r)
@@ -75,6 +129,7 @@ namespace DWMPHorde.Networking
             msg.SharePass = r.GetInt();
             msg.Difficulty = r.GetInt();
             msg.PrologueOffered = r.GetBool();
+            msg.NightmareOptions = NightmareProfileOptions.Read(r);
             return msg;
         }
     }
