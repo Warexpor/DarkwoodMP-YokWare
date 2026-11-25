@@ -356,7 +356,7 @@ namespace DWMPHorde.Networking
             if (InstalledGame.IsNightmare && Core.currentProfile != null)
             {
                 begin.NightmareOptions = Sync.NightmareCampaign.CaptureProfile(Core.currentProfile);
-                begin.NightmareOptions.Preferences = Sync.NightmareCampaign.CapturePreferences();
+                Sync.NightmareCampaign.CapturePreferences(ref begin.NightmareOptions);
             }
             int totalChunks = 0;
             for (int i = 0; i < files.Count; i++)

@@ -4,6 +4,7 @@ using System.IO;
 using DWMPHorde.Audio;
 using DWMPHorde.Logging;
 using DWMPHorde.Networking;
+using DWMPHorde.Patches;
 using DWMPHorde.Players;
 using HarmonyLib;
 using UnityEngine;
@@ -44,6 +45,20 @@ namespace DWMPHorde.Sync
             {
                 ModRuntime.Log?.LogWarning("[ThrowableSpawn] failed to spawn " + msg.ItemType);
                 return;
+            }
+
+            if (NightmareNailBombPatch.IsBomb(msg.ItemType))
+            {
+                NightmareNailBombPatch.ApplyFuse(go, msg.BombCookoff ? 0f : msg.BombFuseRemaining);
+                if (msg.BombCookoff)
+                {
+                    ThrownItem bomb = go.GetComponent<ThrownItem>();
+                    if (bomb != null)
+                        bomb.objectThatSpawnedMe = proxyT;
+                    if (visualOnly)
+                        MuteThrownCombat(go);
+                    return;
+                }
             }
 
             // The thrower's weapon itself, as vanilla throwItem puts it in the thrown object's slot,

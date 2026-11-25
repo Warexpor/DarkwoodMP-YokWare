@@ -18,5 +18,19 @@ namespace DWMPHorde.Sync
                 item.ammo = ammo;
             item.shouldBeActive = shouldBeActive;
         }
+
+        // v1.1g repurposes this field as a percentage for the mounted flashlight.
+        internal static bool HasMountedFlashlight(InvItemClass item)
+            => InstalledGame.IsNightmare && !InvItemClass.isNull(item) && item.baseClass.isFirearm
+                && item.upgrades?.Exists(upgrade => upgrade != null && upgrade.name == "itemUpgrade_hardened") == true;
+
+        internal static float MountedLightCharge(InvItemClass item)
+            => HasMountedFlashlight(item) ? UnityEngine.Mathf.Clamp(item.timeDeactivated, 0f, 100f) : -1f;
+
+        internal static void ApplyMountedLightCharge(InvItemClass item, float charge)
+        {
+            if (charge >= 0f && charge <= 100f && HasMountedFlashlight(item))
+                item.timeDeactivated = charge;
+        }
     }
 }

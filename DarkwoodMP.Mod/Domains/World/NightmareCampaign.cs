@@ -16,6 +16,7 @@ namespace DWMPHorde.Sync
         }; // process-scoped: fixed wire order
         private const int BenchVariantCount = 4;
         private static int[] _preferences; // reset-in: ClearPreferences
+        private static ushort? _preferencePresence; // reset-in: ClearPreferences
         private static int _profileId; // reset-in: ClearPreferences
 
         internal static NightmareProfileOptions CaptureProfile(GameProfile profile)
@@ -58,38 +59,57 @@ namespace DWMPHorde.Sync
             profile.float4 = options.Float4;
         }
 
-        internal static int[] CapturePreferences()
+        internal static void CapturePreferences(ref NightmareProfileOptions options)
         {
-            var values = new int[PreferenceKeys.Length];
-            for (int i = 0; i < values.Length; i++)
-                values[i] = PlayerPrefs.GetInt(PreferenceKeys[i]);
-            return values;
+            options.Preferences = new int[PreferenceKeys.Length];
+            options.PreferencePresence = 0;
+            for (int i = 0; i < PreferenceKeys.Length; i++)
+            {
+                string key = PreferenceKeys[i];
+                if (!PlayerPrefs.HasKey(key))
+                    continue;
+                options.Preferences[i] = PlayerPrefs.GetInt(key);
+                options.PreferencePresence |= (ushort)(1 << i);
+            }
         }
 
         internal static void LoadPreferences(int profileId)
         {
             if (!InstalledGame.IsNightmare)
                 return;
-            int[] values = profileId > 0 ? CoopWorldCopyMeta.TryLoad(profileId)?.NightmarePreferences : null;
+            CoopWorldCopyMeta meta = profileId > 0 ? CoopWorldCopyMeta.TryLoad(profileId) : null;
+            int[] values = meta?.NightmarePreferences;
             _preferences = values?.Length == PreferenceKeys.Length ? values : null;
+            _preferencePresence = meta?.NightmarePreferencePresence;
             _profileId = profileId;
         }
 
         internal static void ClearPreferences()
         {
             _preferences = null;
+            _preferencePresence = null;
             _profileId = 0;
         }
 
-        internal static bool TryGetPreference(string key, out int value)
+        internal static bool TryGetPreference(string key, int fallback, out int value)
         {
             value = 0;
             int index = PreferenceIndex(key);
             if (index < 0)
                 return false;
-            value = _preferences[index];
+            value = _preferencePresence.HasValue && !HasPreference(index) ? fallback : _preferences[index];
             return true;
         }
+
+        internal static bool TryHasPreference(string key, out bool present)
+        {
+            int index = PreferenceIndex(key);
+            present = index >= 0 && HasPreference(index);
+            return index >= 0;
+        }
+
+        private static bool HasPreference(int index)
+            => _preferencePresence.HasValue ? (_preferencePresence.Value & (1 << index)) != 0 : _preferences[index] != 0;
 
         internal static bool OwnsBenchPreference(string key)
         {
@@ -108,11 +128,25 @@ namespace DWMPHorde.Sync
     {
         private static bool Prepare() => InstalledGame.IsNightmare;
 
-        private static bool Prefix(string __0, ref int __result)
+        private static bool Prefix(string __0, int __1, ref int __result)
         {
-            if (!NightmareCampaign.TryGetPreference(__0, out int value))
+            if (!NightmareCampaign.TryGetPreference(__0, __1, out int value))
                 return true;
             __result = value;
+            return false;
+        }
+    }
+
+    [HarmonyPatch(typeof(PlayerPrefs), nameof(PlayerPrefs.HasKey))]
+    internal static class NightmareCampaignPreferencePresencePatch
+    {
+        private static bool Prepare() => InstalledGame.IsNightmare;
+
+        private static bool Prefix(string __0, ref bool __result)
+        {
+            if (!NightmareCampaign.TryHasPreference(__0, out bool present))
+                return true;
+            __result = present;
             return false;
         }
     }

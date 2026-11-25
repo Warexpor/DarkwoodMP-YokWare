@@ -156,7 +156,8 @@ namespace DWMPHorde.Networking
                 {
                     DenyContainerPlace(_net.CurrentReceivePlayerId, msg, "no inventory");
                 }
-                if (msg.Action == ContainerAction.CloseContainer && _net.Role == NetworkRole.Host)
+                if ((msg.Action == ContainerAction.CloseContainer || msg.Action == ContainerAction.RechargeMountedLight)
+                    && _net.Role == NetworkRole.Host)
                     _net.SuppressRelay();
                 return;
             }
@@ -176,7 +177,19 @@ namespace DWMPHorde.Networking
 
             ModRuntime.LegacyInfo($"[Container] HandleContainerItem: {msg.Action} inv={inv.name} type={inv.invType} pos={pos} slot={msg.SlotIndex} type={msg.ItemType} amt={msg.Amount}");
 
-            if (msg.Action == ContainerAction.TakeItem || msg.Action == ContainerAction.RemoveItem)
+            if (msg.Action == ContainerAction.RechargeMountedLight)
+            {
+                InvItemClass item = msg.SlotIndex < inv.slots.Count ? inv.slots[msg.SlotIndex].invItem : null;
+                if (!InvItemTransferApply.HasMountedFlashlight(item) || item.type != msg.ItemType || item.amount != msg.Amount)
+                {
+                    if (fromClient)
+                        _net.SuppressRelay();
+                    return;
+                }
+                InvItemTransferApply.ApplyMountedLightCharge(item, 100f);
+                item.refresh();
+            }
+            else if (msg.Action == ContainerAction.TakeItem || msg.Action == ContainerAction.RemoveItem)
             {
                 // Apply the removal only if the slot still contains the matching item.
                 // Simultaneous dual-loot: second peer loses the race → deny + refund (no relay).
@@ -278,6 +291,7 @@ namespace DWMPHorde.Networking
                             Sync.InvItemTransferApply.ApplyMeta(
                                 created, msg.Durability, msg.Ammo, msg.ShouldBeActive);
                             Sync.InvItemUpgradeWire.Apply(created, msg.Upgrades);
+                            InvItemTransferApply.ApplyMountedLightCharge(created, msg.MountedLightCharge);
                         }
                         FireRemoteContainerStoryTrigger(inv, EventTrigger.Type.onPlaceItem, msg);
                         // Only arm after a successful place (deny must not mark).

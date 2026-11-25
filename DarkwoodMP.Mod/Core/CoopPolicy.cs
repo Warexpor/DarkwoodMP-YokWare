@@ -137,6 +137,10 @@ namespace DWMPHorde
             return false;
         }
 
+        /// <summary>Reoccurring Nightmare decrements lives in Player.die, before Player.onDeath.</summary>
+        internal static bool IsOverhaulPermadeathDeath(int difficulty, int remainingLives)
+            => difficulty > Nightmare || (difficulty >= Hard && remainingLives <= 0);
+
         /// <summary>
         /// A night party wipe ends the run for everyone only when every dead peer's
         /// death was permadeath-eligible. Anyone with a life left makes it a normal

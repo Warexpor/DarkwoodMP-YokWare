@@ -3,7 +3,7 @@
 ## Versioning
 
 The current product line is `0.9.x`. The plugin and display version are
-**0.9.5**. The current Horde wire protocol is **79**. Every install in a session
+**0.9.5**. The current Horde wire protocol is **80**. Every install in a session
 needs the same DLL; the protocol is checked on join.
 
 ## 0.9.5 — Reoccurring Nightmare co-op playtest
@@ -12,8 +12,9 @@ needs the same DLL; the protocol is checked on join.
   Enable `EnableNightmarePlaytest` and restart to host or join. Reoccurring
   Nightmare uses a separate save folder even when the playtest option is off.
 - Hosting checks both players' game editions before sending world data. A mixed
-  vanilla and overhaul lobby is refused with a reason. The handshake now uses
-  protocol 79 (`InstalledGame`, `HandshakeMessage`).
+  vanilla and overhaul lobby is refused with a reason. Protocol 80 also carries
+  the overhaul's campaign preference presence, attack state, mounted light charge,
+  and Nail Bomb fuse.
 - Vine rotation sync supports both builds of the game. Reoccurring Nightmare
   removed the vanilla field that tracks whether a spawner has run
   (`CosmeticRolls`).
@@ -27,6 +28,21 @@ needs the same DLL; the protocol is checked on join.
   doors keep their type and health for connected and late-joining players.
 - Hits from a client carry the attacker's weapon and upgrades so the overhaul's
   damage and bleeding rules use the weapon that hit the target.
+- Reoccurring Nightmare's limited-life modes use the lives left after the death
+  for shared permadeath. Standard Nightmare follows its five-life starting rule.
+  The shared respawn keeps the overhaul's real difficulty throughout.
+- The host runs the overhaul's night encounters for an occupied world location
+  when the host is away. Dark Day keeps its local lighting on clients while the
+  host rolls the encounters. Supernature storms keep their own schedule while
+  the host is on a separate map, and their wind can end while rain continues.
+- Client hits carry the attacker's rush, stance, combat, skill, and gear state.
+  The personal hit mutator rewards the attacker (`NightmareHitMutator`, message
+  180). Mounted flashlight beams reach other players, and their battery charge
+  survives shared-container updates and reconnects.
+- Thrown Nail Bombs keep the fuse they had at release. A bomb cooked in someone's
+  hand goes off at that player, with the host resolving damage and scattering shrapnel.
+- Received campaigns use the host's unlock and mutator preferences even when the
+  overhaul checks whether a key exists, including keys set to zero.
 - On Steam launches, YokWare can initialize Steamworks if the overhaul's
   SteamManager skips it. GOG still uses Local network (`NightmareSteamRuntime`).
 

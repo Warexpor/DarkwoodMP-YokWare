@@ -79,11 +79,19 @@ namespace DWMPHorde.Networking
             // Do NOT require currentItem.activated (throwables often stay deactivated while aimed).
             bool matchActive = !flareActive && TryGetLocalHeldMatchLight(local, out heldMatchLight);
             bool heldBurnLight = flareActive || matchActive;
-            bool flashActive = !heldBurnLight
-                && !InvItemClass.isNull(local.currentItem)
-                && local.currentItem.baseClass != null
-                && local.currentItem.baseClass.isFlashlight
-                && local.currentItem.activated;
+            Light2D flash = null;
+            bool flashActive = false;
+            if (!heldBurnLight && !InvItemClass.isNull(local.currentItem) && local.currentItem.baseClass != null)
+            {
+                InvItem item = local.currentItem.baseClass;
+                flashActive = item.isFlashlight && local.currentItem.activated;
+                if (InstalledGame.IsNightmare && (item.isFlashlight || item.isFirearm))
+                {
+                    // The overhaul drives the same cone when a firearm's mounted light is on.
+                    flash = Traverse.Create(local).Field("Flashlight").GetValue<Light2D>();
+                    flashActive = flash != null && flash.gameObject.activeInHierarchy;
+                }
+            }
 
             if (heldBurnLight)
             {
@@ -214,7 +222,8 @@ namespace DWMPHorde.Networking
             {
                 flags |= PlayerStateMessage.LightFlagFlashlight;
                 msg.FlashlightActive = true;
-                Light2D flash = Traverse.Create(local).Field("Flashlight").GetValue<Light2D>();
+                if (flash == null)
+                    flash = Traverse.Create(local).Field("Flashlight").GetValue<Light2D>();
                 if (flash != null)
                 {
                     msg.FlashRadius = flash.LightRadius;

@@ -9,6 +9,7 @@ namespace DWMPHorde.Networking
         internal int Int1, Int2, Int3, Int4;
         internal float Float1, Float2, Float3, Float4;
         internal int[] Preferences;
+        internal ushort PreferencePresence;
 
         internal void Write(NetWriter w)
         {
@@ -24,6 +25,7 @@ namespace DWMPHorde.Networking
             w.Put(Float2);
             w.Put(Float3);
             w.Put(Float4);
+            w.Put((short)PreferencePresence);
             for (int i = 0; i < PreferenceCount; i++)
                 w.Put(Preferences != null && i < Preferences.Length ? Preferences[i] : 0);
         }
@@ -44,6 +46,7 @@ namespace DWMPHorde.Networking
                 Float2 = r.GetFloat(),
                 Float3 = r.GetFloat(),
                 Float4 = r.GetFloat(),
+                PreferencePresence = (ushort)r.GetShort(),
                 Preferences = new int[PreferenceCount],
             };
             for (int i = 0; i < options.Preferences.Length; i++)

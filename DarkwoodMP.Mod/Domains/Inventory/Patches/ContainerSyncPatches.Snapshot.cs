@@ -18,6 +18,7 @@ namespace DWMPHorde.Patches
         public bool IsRecipe;
         public string[] Upgrades;
         public bool ShouldBeActive;
+        public float MountedLightCharge;
     }
 
     /// <summary>
@@ -43,7 +44,8 @@ namespace DWMPHorde.Patches
                         Ammo = slot.invItem.ammo,
                         IsRecipe = isRecipe,
                         Upgrades = Sync.InvItemUpgradeWire.CollectNames(slot.invItem),
-                        ShouldBeActive = slot.invItem.shouldBeActive
+                        ShouldBeActive = slot.invItem.shouldBeActive,
+                        MountedLightCharge = InvItemTransferApply.MountedLightCharge(slot.invItem),
                     };
                 }
             }
@@ -119,9 +121,18 @@ namespace DWMPHorde.Patches
                         shouldBeActive: kv.Value.ShouldBeActive);
                 }
                 else if (now.Amount == kv.Value.Amount
-                    && System.Math.Abs(now.Durability - kv.Value.Durability) > 0.001f)
+                    && now.MountedLightCharge == 100f && kv.Value.MountedLightCharge >= 0f
+                    && kv.Value.MountedLightCharge < now.MountedLightCharge)
                 {
-                    // Durability-only drain (recipe durabilityAmount): rewrite slot.
+                    ContainerSyncHelpers.SendContainerAction(ContainerAction.RechargeMountedLight,
+                        pos, kv.Key, now.Type, now.Amount, now.Durability, now.Ammo);
+                }
+                else if (now.Amount == kv.Value.Amount
+                    && (System.Math.Abs(now.Durability - kv.Value.Durability) > 0.001f
+                        || (InstalledGame.IsNightmare && (now.Ammo != kv.Value.Ammo
+                            || now.ShouldBeActive != kv.Value.ShouldBeActive))))
+                {
+                    // Recipes drain durability and the overhaul can recharge a shared item in place.
                     ContainerSyncHelpers.SendContainerAction(
                         ContainerAction.RemoveItem, pos, kv.Key, kv.Value.Type, kv.Value.Amount,
                         kv.Value.Durability, kv.Value.Ammo, isRecipe: kv.Value.IsRecipe,

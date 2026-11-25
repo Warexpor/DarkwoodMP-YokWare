@@ -374,6 +374,7 @@ namespace DWMPHorde.Networking
                     Sync.InvItemTransferApply.ApplyMeta(
                         created, entry.Durability, entry.Ammo, entry.ShouldBeActive);
                     Sync.InvItemUpgradeWire.Apply(created, entry.Upgrades);
+                    InvItemTransferApply.ApplyMountedLightCharge(created, entry.MountedLightCharge);
                 }
             }
 

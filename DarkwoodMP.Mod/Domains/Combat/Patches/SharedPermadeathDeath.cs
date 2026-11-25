@@ -1,4 +1,8 @@
+using System;
 using System.Collections;
+using System.Collections.Generic;
+using System.Reflection;
+using System.Reflection.Emit;
 using DWMPHorde.Spectator;
 using HarmonyLib;
 using UnityEngine;
@@ -17,6 +21,9 @@ namespace DWMPHorde.Patches
     {
         /// <summary>True while the rewrite re-enters <c>Player.onDeath</c> by reflection.</summary>
         internal static bool Bypass { get; private set; }
+
+        // Set only while synchronously advancing the connected overhaul death body.
+        internal static bool AdvancingOverhaulDeath { get; private set; }
 
         private static int _bodiesRunning;
 
@@ -66,12 +73,16 @@ namespace DWMPHorde.Patches
             ClientPermadeathSaveGuard.Reset();
         }
 
-        /// <summary>Vanilla would end the run for this death (lives before the decrement).</summary>
+        /// <summary>The installed game would end the run for this death.</summary>
         internal static bool IsPermadeathEligible(Player player)
         {
             var profile = Core.currentProfile;
-            return profile != null && player != null
-                && PermadeathPolicy.IsPermadeathDeath((int)profile.difficulty, player.lifes);
+            if (profile == null || player == null)
+                return false;
+            int difficulty = (int)profile.difficulty;
+            return InstalledGame.IsNightmare
+                ? PermadeathPolicy.IsOverhaulPermadeathDeath(difficulty, player.lifes)
+                : PermadeathPolicy.IsPermadeathDeath(difficulty, player.lifes);
         }
 
         /// <summary>
@@ -80,10 +91,7 @@ namespace DWMPHorde.Patches
         /// </summary>
         internal static IEnumerator TryRewrite(Player player, bool connected)
         {
-            var profile = Core.currentProfile;
-            if (profile == null || player == null)
-                return null;
-            if (!PermadeathPolicy.UsesSharedDeath(connected, (int)profile.difficulty, player.lifes))
+            if (!connected || !IsPermadeathEligible(player))
                 return null;
 
             ModRuntime.LegacyInfo(
@@ -93,16 +101,18 @@ namespace DWMPHorde.Patches
         }
 
         /// <summary>
-        /// Run vanilla onDeath with difficulty normal so the nightmare / last-life
-        /// branch is skipped, then put the profile difficulty back. Save sees the
-        /// real difficulty.
+        /// Run the game's normal respawn body. The overhaul skips just its game-over
+        /// branches, since its death effects and respawn also read the difficulty.
         /// </summary>
         private static IEnumerator Run(Player player, int generation)
         {
-            var profile = Core.currentProfile;
-            var saved = profile.difficulty;
-            ClientPermadeathSaveGuard.Arm(saved);
-            profile.difficulty = GameProfile.Difficulty.normal;
+            bool overhaul = InstalledGame.IsNightmare;
+            if (!overhaul)
+            {
+                var profile = Core.currentProfile;
+                ClientPermadeathSaveGuard.Arm(profile.difficulty);
+                profile.difficulty = GameProfile.Difficulty.normal;
+            }
             Bypass = true;
             IEnumerator inner = null;
             try
@@ -119,7 +129,7 @@ namespace DWMPHorde.Patches
             {
                 if (inner != null)
                 {
-                    while (inner.MoveNext())
+                    while (Advance(inner, overhaul && generation == _generation))
                         yield return inner.Current;
                 }
                 // A one-life death by day: vanilla's body got up at home (its death-time skipDay,
@@ -137,6 +147,66 @@ namespace DWMPHorde.Patches
                 if (generation == _generation && _bodiesRunning > 0)
                     _bodiesRunning--;
             }
+        }
+
+        private static bool Advance(IEnumerator inner, bool overhaul)
+        {
+            if (!overhaul)
+                return inner.MoveNext();
+
+            bool previous = AdvancingOverhaulDeath;
+            AdvancingOverhaulDeath = true;
+            try
+            {
+                return inner.MoveNext();
+            }
+            finally
+            {
+                AdvancingOverhaulDeath = previous;
+            }
+        }
+    }
+
+    [HarmonyPatch]
+    internal static class NightmareSharedDeathPatch
+    {
+        private static bool Prepare() => InstalledGame.IsNightmare;
+
+        private static MethodBase TargetMethod()
+            => AccessTools.EnumeratorMoveNext(AccessTools.Method(typeof(Player), "onDeath"));
+
+        private static bool SkipGameOver() => SharedPermadeathDeath.AdvancingOverhaulDeath;
+
+        private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
+        {
+            var code = new List<CodeInstruction>(instructions);
+            var profile = AccessTools.Field(typeof(Core), nameof(Core.currentProfile));
+            var difficulty = AccessTools.Field(typeof(GameProfile), nameof(GameProfile.difficulty));
+            var lives = AccessTools.Field(typeof(Player), nameof(Player.lifes));
+            var gameOver = AccessTools.Method(typeof(UI), nameof(UI.PreparePermadeathVideo));
+            int firstGameOver = code.FindIndex(op => op.Calls(gameOver));
+            int lastGameOver = code.FindLastIndex(op => op.Calls(gameOver));
+            int difficultyCheck = firstGameOver > 0
+                ? code.FindLastIndex(firstGameOver - 1, op => op.LoadsField(difficulty)) : -1;
+            int livesCheck = firstGameOver >= 0 && firstGameOver < lastGameOver
+                ? code.FindIndex(firstGameOver + 1, lastGameOver - firstGameOver - 1, op => op.LoadsField(lives)) : -1;
+
+            if (difficultyCheck < 1 || !code[difficultyCheck - 1].LoadsField(profile)
+                || livesCheck < 0 || !code[livesCheck + 1].LoadsConstant(0)
+                || (code[livesCheck + 2].opcode != OpCodes.Bgt && code[livesCheck + 2].opcode != OpCodes.Bgt_S)
+                || !(code[livesCheck + 2].operand is Label ordinaryDeath))
+            {
+                throw new InvalidOperationException("Reoccurring Nightmare shared death branches did not match v1.1g.");
+            }
+
+            int start = difficultyCheck - 1;
+            var shouldSkip = new CodeInstruction(OpCodes.Call,
+                AccessTools.Method(typeof(NightmareSharedDeathPatch), nameof(SkipGameOver)));
+            shouldSkip.labels.AddRange(code[start].labels);
+            code[start].labels.Clear();
+            code.Insert(start, shouldSkip);
+            code.Insert(start + 1, new CodeInstruction(OpCodes.Brtrue, ordinaryDeath));
+            return code;
         }
     }
 

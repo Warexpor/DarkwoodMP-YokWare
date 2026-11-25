@@ -593,6 +593,10 @@ night for players who are still alive, so in co-op:
   permadeath (Nightmare, or the last life on Hard) becomes the shared death model
   instead: that player stays down, spectating, until the next morning, whatever the
   hour.
+- Reoccurring Nightmare uses its own life count for that decision. Hardcore and
+  standard Nightmare start with seven and five lives respectively before modifiers.
+  The overhaul subtracts a life before the co-op check, so the game-over rule
+  applies once the player is out of lives.
 - **The run ends only on a party wipe:** everyone down at the same time and every one
   of those deaths permadeath-eligible. Then everyone sees the permadeath ending, and
   "start over" resets every player's character on every machine. If anyone who died
@@ -1170,7 +1174,7 @@ Other party-relevant rules that are not settings:
 - Players in the level-up menu, a dialogue or the pause menu are protected because
   the world no longer pauses for them (it pauses only when everyone is in the pause
   menu).
-- Nightmare and Hard last lives end the run only on a full party wipe
+- Permadeath-eligible deaths end the run only on a full party wipe
   ([section 7](#7-death-spectating-and-difficulty)).
 - Each oxygen tank source gives one tank per player ([section 10](#10-items-containers-trade-and-crafting)).
 

@@ -174,7 +174,7 @@ namespace DWMPHorde.Patches
             return string.Equals(item.type, wireType, System.StringComparison.Ordinal);
         }
 
-        internal static void SendContainerAction(ContainerAction action, Vector3 pos, int slotIdx, string itemType, int amount, float durability, int ammo, bool isPlayerPlaced = false, int preTakePlayerCount = -1, bool isRecipe = false, string[] upgrades = null, bool shouldBeActive = false)
+        internal static void SendContainerAction(ContainerAction action, Vector3 pos, int slotIdx, string itemType, int amount, float durability, int ammo, bool isPlayerPlaced = false, int preTakePlayerCount = -1, bool isRecipe = false, string[] upgrades = null, bool shouldBeActive = false, float mountedLightCharge = -1f)
         {
             // Every local put goes through here, whatever made it: the loot bonus must not
             // count the stack as world loot when it is taken back.
@@ -199,6 +199,13 @@ namespace DWMPHorde.Patches
             if (ModRuntime.VerboseLogging)
                 ModRuntime.LegacyInfo($"[Container] SendContainerAction: {action} pos={pos} slot={slotIdx} type={itemType} amt={amount} recipe={isRecipe}");
 
+            if (InstalledGame.IsNightmare && action == ContainerAction.PlaceItem && mountedLightCharge < 0f)
+            {
+                Inventory inv = WorldQueryHelper.FindInventoryByPos(pos);
+                if (inv?.slots != null && slotIdx < inv.slots.Count)
+                    mountedLightCharge = InvItemTransferApply.MountedLightCharge(inv.slots[slotIdx].invItem);
+            }
+
             var msg = new ContainerItemMessage
             {
                 PosX = pos.x,
@@ -214,6 +221,7 @@ namespace DWMPHorde.Patches
                 IsRecipe = isRecipe,
                 Upgrades = upgrades,
                 ShouldBeActive = shouldBeActive,
+                MountedLightCharge = mountedLightCharge,
                 SaveId = WorldQueryHelper.ContainerSaveIdAt(pos)
             };
             var net = ModRuntime.Network;

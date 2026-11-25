@@ -365,6 +365,7 @@ public class MessageRoundTripTests
         {
             TargetNameHash = 7, Damage = 22, AttackerPosX = 1f, AttackerPosY = 2f, AttackerPosZ = 3f,
             TargetName = "wolf", TargetPosX = 4f, TargetPosY = 5f, TargetPosZ = 6f, CanCutInHalf = true,
+            NightmareAttackFlags = 0xa9,
             Effects = SampleEffects()
         };
         var r = new NetReader(Bytes(msg.Serialize));
@@ -374,6 +375,7 @@ public class MessageRoundTripTests
         Assert.Equal(22, back.Damage);
         Assert.Equal("wolf", back.TargetName);
         Assert.True(back.CanCutInHalf);
+        Assert.Equal((byte)0xa9, back.NightmareAttackFlags);
         AssertSampleEffects(back.Effects);
         Assert.Equal(0, r.AvailableBytes);
     }
@@ -385,7 +387,40 @@ public class MessageRoundTripTests
         var r = new NetReader(Bytes(msg.Serialize));
         var back = PlayerAttackMessage.Deserialize(r);
         Assert.Null(back.Effects);
+        Assert.Equal((byte)0, back.NightmareAttackFlags);
         Assert.Equal(0, r.AvailableBytes);
+    }
+
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData(1.25f, false)]
+    [InlineData(0f, true)]
+    public void ThrowableSpawn_RoundTripsOptionalOverhaulBombState(float? fuse, bool cookoff)
+    {
+        var msg = new ThrowableSpawnMessage { ItemType = "noiseLure", BombFuseRemaining = fuse, BombCookoff = cookoff };
+        var reader = new NetReader(Bytes(msg.Serialize));
+        var back = ThrowableSpawnMessage.Deserialize(reader);
+        Assert.Equal(fuse, back.BombFuseRemaining);
+        Assert.Equal(cookoff, back.BombCookoff);
+        Assert.Equal(0, reader.AvailableBytes);
+    }
+
+    [Fact]
+    public void ContainerMessages_RoundTripMountedLightCharge()
+    {
+        var change = new ContainerItemMessage { Action = ContainerAction.PlaceItem, MountedLightCharge = 27.5f };
+        var denial = new ContainerTakeDeniedMessage { MountedLightCharge = 27.5f };
+        var snapshot = new ContainerStateSyncMessage
+        {
+            SlotCount = 2,
+            Slots = new[] { new SlotStateEntry { MountedLightCharge = 0f }, new SlotStateEntry { MountedLightCharge = -1f } },
+        };
+
+        Assert.Equal(27.5f, ContainerItemMessage.Deserialize(new NetReader(Bytes(change.Serialize))).MountedLightCharge);
+        Assert.Equal(27.5f, ContainerTakeDeniedMessage.Deserialize(new NetReader(Bytes(denial.Serialize))).MountedLightCharge);
+        var back = ContainerStateSyncMessage.Deserialize(new NetReader(Bytes(snapshot.Serialize)));
+        Assert.Equal(0f, back.Slots[0].MountedLightCharge);
+        Assert.Equal(-1f, back.Slots[1].MountedLightCharge);
     }
 
     [Fact]

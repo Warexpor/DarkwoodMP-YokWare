@@ -51,6 +51,7 @@ public class GameEditionTests
             Float2 = -0.5f,
             Float3 = 2f,
             Float4 = 7.5f,
+            PreferencePresence = 0b1_0011_0000_1101,
             Preferences = Enumerable.Range(-3, NightmareProfileOptions.PreferenceCount).ToArray(),
         };
         var writer = new NetWriter();
@@ -64,6 +65,7 @@ public class GameEditionTests
         Assert.Equal((expected.Float1, expected.Float2, expected.Float3, expected.Float4),
             (actual.Float1, actual.Float2, actual.Float3, actual.Float4));
         Assert.Equal(expected.Preferences, actual.Preferences);
+        Assert.Equal(expected.PreferencePresence, actual.PreferencePresence);
         Assert.Equal(0, reader.AvailableBytes);
     }
 }

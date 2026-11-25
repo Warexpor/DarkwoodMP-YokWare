@@ -143,6 +143,8 @@ namespace DWMPHorde.Patches
         {
             if (!Application.isPlaying || Player.Instance == null || !PadWeather.LocalInPad())
                 return true;
+            if (InstalledGame.IsNightmare)
+                return true; // NightmareStormWeatherPatch keeps the overhaul's storm schedule.
             if (!NetGuard.ConnectedHost(out var net))
                 return true;
             Rain r = __instance;

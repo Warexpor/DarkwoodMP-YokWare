@@ -46,7 +46,8 @@ behaves), see [HOW_COOP_WORKS.md](HOW_COOP_WORKS.md).
 - Reoccurring Nightmare world packages include the host's profile options and
   campaign preferences. The profile options are copied into the received slot.
   The preference values are read from that slot's co-op metadata when playing
-  the campaign. Players keep their own unlocks and settings in Unity.
+  the campaign. The package records both the values and which keys exist. Players
+  keep their own unlocks and settings in Unity.
 - `NetMessageType` attributes:
   - `[Forwardable]`: a client may send it; after the host applied it, the host
     relays the body to the other clients.

@@ -195,7 +195,7 @@ namespace DWMPHorde.Patches
                 CanInterrupt = __instance.canInterrupt,
                 NormalHit = true
             };
-            NightmareAttackWeaponPatch.AddWeapon(ref msg, local?.currentItem);
+            NightmareAttackWeaponPatch.CaptureAttack(ref msg, local);
             ModRuntime.Network?.Send(NetMessageType.PlayerAttack, w => msg.Serialize(w), DeliveryMethod.ReliableOrdered);
             ClientEntityInterpolationService.ShowHitHealthBar(c);
 

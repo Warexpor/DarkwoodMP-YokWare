@@ -93,6 +93,9 @@ namespace DWMPHorde.Networking
         public bool Recoverable;
         public float Durability;
         public string[] Upgrades;
+        /// <summary>Reoccurring Nightmare Nail Bomb fuse, already running before release.</summary>
+        internal float? BombFuseRemaining;
+        internal bool BombCookoff;
 
         public void Serialize(NetWriter w)
         {
@@ -107,6 +110,10 @@ namespace DWMPHorde.Networking
             w.Put(Recoverable);
             w.Put(Durability);
             DWMPHorde.Sync.InvItemUpgradeWire.Write(w, Upgrades);
+            w.Put(BombCookoff);
+            w.Put(BombFuseRemaining.HasValue);
+            if (BombFuseRemaining.HasValue)
+                w.Put(BombFuseRemaining.Value);
         }
 
         public static ThrowableSpawnMessage Deserialize(NetReader r)
@@ -131,6 +138,9 @@ namespace DWMPHorde.Networking
             msg.Recoverable = r.GetBool();
             msg.Durability = r.GetFloat();
             msg.Upgrades = DWMPHorde.Sync.InvItemUpgradeWire.Read(r);
+            msg.BombCookoff = r.GetBool();
+            if (r.GetBool())
+                msg.BombFuseRemaining = r.GetFloat();
             return msg;
         }
     }

@@ -372,6 +372,7 @@ namespace DWMPHorde.Networking
         /// <summary>Reoccurring Nightmare uses the attacker's weapon and upgrades for hit effects.</summary>
         public string WeaponType;
         public string[] WeaponUpgrades;
+        internal byte NightmareAttackFlags;
 
         public void Serialize(NetWriter w)
         {
@@ -387,6 +388,7 @@ namespace DWMPHorde.Networking
             w.Put(NormalHit);
             w.Put(WeaponType ?? "");
             Sync.InvItemUpgradeWire.Write(w, WeaponUpgrades);
+            w.Put(NightmareAttackFlags);
         }
 
         public static PlayerAttackMessage Deserialize(NetReader r)
@@ -410,6 +412,7 @@ namespace DWMPHorde.Networking
             msg.NormalHit = r.GetBool();
             msg.WeaponType = r.GetString();
             msg.WeaponUpgrades = Sync.InvItemUpgradeWire.Read(r);
+            msg.NightmareAttackFlags = r.GetByte();
             return msg;
         }
     }

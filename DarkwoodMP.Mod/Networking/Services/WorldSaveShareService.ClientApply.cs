@@ -266,6 +266,8 @@ namespace DWMPHorde.Networking
                 meta.ContentFingerprint = packageFp;
                 meta.LastRefreshedAt = DateTime.Now.ToString("yyyy-MM-dd HH:mm");
                 meta.NightmarePreferences = _pendingBegin.NightmareOptions.Preferences;
+                meta.NightmarePreferencePresence = _pendingBegin.NightmareOptions.Present
+                    ? _pendingBegin.NightmareOptions.PreferencePresence : (ushort?)null;
                 meta.Note = "Exact match with host package — reused permanent copy (no overwrite).";
                 if (!string.IsNullOrEmpty(_pendingBegin.CampaignId))
                     meta.CampaignId = _pendingBegin.CampaignId;

@@ -227,6 +227,8 @@ namespace DWMPHorde.Networking
                     SavBytes = File.Exists(savPath) ? new FileInfo(savPath).Length : 0,
                     SavsBytes = File.Exists(savsPath) ? new FileInfo(savsPath).Length : 0,
                     NightmarePreferences = _pendingBegin.NightmareOptions.Preferences,
+                    NightmarePreferencePresence = _pendingBegin.NightmareOptions.Present
+                        ? _pendingBegin.NightmareOptions.PreferencePresence : (ushort?)null,
                     // The same world landing again (chapter share, rejoin) keeps its played dreams:
                     // a copy promoted to host by migration reads them from here.
                     CompletedDreams = existing != null && (string.IsNullOrEmpty(_pendingBegin.CampaignId)
