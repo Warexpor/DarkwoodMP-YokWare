@@ -1140,6 +1140,8 @@ namespace DWMPHorde.Networking
         public bool ShouldBeActive;
         /// <summary>The throw vanilla gives a dropped item (Rigidbody velocity); zero for a resting one.</summary>
         public float VelX, VelY, VelZ;
+        /// <summary>Reoccurring Nightmare mounted flashlight charge, or -1 for other items.</summary>
+        public float MountedLightCharge;
 
         public void Serialize(NetWriter w)
         {
@@ -1155,6 +1157,7 @@ namespace DWMPHorde.Networking
             DWMPHorde.Sync.InvItemUpgradeWire.Write(w, Upgrades);
             w.Put(ShouldBeActive);
             w.Put(VelX); w.Put(VelY); w.Put(VelZ);
+            w.Put(MountedLightCharge);
         }
 
         public static DroppedItemSpawnMessage Deserialize(NetReader r)
@@ -1180,6 +1183,7 @@ namespace DWMPHorde.Networking
             msg.VelX = r.GetFloat();
             msg.VelY = r.GetFloat();
             msg.VelZ = r.GetFloat();
+            msg.MountedLightCharge = r.GetFloat();
             return msg;
         }
     }

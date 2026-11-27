@@ -3,7 +3,7 @@
 ## Versioning
 
 The current product line is `0.9.x`. The product version is
-**0.9.5-RO**. The current Horde wire protocol is **80**. Every install in a session
+**0.9.5-RO**. The current Horde wire protocol is **81**. Every install in a session
 needs the same DLL; the protocol is checked on join.
 
 ## 0.9.5-RO — Reoccurring Nightmare co-op playtest
@@ -14,7 +14,7 @@ needs the same DLL; the protocol is checked on join.
   Enable `EnableNightmarePlaytest` and restart to host or join. Reoccurring
   Nightmare uses a separate save folder even when the playtest option is off.
 - Hosting checks both players' game editions before sending world data. A mixed
-  vanilla and overhaul lobby is refused with a reason. Protocol 80 also carries
+  vanilla and overhaul lobby is refused with a reason. The wire also carries
   the overhaul's campaign preference presence, attack state, mounted light charge,
   and Nail Bomb fuse.
 - Vine rotation sync supports both builds of the game. Reoccurring Nightmare
@@ -23,6 +23,9 @@ needs the same DLL; the protocol is checked on join.
 - The host clock now waits for a local player and profile before changing the
   client's lighting. Applying it on the title screen could throw while the
   client waited for the world download (`WorldWeatherTimeNetHandlers`).
+- The joiner's prologue waits for its tutorial scene while the additive load
+  is in progress. Timing out during that load could skip the intro and place
+  the player on a tutorial map after reconnecting (`PersonalPrologue`).
 - Only the host rolls the overhaul's night encounters. A client can end a
   running event using the shared clock without rolling another encounter
   (`ClientNightEventStartBlockPatch`).
@@ -44,8 +47,11 @@ needs the same DLL; the protocol is checked on join.
   The personal hit mutator rewards the attacker (`NightmareHitMutator`, message
   180). Mounted flashlight beams reach other players, and their battery charge
   survives shared-container updates and reconnects.
+- A gun dropped and picked up by another player now keeps its mounted
+  flashlight charge. Protocol 81 carries it in live and late-join ground drops.
 - Thrown Nail Bombs keep the fuse they had at release. A bomb cooked in someone's
   hand goes off at that player, with the host resolving damage and scattering shrapnel.
+  Clients load the scorch mark from the game's ground prefabs.
 - Received campaigns use the host's unlock and mutator preferences even when the
   overhaul checks whether a key exists, including keys set to zero.
 - On Steam launches, YokWare can initialize Steamworks if the overhaul's
@@ -53,8 +59,11 @@ needs the same DLL; the protocol is checked on join.
 - A two-instance Windows GOG smoke test reached Chapter 1 over LAN in both host
   assignments. Each peer downloaded the world, loaded its local copy, rejoined,
   and saw the other player on the shared clock. The run skipped the prologue.
-  See the [co-op coverage checklist](DarkwoodMP.Mod/docs/COOP_COVERAGE.md#reoccurring-nightmare-v11g)
-  for the remaining overhaul checks.
+- Follow-up pilots covered both personal prologues, a three-player LAN session
+  across both loaders, a client last-life night death and dawn recovery, the
+  bunker dream dialogue door, and matching Chapter 2 world layouts after the
+  host's world transfer. The [co-op coverage checklist](DarkwoodMP.Mod/docs/COOP_COVERAGE.md#reoccurring-nightmare-v11g)
+  records the scope and remaining checks.
 
 ## 0.9.4 — night monsters scale per hideout by default
 

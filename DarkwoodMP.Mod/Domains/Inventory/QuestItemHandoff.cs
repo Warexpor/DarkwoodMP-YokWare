@@ -201,7 +201,8 @@ namespace DWMPHorde.Sync
                 RotX = 90f,
                 ItemType = type,
                 Amount = 1,
-                Durability = baseItem != null ? baseItem.maxDurability : 0f
+                Durability = baseItem != null ? baseItem.maxDurability : 0f,
+                MountedLightCharge = -1f
             };
             net.PlayerFXHandlers.HandleDroppedItemSpawn(msg);
             if (DroppedItemIdentifier.FindById(msg.Guid) == null)

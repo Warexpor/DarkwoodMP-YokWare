@@ -56,6 +56,12 @@ behaves), see [HOW_COOP_WORKS.md](HOW_COOP_WORKS.md).
   records the prologue hold immediately and applies the world clock once the
   local profile and player location exist. The host sends the clock again
   during late-join sync and continues sending it during play.
+- The overhaul's mounted flashlight charge travels with inventory metadata in
+  both container updates and ground drops. Receivers apply the charge after
+  restoring the weapon's upgrades.
+- The joiner plays its prologue offline while the host holds Day 1. The
+  prologue watchdog leaves the dream prepared while `OutsidePadSlots` is
+  still loading its first tutorial scene.
 - `NetMessageType` attributes:
   - `[Forwardable]`: a client may send it; after the host applied it, the host
     relays the body to the other clients.

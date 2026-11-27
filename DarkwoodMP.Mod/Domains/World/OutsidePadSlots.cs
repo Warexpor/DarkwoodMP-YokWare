@@ -266,6 +266,9 @@ namespace DWMPHorde.Sync
             return net != null && net.Role == NetworkRole.Client;
         }
 
+        internal static bool IsSpawning(OutsideLocations ol, string name)
+            => ol != null && SpawnOperations.TryGetValue(ol, out var active) && active.Contains(name);
+
         /// <summary>
         /// Wraps vanilla <c>OutsideLocations.spawnLocation</c>: obtains the host-assigned slot first (a client
         /// waits for the host), makes vanilla read that slot, and restores the shared counter afterwards.

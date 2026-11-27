@@ -728,8 +728,10 @@ namespace DWMPHorde.Sync
                     OutsideLocations outs = Singleton<OutsideLocations>.Instance;
                     if (!d.dreaming || (outs != null && outs.loading))
                     {
-                        // Once in the dream its pad is arriving (a stall there is vanilla's own).
-                        if (!d.dreaming && now - _stageAt > 60f)
+                        // An additive load can still be in flight at the deadline. If we clear
+                        // dreamPrepared before it arrives, vanilla enters it as an ordinary pad.
+                        if (!d.dreaming && now - _stageAt > 60f
+                            && !OutsidePadSlots.IsSpawning(outs, "dream_tutorial_00"))
                         {
                             ModLog.Warn(LogCat.Session, "[Prologue] the prologue pad never came up — joining without it");
                             AbandonJoiner(p);

@@ -80,6 +80,33 @@ Windows GOG/BepInEx LAN passed the title handshake, Chapter 1 world download,
 post-load reconnect, player proxies and shared clock with each copy as host.
 These smoke runs started fresh profiles with the prologue skipped.
 
+The longer Windows pilots exercised these paths in isolated saves:
+
+- The host and joiner played their separate intro movies and both tutorial
+  scenes. The joiner woke at the hideout, reconnected, and released the Day 1
+  hold. An earlier run timed out during tutorial scene loading.
+- A BepInEx host, BepInEx client and MelonLoader client agreed on the mode
+  fields, unlock preferences, workbench rolls and one-life starting count in a
+  fixture combining Ironman, Supernature, Expanded World and Gung-ho.
+- The host and client both landed sickle hits on the same host-owned enemy.
+  The remote final hit removed the enemy on the host. All three displayed the
+  surviving player's night event state, split-hideout dawn and a fallen
+  player's corpse until shared morning recovery.
+- The host and client entered the bunker dream together. The client opened
+  the corridor through the talking door and the host applied the event.
+- After travelling to Chapter 2, both clients needed the host's world package
+  to replace their initial generated layouts. All three agreed on the same 94
+  named locations and coordinates after reconnecting.
+- LAN refused a vanilla copy joining a Reoccurring Nightmare host before
+  sending any world data. Both sides showed the installed editions.
+- The host and client reinforced different doors. Each observer saw type 200
+  and 100/102 health, including the late-joining MelonLoader peer. Both host
+  and client threw a Nail Bomb that reached the other side. A client who held
+  one until detonation took the host's damage at that player's position. A
+  retest loaded the scorch mark on the receiver. The late joiner picked up a
+  dropped firearm with its original 42% mounted flashlight charge. The gun
+  kept 42% through a shared cabinet transfer and a full client reconnect.
+
 | Area | What still needs verification or implementation |
 |---|---|
 | Night population | `NightSpawnFlagPatch` replaces `CharacterSpawner.spawnNightChar` in connected co-op with remote players. Its quota loop uses the scenario list and a generic armor roll. It omits v1.1g's Ironman spawn rules and mode- and creature-specific armor rules. Keep those rules when applying the per-hideout quota. Exercise a sole host, a crowded hideout, separate occupied hideouts, and a late join during the same night. |
@@ -87,7 +114,7 @@ These smoke runs started fresh profiles with the prologue skipped.
 | Mode persistence and unlocks | `NightmareCampaign` transfers profile fields and captured preference keys. Check a host and client with different unlocks across a copied-slot continue and host migration. `Dreams.onLocationSpawned` grants overhaul unlocks, while synchronized remote epilogue entry mirrors the scene and UI. Verify who earns unlocks when the party finishes, and whether they appear after returning to the title. |
 | Lives and chapter transitions | Exercise Hardcore, Nightmare, Ironman and True Ironman with host and client deaths, a complete night wipe, a player reconnecting while dead, life-granting items, and a Chapter 1 to 2 transfer in Expanded World. Compare the loaded map, trader and bench variants, day, and personal lives on both ends after resuming. |
 | Combat and shared items | Exercise rush and chained attacks, stealth bleeding, personal hit mutators, burst fire and the flamethrower from both roles. Check battery and toolbox interactions initiated from a shared container, including a simultaneous take and reconnect. Verify a reinforced door and a cooked Nail Bomb with a third player joining during the action. |
-| Scenes and transports | Play the opening movie and personal prologues, the first dream and its forest spirit, and the ending. Test Dark Day and Supernature weather with the host off-map and a peer joining mid-event. Repeat an actual Steam invite on separate Steam accounts and a world download with a MelonLoader peer. |
+| Scenes and transports | Verify the first dream's forest spirit, the ending and joining during either scene. Test Dark Day and Supernature weather with the host off-map and a peer joining mid-event. Exercise a real Steam invite on separate Steam accounts. |
 
 ### Ordered snapshots
 
