@@ -24,6 +24,7 @@ namespace DWMPHorde.Sync
     {
         private static readonly string Mode = (Environment.GetEnvironmentVariable("DWMP_PILOT") ?? "").Trim(); // process-scoped: read once at start
         internal static bool Active => Mode.Length > 0;
+        internal static bool ForceNightmareDailyRoll { get; private set; }
         /// <summary>"solo..." runs the same menu sequence offline (no StartHost): a game of this machine's own.</summary>
         private static readonly bool Solo = Mode.StartsWith("solo", StringComparison.OrdinalIgnoreCase); // process-scoped: read once at start
         /// <summary>A solo run arms the perf probe offline (role tag Solo), the baseline for co-op frame times.</summary>
@@ -344,6 +345,9 @@ namespace DWMPHorde.Sync
                 profile.bool2 = mode == "trueironman";
                 profile.bool3 = true;
             }
+            if (int.TryParse(Environment.GetEnvironmentVariable("DWMP_PILOT_RN_MUTATOR"), NumberStyles.Integer,
+                    CultureInfo.InvariantCulture, out int mutator))
+                profile.int4 = mutator;
             Out("  RN fixture " + mode);
         }
 
@@ -462,25 +466,19 @@ namespace DWMPHorde.Sync
                 case "rnroll":
                 {
                     if (!InstalledGame.IsNightmare) return;
-                    // Exercise the native low-probability check around whichever body the host
-                    // selects. Restore unrelated random state immediately after this fixture roll.
+                    // Exercise the native spawn and placement rules without waiting for the
+                    // low-probability world encounter roll.
                     const string key = Patches.NightmareDailySpawnPatch.NativeSpawnTicket;
                     if (a.Length > 1)
                         Patches.NightmareDailySpawnPatch.WriteSpawnTicket(key, int.Parse(a[1], CultureInfo.InvariantCulture));
-                    var state = UnityEngine.Random.state;
+                    ForceNightmareDailyRoll = true;
                     try
                     {
                         int attempts = net.Role == NetworkRole.Host ? 64 : 1;
                         for (int attempt = 0; attempt < attempts && Patches.NightmareDailySpawnPatch.PendingTicket(key) == 1; attempt++)
-                        {
-                            UnityEngine.Random.State roll;
-                            do { roll = UnityEngine.Random.state; }
-                            while (UnityEngine.Random.Range(0f, 1f) >= 0.0008f);
-                            UnityEngine.Random.state = roll;
                             p.whereAmI.checkWhereAmI();
-                        }
                     }
-                    finally { UnityEngine.Random.state = state; }
+                    finally { ForceNightmareDailyRoll = false; }
                     Out("  remaining daily spawn ticket=" + Patches.NightmareDailySpawnPatch.PendingTicket(key));
                     return;
                 }
@@ -505,6 +503,42 @@ namespace DWMPHorde.Sync
                     InvSlot slot = FindSlot(p, a[1]);
                     if (slot == null) { Out("  no " + a[1] + " carried"); return; }
                     p.switchToItem(slot.invItem);
+                    return;
+                }
+                case "consume":
+                {
+                    InvSlot slot = FindSlot(p, a[1]);
+                    if (slot == null) { Out("  no " + a[1] + " carried"); return; }
+                    int lives = p.lifes;
+                    slot.invItem.use();
+                    Out($"  consumed {a[1]}, lives {lives} to {p.lifes}");
+                    return;
+                }
+                case "shoot":
+                {
+                    // Fire the held weapon through the native attack, including its
+                    // projectile, ammunition use and selected fire mode.
+                    InvItemClass weapon = p.currentItem;
+                    if (InvItemClass.isNull(weapon) || !weapon.baseClass.isFirearm)
+                    { Out("  no firearm in hand"); return; }
+                    int count = CharacterTracker.CopyAll(out Character[] creatures);
+                    var targets = new List<Character>(count);
+                    for (int i = 0; i < count; i++)
+                    {
+                        Character creature = creatures[i];
+                        if (creature != null && creature.alive && creature.gameObject.activeInHierarchy
+                            && creature.GetComponent<RemotePlayerProxy>() == null
+                            && creature.name.IndexOf(a[1], StringComparison.OrdinalIgnoreCase) >= 0)
+                            targets.Add(creature);
+                    }
+                    Character target = Nearest(targets, 1500f);
+                    if (target == null) { Out("  no " + a[1] + " within 1500"); return; }
+                    Vector3 direction = target.transform.position - p.transform.position;
+                    p.transform.rotation = Quaternion.Euler(90f, Mathf.Atan2(direction.x, direction.z) * Mathf.Rad2Deg, 0f);
+                    p.aim();
+                    int ammo = weapon.ammo;
+                    AccessTools.Method(typeof(Player), "attack").Invoke(p, new object[] { 1f });
+                    Out($"  fired {weapon.type} at {target.name}, ammo {ammo} to {weapon.ammo}, mode {weapon.baseClass.fireMode}");
                     return;
                 }
                 case "secondary":
@@ -591,12 +625,13 @@ namespace DWMPHorde.Sync
                     Out("  hp=" + Mathf.RoundToInt(p.health));
                     return;
                 case "time":
-                    if (net.Role != NetworkRole.Host) { Out("  host only"); return; }
+                    if (net.Role != NetworkRole.Host && !Solo) { Out("  host or solo only"); return; }
                     // A jump inside the day only: the per-minute edges in between (dawn, nightfall)
                     // are skipped, as they would be for any clock set by hand.
                     Singleton<Controller>.Instance.CurrentTime = int.Parse(a[1], CultureInfo.InvariantCulture);
                     Singleton<Controller>.Instance.refreshTimeNoLogic();
-                    net.SendTimeSyncTo(-1);
+                    if (net.Role == NetworkRole.Host)
+                        net.SendTimeSyncTo(-1);
                     Out("  time=" + Singleton<Controller>.Instance.CurrentTime);
                     return;
                 case "rain":

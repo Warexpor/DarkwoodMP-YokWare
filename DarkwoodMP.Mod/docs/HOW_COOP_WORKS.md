@@ -583,6 +583,8 @@ night for players who are still alive, so in co-op:
   counts as a day death.
 - A held night death shows no biome banner and no saving notice (nothing was saved
   and the player wakes nowhere until morning).
+- In Reoccurring Nightmare, a shared last-life death keeps the player's save
+  slot active. The party-wipe outcome records defeat when the run ends.
 - **If everyone dies,** the host resolves one shared morning (day skip and save),
   with no morning reward. If the last living player disconnects, the same happens
   instead of everyone spectating forever.

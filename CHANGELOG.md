@@ -54,6 +54,9 @@ needs the same DLL; the protocol is checked on join.
 - Reoccurring Nightmare's limited-life modes use the lives left after the death
   for shared permadeath. Standard Nightmare follows its five-life starting rule.
   The shared respawn keeps the overhaul's real difficulty throughout.
+  A last-life death that the party survives keeps that player's save slot active.
+  The overhaul's delayed single-player death marker had caused it to delete the
+  slot the next time the player opened the profile list.
 - The host runs the overhaul's night encounters for an occupied world location
   when the host is away. Dark Day keeps its local lighting on clients while the
   host rolls the encounters. Supernature storms keep their own schedule while

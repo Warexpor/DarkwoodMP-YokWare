@@ -121,6 +121,15 @@ namespace DWMPHorde.Patches
             if (start < 0 || end <= start || mushroom <= end || !code[start + 1].Calls(getInt))
                 throw new InvalidOperationException("Reoccurring Nightmare daily mutator branches changed.");
 
+#if PILOT
+            var randomRange = AccessTools.Method(typeof(Random), nameof(Random.Range), new[] { typeof(float), typeof(float) });
+            int chance = code.FindLastIndex(start - 1,
+                op => op.opcode == OpCodes.Ldc_R4 && op.operand is float value && value == 0.0008f);
+            if (chance < 1 || !code[chance - 1].Calls(randomRange))
+                throw new InvalidOperationException("Reoccurring Nightmare daily pilot roll changed.");
+            ReplaceCall(code[chance - 1], nameof(PilotEncounterRoll));
+#endif
+
             LocalBuilder body = il.DeclareLocal(typeof(GameObject));
             ReplaceTicketWrite(code, end);
             int bodies = 0, transforms = 0, spawns = 0;
@@ -177,6 +186,11 @@ namespace DWMPHorde.Patches
             instruction.opcode = OpCodes.Call;
             instruction.operand = AccessTools.Method(typeof(NightmareDailySpawnPatch), name);
         }
+
+#if PILOT
+        private static float PilotEncounterRoll(float min, float max)
+            => TestPilot.ForceNightmareDailyRoll ? 0f : Random.Range(min, max);
+#endif
 
         [HarmonyPatch(typeof(Controller), "startDay")]
         private static class QueueAtDawn

@@ -3,7 +3,9 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
 using System.Reflection.Emit;
+using DWMPHorde.Networking;
 using DWMPHorde.Spectator;
+using DWMPHorde.Sync;
 using HarmonyLib;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -164,6 +166,30 @@ namespace DWMPHorde.Patches
             {
                 AdvancingOverhaulDeath = previous;
             }
+        }
+    }
+
+    /// <summary>The overhaul marks a last-life profile dead two frames after Player.die.
+    /// Shared deaths defer that decision to the party-wipe outcome, including in the save index.</summary>
+    [HarmonyPatch(typeof(Player), "<die>b__0_3")]
+    internal static class NightmareSharedDeathSavePatch
+    {
+        private static bool Prepare() => InstalledGame.IsNightmare;
+
+        private static bool Prefix(Player __instance)
+        {
+            GameProfile profile = Core.currentProfile;
+            if (__instance != Player.Instance || profile == null || __instance.lifes > 0
+                || (int)profile.difficulty < 10 || __instance.inEpilogue
+                || SeparateDream.LocalActive || FinalDreamsceneManager.IsActive
+                || !NetGuard.Connected(out LanNetworkManager net))
+                return true;
+
+            bool shared = net.Role == NetworkRole.Client
+                || (net.Role == NetworkRole.Host && net.RemotePlayerCount > 0);
+            if (shared)
+                ModRuntime.LegacyInfo("[Death] Reoccurring Nightmare keeps the profile active for a shared last-life death");
+            return !shared;
         }
     }
 
