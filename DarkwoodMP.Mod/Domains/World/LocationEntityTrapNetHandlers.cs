@@ -25,6 +25,8 @@ namespace DWMPHorde.Networking
         {
             if (string.IsNullOrEmpty(msg.PrefabPath))
                 return;
+            if (_net.Role == NetworkRole.Host && msg.PrefabPath == Patches.NightmareDailySpawnPatch.MushroomPath)
+                return;
             // On the title (connected, the world not downloaded yet) a spawn built the prefab into
             // the menu scene (no item database there: thousands of NREs); the world package or the
             // late-join state carries it.

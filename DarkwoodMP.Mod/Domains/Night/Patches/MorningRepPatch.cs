@@ -33,8 +33,8 @@ namespace DWMPHorde.Patches
     /// <summary>
     /// <c>startAfterNight</c> runs on the host only. Every other surviving peer standing in
     /// the same hideout gets its own copy of the reward exactly once per morning
-    /// (<see cref="MorningRewardMessage"/>). Peers that were night-dead at dawn get none,
-    /// matching vanilla.
+    /// (<see cref="MorningRewardMessage"/>). Reoccurring Nightmare also settles the
+    /// signed Survival Pittance that each fallen player's death coroutine recorded locally.
     /// </summary>
     [HarmonyPatch(typeof(Controller), "startAfterNight")]
     public static class MorningRewardFanOutPatch
@@ -87,32 +87,33 @@ namespace DWMPHorde.Patches
                 if (proxy == null)
                     continue;
                 int id = proxy.PlayerId;
-                if (id <= 0 || DeathStateTracker.WasNightDeadAtMorning(id, day))
+                bool fallen = DeathStateTracker.WasNightDeadAtMorning(id, day);
+                if (id <= 0 || (fallen && !InstalledGame.IsNightmare))
                     continue;
                 CharBase cb = proxy.CachedCharBase;
-                if (cb != null && !cb.alive)
+                if (!fallen && cb != null && !cb.alive)
                     continue;
                 // Standing with the morning's trader, at the rate of the hideout the player greets the
                 // morning in (he came to one hideout; the others still earned it).
-                Location loc = Location.getAtPos(proxy.transform.position);
+                Location loc = HostAwayMorning.PeerHome(proxy, fallen);
                 if (loc == null || !HostAwayMorning.HadMorning(loc))
                     continue;
 
                 NPC trader = HostAwayMorning.MorningTrader;
                 bool traderRep = trader != null && flags != null && !flags.isFlagTrue("talkingTree_burnt");
-                int repGain = traderRep ? MorningRewardTable.ReputationFor(loc.hideoutId, loc.chapterId) : 0;
+                int repGain = traderRep && !fallen ? MorningRewardTable.ReputationFor(loc) : 0;
                 string traderName = traderRep ? trader.name : string.Empty;
                 var msg = new MorningRewardMessage
                 {
                     Day = day,
                     TraderName = traderName,
                     Reputation = repGain,
-                    Saturation = 10f,
-                    ShowTraderHelp = showHelp
+                    Saturation = fallen ? 0f : 10f,
+                    ShowTraderHelp = !fallen && showHelp
                 };
                 net.SendToPlayer(id, NetMessageType.MorningReward, w => msg.Serialize(w),
                     DeliveryMethod.ReliableOrdered);
-                ModRuntime.LegacyInfo($"[MorningRep] reward → p{id}: {traderName} +{repGain} at {loc.name}");
+                ModRuntime.LegacyInfo($"[MorningRep] p{id} at {loc.name}: {(fallen ? "settle Pittance" : $"{traderName} +{repGain}")}");
             }
         }
     }
@@ -166,10 +167,11 @@ namespace DWMPHorde.Patches
             {
                 if (proxy == null)
                     continue;
+                bool fallen = InstalledGame.IsNightmare && DeathStateTracker.WasNightDeadAtMorning(proxy.PlayerId, ctrl.day);
                 CharBase cb = proxy.CachedCharBase;
-                if (cb != null && !cb.alive)
+                if (!fallen && cb != null && !cb.alive)
                     continue;
-                Location loc = Location.getAtPos(proxy.transform.position);
+                Location loc = PeerHome(proxy, fallen);
                 if (loc != null && loc.playerBase)
                     Count(homes, counts, lowestIds, loc, proxy.PlayerId);
             }
@@ -188,6 +190,17 @@ namespace DWMPHorde.Patches
                 MoveVisitor(_hostHome, visited);
             if (visited != null && visited.trader != null)
                 _trader = visited.trader.GetComponent<NPC>();
+        }
+
+        internal static Location PeerHome(RemotePlayerProxy proxy, bool fallen)
+        {
+            if (fallen)
+            {
+                Location home = DeathStateTracker.RemoteRespawnHome(proxy);
+                if (home != null)
+                    return home;
+            }
+            return Location.getAtPos(proxy.transform.position);
         }
 
         private static void Count(List<Location> homes, List<int> counts, List<int> lowestIds, Location loc, int playerId)
@@ -320,6 +333,30 @@ namespace DWMPHorde.Patches
     /// <summary>Vanilla startAfterNight trader standing table (Controller ~1173-1195).</summary>
     public static class MorningRewardTable
     {
+        internal static int ReputationFor(Location hideout)
+        {
+            GameProfile profile = Core.currentProfile;
+            if (!InstalledGame.IsNightmare || profile == null)
+                return ReputationFor(hideout.hideoutId, hideout.chapterId);
+
+            bool harder = (int)profile.difficulty > 0;
+            int reputation = 0;
+            if (hideout.hideoutId == 1 && hideout.chapterId == 1)
+                reputation = harder ? 60 : 80;
+            else if ((hideout.hideoutId == 1 && hideout.chapterId == 2) || profile.chapter == 2)
+                reputation = harder ? 160 : 220;
+            else if (hideout.hideoutId == 2)
+                reputation = harder ? 80 : 120;
+            else if (hideout.hideoutId == 3)
+                reputation = harder ? 160 : 200;
+
+            if ((int)profile.difficulty == 20 && profile.backerOnlyContent)
+                reputation -= 10;
+            if (profile.bool3)
+                reputation += 10;
+            return reputation;
+        }
+
         public static int ReputationFor(int hideoutId, int chapterId)
         {
             if (hideoutId == 1)

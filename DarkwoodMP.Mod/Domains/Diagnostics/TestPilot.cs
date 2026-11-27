@@ -437,6 +437,53 @@ namespace DWMPHorde.Sync
                     Out(fields.ToString());
                     return;
                 }
+                case "rnpref":
+                {
+                    if (!InstalledGame.IsNightmare) return;
+                    string key = a[1];
+                    if (a.Length > 2 && a[2] == "clear")
+                        PlayerPrefs.DeleteKey(key);
+                    else if (a.Length > 2)
+                        PlayerPrefs.SetInt(key, int.Parse(a[2], CultureInfo.InvariantCulture));
+                    Out($"  {key}={PlayerPrefs.GetInt(key, -1)} personal={NightmareCampaign.HasPersonalPreference(key)}");
+                    return;
+                }
+                case "rnnight":
+                {
+                    if (!InstalledGame.IsNightmare || net.Role != NetworkRole.Host) return;
+                    var spawner = Singleton<CharacterSpawner>.Instance;
+                    var method = AccessTools.Method(typeof(CharacterSpawner), "spawnNightChar");
+                    int rolls = a.Length > 1 ? Mathf.Clamp(int.Parse(a[1], CultureInfo.InvariantCulture), 1, 64) : 1;
+                    for (int i = 0; i < rolls; i++)
+                        method.Invoke(spawner, null);
+                    Out($"  {rolls} night rolls, nocturnal bodies={spawner.nocturnalCharacters.Count}");
+                    return;
+                }
+                case "rnroll":
+                {
+                    if (!InstalledGame.IsNightmare) return;
+                    // Exercise the native low-probability check around whichever body the host
+                    // selects. Restore unrelated random state immediately after this fixture roll.
+                    const string key = Patches.NightmareDailySpawnPatch.NativeSpawnTicket;
+                    if (a.Length > 1)
+                        Patches.NightmareDailySpawnPatch.WriteSpawnTicket(key, int.Parse(a[1], CultureInfo.InvariantCulture));
+                    var state = UnityEngine.Random.state;
+                    try
+                    {
+                        int attempts = net.Role == NetworkRole.Host ? 64 : 1;
+                        for (int attempt = 0; attempt < attempts && Patches.NightmareDailySpawnPatch.PendingTicket(key) == 1; attempt++)
+                        {
+                            UnityEngine.Random.State roll;
+                            do { roll = UnityEngine.Random.state; }
+                            while (UnityEngine.Random.Range(0f, 1f) >= 0.0008f);
+                            UnityEngine.Random.state = roll;
+                            p.whereAmI.checkWhereAmI();
+                        }
+                    }
+                    finally { UnityEngine.Random.state = state; }
+                    Out("  remaining daily spawn ticket=" + Patches.NightmareDailySpawnPatch.PendingTicket(key));
+                    return;
+                }
                 case "items":
                 {
                     foreach (var row in Singleton<ItemsDatabase>.Instance.itemsDict)

@@ -29,9 +29,24 @@ needs the same DLL; the protocol is checked on join.
 - Only the host rolls the overhaul's night encounters. A client can end a
   running event using the shared clock without rolling another encounter
   (`ClientNightEventStartBlockPatch`).
+- Reoccurring Nightmare now rolls night populations through v1.1g's own
+  spawner at each occupied hideout. Co-op scales the roster and spawn rate
+  per hideout while keeping the overhaul's species, mode, armor, and targeting
+  rules. Clients receive armor that was added after the creature spawned.
+  When a Human Spider dies, its field-of-view controller is removed before its
+  sight sensor, so Unity can clean up both.
+- The daily reinforcement mutator gives the host one encounter to roll around
+  an eligible player. Its pending spawn travels with the shared world. Extra
+  mushrooms and torch villagers come from the host.
+- Dawn uses the overhaul's trader reward table. A fallen player settles their
+  own signed Survival Pittance at their respawn hideout, while survivors get
+  their regular reward. The host uses the respawn location from the death report.
 - World transfers keep the host's modes, mutators, and workbench variants.
   The old co-op save marker used the same profile field as Gung-ho.
   The received campaign uses the host's values (`NightmareCampaign`).
+- Entering a co-op epilogue awards the overhaul's unlocks on each machine.
+  The title screen reads the player's own unlocks, and the running campaign
+  keeps the preferences it was shared with.
 - The overhaul's enemy retargeting uses the chased player's skill. Reinforced
   doors keep their type and health for connected and late-joining players.
 - Hits from a client carry the attacker's weapon and upgrades so the overhaul's

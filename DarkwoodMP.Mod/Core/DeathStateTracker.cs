@@ -269,6 +269,7 @@ namespace DWMPHorde
         {
             _morningDeadIds.Clear();
             _morningDeadDay = -1;
+            RemoteRespawnSpawns.Clear();
         }
 
         public static void OnRemoteNightDeath(int playerId, Vector3 pos, bool permadeathEligible = false)
@@ -323,6 +324,7 @@ namespace DWMPHorde
         {
             _armDeathSaveSuppress = true;
             _remoteDiedInNightWindow.Remove(playerId);
+            RemoteRespawnSpawns.Remove(playerId);
             if (_remoteDeathPositions.Remove(playerId))
             {
                 _remotePermadeathEligible.Remove(playerId);
@@ -350,6 +352,7 @@ namespace DWMPHorde
             if (playerId <= 0) return false;
 
             _remoteDiedInNightWindow.Remove(playerId);
+            RemoteRespawnSpawns.Remove(playerId);
             bool wasNightDead = _remoteDeathPositions.Remove(playerId);
             // _nightDeadByIdentity keeps it: the same player rejoining this night is still down.
             _remotePermadeathEligible.Remove(playerId);

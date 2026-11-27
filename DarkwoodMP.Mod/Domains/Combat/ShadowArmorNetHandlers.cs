@@ -134,6 +134,15 @@ namespace DWMPHorde.Networking
         {
             Vector3 pos = new Vector3(msg.PosX, msg.PosY, msg.PosZ);
             ShadowArmor armor = FindShadowArmor(msg);
+            if (armor == null && InstalledGame.IsNightmare && msg.EntityId > 0 && msg.Destroyed == 0)
+            {
+                Character wearer = CharacterTracker.FindByStableId(msg.EntityId);
+                if (wearer != null)
+                {
+                    armor = wearer.gameObject.AddComponent<ShadowArmor>();
+                    wearer.shadowArmor = armor;
+                }
+            }
             if (armor == null)
             {
                 if (queueIfMissing)
@@ -212,7 +221,9 @@ namespace DWMPHorde.Networking
             for (int i = _pending.Count - 1; i >= 0; i--)
             {
                 var msg = _pending[i];
-                if (FindShadowArmor(msg) == null)
+                bool canAttach = InstalledGame.IsNightmare && msg.EntityId > 0
+                    && CharacterTracker.FindByStableId(msg.EntityId) != null;
+                if (!canAttach && FindShadowArmor(msg) == null)
                     continue;
                 _pending.RemoveAt(i);
                 ApplyShadowArmorState(msg, queueIfMissing: false);
@@ -220,7 +231,7 @@ namespace DWMPHorde.Networking
         }
 
         /// <summary>
-        /// Host: push ShadowArmor with health &lt; maxHealth to a joiner (skip pristine).
+        /// Host: push worn armor added at runtime as well as damaged authored armor.
         /// </summary>
         internal void SendShadowArmorStatesTo(int targetPlayerId)
         {
@@ -236,7 +247,8 @@ namespace DWMPHorde.Networking
                 if (PersonalPads.Contains(armor.transform)) continue;
 
                 float maxHp = armor.maxHealth > 0f ? armor.maxHealth : armor.health;
-                if (!(maxHp > 0f && armor.health < maxHp))
+                bool nightmareCreature = InstalledGame.IsNightmare && armor.GetComponentInParent<Character>() != null;
+                if (!(maxHp > 0f && (nightmareCreature || armor.health < maxHp)))
                     continue;
 
                 var msg = ShadowArmorSyncHelpers.BuildMessage(armor, destroyed: false);

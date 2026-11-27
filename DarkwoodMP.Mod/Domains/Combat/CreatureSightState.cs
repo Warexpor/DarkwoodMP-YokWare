@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using HarmonyLib;
 using UnityEngine;
@@ -65,6 +66,46 @@ namespace DWMPHorde.Sync
             {
                 TimeOut(isp) = past;
                 DoOutOfSight(isp);
+            }
+        }
+    }
+
+    [HarmonyPatch(typeof(Character), "die2")]
+    internal static class NightmareCreatureSightDeathPatch
+    {
+        private static bool Prepare() => InstalledGame.IsNightmare;
+
+        private static void RetireSight(InSightOfPlayer sight)
+        {
+            if (sight == null)
+                return;
+            if (sight.TryGetComponent(out FOVMobility mobility))
+            {
+                sight.enabled = false;
+                mobility.enabled = false;
+                UnityEngine.Object.Destroy(mobility);
+                // Unity removes the dependent component at the end of the current frame.
+                var controller = Singleton<Controller>.Instance;
+                if (controller != null)
+                    controller.waitFramesAndRun(() => UnityEngine.Object.Destroy(sight), 1);
+                return;
+            }
+            UnityEngine.Object.Destroy(sight);
+        }
+
+        private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
+        {
+            var field = AccessTools.Field(typeof(Character), "inSightOfPlayer");
+            var destroy = AccessTools.Method(typeof(UnityEngine.Object), nameof(UnityEngine.Object.Destroy),
+                new[] { typeof(UnityEngine.Object) });
+            var retire = AccessTools.Method(typeof(NightmareCreatureSightDeathPatch), nameof(RetireSight));
+            CodeInstruction previous = null;
+            foreach (CodeInstruction instruction in instructions)
+            {
+                if (previous != null && previous.LoadsField(field) && instruction.Calls(destroy))
+                    instruction.operand = retire;
+                previous = instruction;
+                yield return instruction;
             }
         }
     }

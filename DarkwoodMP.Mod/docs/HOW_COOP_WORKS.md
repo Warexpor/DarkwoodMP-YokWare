@@ -515,6 +515,9 @@ reinstall), so a returning player is not taken for a new one.
   closer, never onto light, dying in it), anyone's light protects that player, every
   player sees them, and only the cursed player's torch and lantern go out. A scripted spawn "around the player" comes around the player
   the scene is for.
+  In Reoccurring Nightmare v1.1g the host uses the overhaul's night roster, species
+  rolls and armor for each hideout. Its daily reinforcement mutator rolls once for
+  the world and can select any eligible overworld player.
 - **The host does not have to be home.** If the host is away, the night type is
   picked at a peer's hideout, and night events never land inside location pads.
 - **Morning is per hideout and per player.** Every hideout a living player greets
@@ -522,7 +525,9 @@ reinstall), so a returning player is not taken for a new one.
   The trader (or the Wolfman) is one man and comes to one hideout: the one with
   the most players, a tie going to the host's. Each surviving player standing in
   a hideout at dawn gets their own reward (trader standing), trader there or not.
-  A player who is not home at dawn, or who died that night, gets none (as in vanilla).
+  A player away from a hideout or fallen during the night gets no survival reward.
+  In Reoccurring Nightmare, the trader instead applies a fallen player's signed
+  Survival Pittance at the hideout where the player respawns.
 - **The morning holds until the hideout is empty, the clock does not.** One player
   walking out does not despawn the trader for the others, but the clock runs again
   for everyone from the moment the first player (host or client) walks out into the

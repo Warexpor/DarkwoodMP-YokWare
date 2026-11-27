@@ -25,6 +25,30 @@ namespace DWMPHorde
 
         /// <summary>Controller.day at the host's last morning edge (startDay); -1 when none.</summary>
         private static int _hostMorningEdgeDay = -1; // reset-in: ResetSession
+        private static readonly System.Collections.Generic.Dictionary<int, Vector3> RemoteRespawnSpawns = // reset-in: ClearMorningDeadMarks
+            new System.Collections.Generic.Dictionary<int, Vector3>(); // cleared after dawn fan-out and on disconnect
+
+        internal static void SetRemoteRespawnSpawn(int playerId, Vector3? spawn)
+        {
+            if (spawn.HasValue)
+                RemoteRespawnSpawns[playerId] = spawn.Value;
+            else
+                RemoteRespawnSpawns.Remove(playerId);
+        }
+
+        internal static Location RemoteRespawnHome(RemotePlayerProxy proxy)
+        {
+            if (RemoteRespawnSpawns.TryGetValue(proxy.PlayerId, out Vector3 spawn))
+            {
+                Location home = HideoutAt(spawn);
+                if (home != null)
+                    return home;
+            }
+            if (!proxy.RemoteHomeOven.HasValue)
+                return null;
+            ExperienceMachine oven = WorldQueryHelper.FindNearest<ExperienceMachine>(proxy.RemoteHomeOven.Value, 2f);
+            return oven != null ? oven.transform.GetLocation() : null;
+        }
 
         /// <summary>
         /// Host: this day's morning edge already ran and the host's own clock is outside the
@@ -115,10 +139,9 @@ namespace DWMPHorde
             foreach (int id in _morningDeadIds)
             {
                 RemotePlayerProxy proxy = net.GetProxy(id);
-                if (proxy == null || !proxy.RemoteHomeOven.HasValue)
+                if (proxy == null)
                     continue;
-                ExperienceMachine oven = WorldQueryHelper.FindNearest<ExperienceMachine>(proxy.RemoteHomeOven.Value, 2f);
-                Location home = oven != null ? oven.transform.GetLocation() : null;
+                Location home = RemoteRespawnHome(proxy);
                 // The host's own home is cleared by its own way home when it was dead too.
                 if (home == null || home.playerSpawn == null || done.Contains(home)
                     || (home == hostHome && LocalNightDeath))

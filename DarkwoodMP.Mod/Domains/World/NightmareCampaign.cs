@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using DWMPHorde.Networking;
 using HarmonyLib;
 using UnityEngine;
@@ -18,6 +19,7 @@ namespace DWMPHorde.Sync
         private static int[] _preferences; // reset-in: ClearPreferences
         private static ushort? _preferencePresence; // reset-in: ClearPreferences
         private static int _profileId; // reset-in: ClearPreferences
+        private static bool _readingPersonalPreferences; // process-scoped: restored after HasPersonalPreference
 
         internal static NightmareProfileOptions CaptureProfile(GameProfile profile)
         {
@@ -61,6 +63,16 @@ namespace DWMPHorde.Sync
 
         internal static void CapturePreferences(ref NightmareProfileOptions options)
         {
+            if (HasCampaignPreferences)
+            {
+                options.Preferences = (int[])_preferences.Clone();
+                options.PreferencePresence = 0;
+                for (int i = 0; i < PreferenceKeys.Length; i++)
+                    if (HasPreference(i))
+                        options.PreferencePresence |= (ushort)(1 << i);
+                return;
+            }
+
             options.Preferences = new int[PreferenceKeys.Length];
             options.PreferencePresence = 0;
             for (int i = 0; i < PreferenceKeys.Length; i++)
@@ -113,14 +125,55 @@ namespace DWMPHorde.Sync
 
         internal static bool OwnsBenchPreference(string key)
         {
-            int index = PreferenceIndex(key);
+            int index = HasCampaignPreferences ? Array.IndexOf(PreferenceKeys, key) : -1;
             return index >= 0 && index < BenchVariantCount;
         }
 
+        private static bool HasCampaignPreferences => _preferences != null && Core.currentProfile?.id == _profileId;
+
         private static int PreferenceIndex(string key)
-            => _preferences != null && Core.currentProfile?.id == _profileId
+            => !_readingPersonalPreferences && HasCampaignPreferences && (!GameScreen.AtTitle || Core.loadingGame)
                 ? Array.IndexOf(PreferenceKeys, key)
                 : -1;
+
+        internal static bool HasPersonalPreference(string key)
+        {
+            bool previous = _readingPersonalPreferences;
+            _readingPersonalPreferences = true;
+            try { return PlayerPrefs.HasKey(key); }
+            finally { _readingPersonalPreferences = previous; }
+        }
+
+        internal static void AwardEpilogueUnlocks()
+        {
+            GameProfile profile = Core.currentProfile;
+            if (!InstalledGame.IsNightmare || profile == null || (int)profile.difficulty != 20)
+                return;
+
+            Unlock("Ironman");
+            if (profile.int3 == 1)
+                Unlock("DenseWoods");
+            if (profile.backerOnlyContent)
+            {
+                Unlock("TrueIronman");
+                if (profile.int3 == 1)
+                    Unlock("BeatBoth");
+            }
+            if (profile.bool3)
+                Unlock("BeatExpanded");
+            if (profile.int4 > 0)
+                Unlock("BeatMutator");
+            if (profile.bool1)
+                Unlock("BeatGungHo");
+            PlayerPrefs.Save();
+        }
+
+        private static void Unlock(string key)
+        {
+            if (!HasPersonalPreference(key))
+                ModRuntime.LegacyInfo($"[Nightmare] Epilogue unlocked {key} locally");
+            PlayerPrefs.SetInt(key, 1);
+        }
     }
 
     [HarmonyPatch(typeof(PlayerPrefs), nameof(PlayerPrefs.GetInt), typeof(string), typeof(int))]
@@ -165,5 +218,23 @@ namespace DWMPHorde.Sync
         private static bool Prepare() => InstalledGame.IsNightmare;
 
         private static void Prefix() => NightmareCampaign.LoadPreferences(Core.currentProfile?.id ?? 0);
+    }
+
+    [HarmonyPatch(typeof(Dreams), "onLocationSpawned")]
+    internal static class NightmareEpiloguePersonalUnlockPatch
+    {
+        private static bool Prepare() => InstalledGame.IsNightmare;
+
+        private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
+        {
+            var hasKey = AccessTools.Method(typeof(PlayerPrefs), nameof(PlayerPrefs.HasKey));
+            var personalHasKey = AccessTools.Method(typeof(NightmareCampaign), nameof(NightmareCampaign.HasPersonalPreference));
+            foreach (CodeInstruction instruction in instructions)
+            {
+                if (instruction.Calls(hasKey))
+                    instruction.operand = personalHasKey;
+                yield return instruction;
+            }
+        }
     }
 }

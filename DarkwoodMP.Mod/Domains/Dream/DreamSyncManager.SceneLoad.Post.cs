@@ -117,6 +117,8 @@ namespace DWMPHorde.Sync
                 if (!isEpilogue) return;
                 if (Player.Instance == null || Player.Instance.inEpilogue) return;
 
+                if (location != null && location.isEpilogueLocation)
+                    NightmareCampaign.AwardEpilogueUnlocks();
                 Player.Instance.inEpilogue = true;
                 if (Singleton<UI>.Instance != null)
                     Singleton<UI>.Instance.hideVisibleUI();
