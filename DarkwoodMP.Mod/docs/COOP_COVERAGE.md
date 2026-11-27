@@ -67,6 +67,28 @@ state without changing existing players' state.
 
 ## Current stabilization coverage
 
+### Reoccurring Nightmare v1.1g
+
+The opt-in build has explicit paths for edition checks, isolated campaign saves,
+world transfer, profile modes, shared permadeath, night events and storms,
+reinforced doors, attack context, mounted lights and Nail Bomb fuses. The
+upstream [feature list](https://www.moddb.com/mods/darkwood-reoccurring-nightmare)
+and [v1.1g notes](https://www.moddb.com/mods/darkwood-reoccurring-nightmare/news/v11g-patch-released)
+set the scope for the overhaul's gameplay checks.
+
+Windows GOG/BepInEx LAN passed the title handshake, Chapter 1 world download,
+post-load reconnect, player proxies and shared clock with each copy as host.
+These smoke runs started fresh profiles with the prologue skipped.
+
+| Area | What still needs verification or implementation |
+|---|---|
+| Night population | `NightSpawnFlagPatch` replaces `CharacterSpawner.spawnNightChar` in connected co-op with remote players. Its quota loop uses the scenario list and a generic armor roll. It omits v1.1g's Ironman spawn rules and mode- and creature-specific armor rules. Keep those rules when applying the per-hideout quota. Exercise a sole host, a crowded hideout, separate occupied hideouts, and a late join during the same night. |
+| Daily mutators and dawn | `WhereAmI.checkWhereAmI` can consume `xtraSpawn` to spawn around its local player. Audit that branch and its other world-spawning branches for host authority and remote-player targeting. `Controller.startAfterNight` also applies the `Pittance` trader adjustment. `MorningRewardFanOutPatch` sends each surviving client the normal reward table; verify the overhaul's signed adjustment for a surviving and a fallen player at different hideouts. |
+| Mode persistence and unlocks | `NightmareCampaign` transfers profile fields and captured preference keys. Check a host and client with different unlocks across a copied-slot continue and host migration. `Dreams.onLocationSpawned` grants overhaul unlocks, while synchronized remote epilogue entry mirrors the scene and UI. Verify who earns unlocks when the party finishes, and whether they appear after returning to the title. |
+| Lives and chapter transitions | Exercise Hardcore, Nightmare, Ironman and True Ironman with host and client deaths, a complete night wipe, a player reconnecting while dead, life-granting items, and a Chapter 1 to 2 transfer in Expanded World. Compare the loaded map, trader and bench variants, day, and personal lives on both ends after resuming. |
+| Combat and shared items | Exercise rush and chained attacks, stealth bleeding, personal hit mutators, burst fire and the flamethrower from both roles. Check battery and toolbox interactions initiated from a shared container, including a simultaneous take and reconnect. Verify a reinforced door and a cooked Nail Bomb with a third player joining during the action. |
+| Scenes and transports | Play the opening movie and personal prologues, the first dream and its forest spirit, and the ending. Test Dark Day and Supernature weather with the host off-map and a peer joining mid-event. Repeat an actual Steam invite on separate Steam accounts and a world download with a MelonLoader peer. |
+
 ### Ordered snapshots
 
 `PlayerState`, `EntityState`, and `PhysicsState` carry sequence metadata.

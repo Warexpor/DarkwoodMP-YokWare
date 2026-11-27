@@ -204,9 +204,15 @@ namespace DWMPHorde.Networking
             if (_net.Role != NetworkRole.Client)
                 return;
 
+            Sync.PersonalPrologue.ClientNoteHold(msg.PrologueHold);
+
+            // A peer can receive the host clock while still on the title screen.
+            // Reoccurring Nightmare's ambient light calculation reads the player's location.
+            if (GameScreen.AtTitle || Core.currentProfile == null || Player.Instance == null
+                || Player.Instance.whereAmI == null)
+                return;
             Controller ctrl = Singleton<Controller>.Instance;
             if (ctrl == null) return;
-            Sync.PersonalPrologue.ClientNoteHold(msg.PrologueHold);
 
             int prevDay = ctrl.day;
             float prevTime = ctrl.CurrentTime;

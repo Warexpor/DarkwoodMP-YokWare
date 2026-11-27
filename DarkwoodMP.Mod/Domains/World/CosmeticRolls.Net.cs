@@ -213,7 +213,9 @@ namespace DWMPHorde.Sync
         // ---- VineSpawner --------------------------------------------------------------------------
 
         // The overhaul removed the spawn latch, but still rolls vine rotations in Start.
-        private static readonly FieldInfo VineSpawnedField = AccessTools.Field(typeof(VineSpawner), "spawned"); // process-scoped
+        private static readonly FieldInfo VineSpawnedField = InstalledGame.IsNightmare
+            ? null
+            : AccessTools.Field(typeof(VineSpawner), "spawned"); // process-scoped
 
         /// <summary>
         /// <c>VineSpawner.Start</c> rolls each vine's rotation (<c>Core.getRandomHalfRotation</c>);

@@ -9,7 +9,7 @@ namespace DWMPHorde
     /// <summary>
     /// Minimal BepInEx entry — must stay tiny so Unity can instantiate it.
     /// </summary>
-    [BepInPlugin(PluginInfo.Guid, PluginInfo.Name, PluginInfo.Version)]
+    [BepInPlugin(PluginInfo.Guid, PluginInfo.Name, PluginInfo.LoaderVersion)]
     public sealed class DWMPHordeEntry : BaseUnityPlugin
     {
         private void Awake()

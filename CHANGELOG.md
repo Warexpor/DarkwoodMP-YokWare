@@ -2,12 +2,14 @@
 
 ## Versioning
 
-The current product line is `0.9.x`. The plugin and display version are
-**0.9.5**. The current Horde wire protocol is **80**. Every install in a session
+The current product line is `0.9.x`. The product version is
+**0.9.5-RO**. The current Horde wire protocol is **80**. Every install in a session
 needs the same DLL; the protocol is checked on join.
 
-## 0.9.5 — Reoccurring Nightmare co-op playtest
+## 0.9.5-RO — Reoccurring Nightmare co-op playtest
 
+- The `-RO` suffix marks the first YokWare build with Reoccurring Nightmare
+  support. Later releases list the supported overhaul version in their notes.
 - YokWare recognizes the Reoccurring Nightmare v1.1g code and resource files.
   Enable `EnableNightmarePlaytest` and restart to host or join. Reoccurring
   Nightmare uses a separate save folder even when the playtest option is off.
@@ -16,8 +18,11 @@ needs the same DLL; the protocol is checked on join.
   the overhaul's campaign preference presence, attack state, mounted light charge,
   and Nail Bomb fuse.
 - Vine rotation sync supports both builds of the game. Reoccurring Nightmare
-  removed the vanilla field that tracks whether a spawner has run
-  (`CosmeticRolls`).
+  removed the vanilla field that tracks whether a spawner has run. YokWare
+  skips that lookup on the overhaul (`CosmeticRolls`).
+- The host clock now waits for a local player and profile before changing the
+  client's lighting. Applying it on the title screen could throw while the
+  client waited for the world download (`WorldWeatherTimeNetHandlers`).
 - Only the host rolls the overhaul's night encounters. A client can end a
   running event using the shared clock without rolling another encounter
   (`ClientNightEventStartBlockPatch`).
@@ -45,6 +50,11 @@ needs the same DLL; the protocol is checked on join.
   overhaul checks whether a key exists, including keys set to zero.
 - On Steam launches, YokWare can initialize Steamworks if the overhaul's
   SteamManager skips it. GOG still uses Local network (`NightmareSteamRuntime`).
+- A two-instance Windows GOG smoke test reached Chapter 1 over LAN in both host
+  assignments. Each peer downloaded the world, loaded its local copy, rejoined,
+  and saw the other player on the shared clock. The run skipped the prologue.
+  See the [co-op coverage checklist](DarkwoodMP.Mod/docs/COOP_COVERAGE.md#reoccurring-nightmare-v11g)
+  for the remaining overhaul checks.
 
 ## 0.9.4 — night monsters scale per hideout by default
 

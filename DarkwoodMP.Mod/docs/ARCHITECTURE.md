@@ -40,6 +40,10 @@ behaves), see [HOW_COOP_WORKS.md](HOW_COOP_WORKS.md).
   is the only tolerant reader.
 - Any wire change (a field added, removed or reordered, or a new message id)
   bumps `PluginInfo.ProtocolVersion`. New ids go after the current highest.
+- The product version in `PluginInfo.Version` appears in the multiplayer UI,
+  handshake, logs and ZIP filenames. Loader registration and numeric DLL
+  metadata use `PluginInfo.LoaderVersion`. The `-RO` suffix marks the first
+  Reoccurring Nightmare compatibility build.
 - Both ends compare the game edition in the handshake. The host waits for a
   matching edition before sending world data. The Reoccurring Nightmare
   playtest identifies v1.1g by the hashes of its game DLL and resources file.
@@ -48,6 +52,10 @@ behaves), see [HOW_COOP_WORKS.md](HOW_COOP_WORKS.md).
   The preference values are read from that slot's co-op metadata when playing
   the campaign. The package records both the values and which keys exist. Players
   keep their own unlocks and settings in Unity.
+- A client can receive the host clock during the title-screen handshake. It
+  records the prologue hold immediately and applies the world clock once the
+  local profile and player location exist. The host sends the clock again
+  during late-join sync and continues sending it during play.
 - `NetMessageType` attributes:
   - `[Forwardable]`: a client may send it; after the host applied it, the host
     relays the body to the other clients.
