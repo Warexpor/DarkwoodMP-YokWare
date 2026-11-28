@@ -98,6 +98,9 @@ namespace DWMPHorde.Networking
             TraverseHack.SetExplicitFlag(true);
             try
             {
+                // The overhaul applies direct hits immediately. Periodic light damage keeps its native lerp.
+                if (InstalledGame.IsNightmare)
+                    armor.health = hp;
                 if (hp <= 0f)
                 {
                     state = ShadowArmorSyncHelpers.BuildMessage(armor, destroyed: true);
@@ -242,9 +245,7 @@ namespace DWMPHorde.Networking
             for (int i = 0; i < all.Length; i++)
             {
                 ShadowArmor armor = all[i];
-                if (armor == null) continue;
-                // Personal pads (the host's prologue, a solo dream) are not the world.
-                if (PersonalPads.Contains(armor.transform)) continue;
+                if (!ShadowArmorSyncHelpers.IsSharedArmor(armor)) continue;
 
                 float maxHp = armor.maxHealth > 0f ? armor.maxHealth : armor.health;
                 bool nightmareCreature = InstalledGame.IsNightmare && armor.GetComponentInParent<Character>() != null;
@@ -284,7 +285,7 @@ namespace DWMPHorde.Networking
         private static ShadowArmor FindShadowArmor(Vector3 pos)
         {
             ShadowArmor near = WorldQueryHelper.FindNearest<ShadowArmor>(pos, ArmorMatchRadius);
-            if (near != null)
+            if (ShadowArmorSyncHelpers.IsSharedArmor(near))
                 return near;
 
             Item item = WorldQueryHelper.FindDestructibleItemXz(pos, ArmorMatchRadius);
@@ -293,7 +294,7 @@ namespace DWMPHorde.Networking
                 ShadowArmor onItem = item.shadowArmor;
                 if (onItem == null)
                     onItem = item.GetComponent<ShadowArmor>();
-                if (onItem != null)
+                if (ShadowArmorSyncHelpers.IsSharedArmor(onItem))
                     return onItem;
             }
             return null;

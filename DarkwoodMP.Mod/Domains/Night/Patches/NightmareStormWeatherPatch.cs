@@ -8,6 +8,25 @@ using UnityEngine;
 
 namespace DWMPHorde.Patches
 {
+    [HarmonyPatch]
+    internal static class NightmareStormWindSpawnPatch
+    {
+        private static bool Prepare() => InstalledGame.IsNightmare;
+
+        private static MethodBase TargetMethod()
+            => AccessTools.Method(AccessTools.Inner(typeof(Rain), "<>c__2"), "<fadeInClouds>b__0_0");
+
+        private static bool Prefix()
+        {
+            Rain rain = Singleton<Rain>.Instance;
+            Player player = Player.Instance;
+            // The native cloud callback runs after 1,200 frames, by which time the storm can have ended.
+            return rain != null && player != null && rain.preRainLightning && !PadWeather.LocalInPad()
+                && (rain.Raining || (rain.rainToday && Core.time < rain.timeToStart))
+                && player.transform.Find("nose_mutated_01_wind") == null;
+        }
+    }
+
     [HarmonyPatch(typeof(Rain), "onUpdateTime")]
     internal static class NightmareStormWeatherPatch
     {
@@ -22,26 +41,6 @@ namespace DWMPHorde.Patches
         private static bool IsHiddenHost() => PadWeather.LocalInPad() && NetGuard.ConnectedHost(out _);
 
         private static bool RainIsBlocked(WhereAmI area) => !IsHiddenHost() && area.inUndergroundLocation;
-
-        private static void SetRain(Rain rain, bool raining)
-        {
-            if (!raining || !IsHiddenHost())
-            {
-                rain.Raining = raining;
-                return;
-            }
-            if (rain.Raining)
-                return;
-
-            var controller = Singleton<Controller>.Instance;
-            var scenarios = Singleton<NightScenarios>.Instance;
-            if (!Core.randomGeneration || (controller != null && controller.day != 1
-                && (scenarios == null || scenarios.scenarioId != 1)))
-            {
-                PadWeather.StartHidden(rain);
-                ModRuntime.Network.SendWeatherSync();
-            }
-        }
 
         private static void ShowPreRainClouds(Rain rain)
         {
@@ -88,7 +87,6 @@ namespace DWMPHorde.Patches
         {
             var code = new List<CodeInstruction>(instructions);
             Replace(code, AccessTools.PropertyGetter(typeof(WhereAmI), nameof(WhereAmI.inUndergroundLocation)), nameof(RainIsBlocked), 3);
-            Replace(code, AccessTools.PropertySetter(typeof(Rain), nameof(Rain.Raining)), nameof(SetRain), 2);
             Replace(code, AccessTools.Method(typeof(Rain), "fadeInClouds"), nameof(ShowPreRainClouds), 1);
             Replace(code, AccessTools.Method(typeof(Lightning), nameof(Lightning.strike)), nameof(Strike), 1);
             Replace(code, AccessTools.Method(typeof(Lightning), nameof(Lightning.strikeVeryFar)), nameof(StrikeFar), 1);

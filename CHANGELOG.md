@@ -33,6 +33,12 @@ needs the same DLL; the protocol is checked on join.
   spawner at each occupied hideout. Co-op scales the roster and spawn rate
   per hideout while keeping the overhaul's species, mode, armor, and targeting
   rules. Clients receive armor that was added after the creature spawned.
+  Only the host counts periodic light and fire damage to shared armor, so the
+  same light source no longer damages it again on each client. Armor acquired
+  after a creature spawns protects it immediately. Direct hits on the overhaul
+  update shared armor immediately, and a break sends one final state. Player
+  armor and armor on personal maps take damage and break locally
+  (`ShadowArmorSyncPatches`).
   When a Human Spider dies, its field-of-view controller is removed before its
   sight sensor, so Unity can clean up both.
 - The daily reinforcement mutator gives the host one encounter to roll around
@@ -63,6 +69,9 @@ needs the same DLL; the protocol is checked on join.
   when the host is away. Dark Day keeps its local lighting on clients while the
   host rolls the encounters. Supernature storms keep their own schedule while
   the host is on a separate map, and their wind can end while rain continues.
+  Scripted rain starts also reach outdoor players when the host is inside an
+  underground location (`RainStartPatch`). The overhaul's delayed cloud
+  effect no longer brings back wind and smoke after the storm wind has ended.
 - Client hits carry the attacker's rush, stance, combat, skill, and gear state.
   The personal hit mutator rewards the attacker (`NightmareHitMutator`, message
   180). Mounted flashlight beams reach other players, and their battery charge

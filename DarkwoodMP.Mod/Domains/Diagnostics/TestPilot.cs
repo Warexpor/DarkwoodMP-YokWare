@@ -458,6 +458,43 @@ namespace DWMPHorde.Sync
                     Singleton<UI>.Instance.refreshLives();
                     Out("  lives=" + p.lifes);
                     return;
+                case "rnarmor":
+                {
+                    // "rnarmor <entity id|self> [equip|light|hit <raw damage>]".
+                    if (!InstalledGame.IsNightmare) return;
+                    string target = a[1];
+                    CharBase wearer = target == "self" ? p : CharacterTracker.FindByStableId(
+                        short.Parse(target, CultureInfo.InvariantCulture));
+                    if (wearer == null) { Out($"  armor target={target} missing"); return; }
+                    if (a.Length > 2 && a[2] == "equip" && wearer.shadowArmor == null
+                        && (wearer == p || net.Role == NetworkRole.Host))
+                    {
+                        ShadowArmor created = wearer.gameObject.AddComponent<ShadowArmor>();
+                        if (wearer == p)
+                            wearer.shadowArmor = created;
+                        Out($"  equipped armor target={target}");
+                        return;
+                    }
+                    ShadowArmor armor = wearer.shadowArmor;
+                    if (armor == null) { Out($"  armor target={target} missing"); return; }
+                    if (a.Length > 2 && a[2] == "light")
+                    {
+                        var graph = AstarPath.active;
+                        if (graph == null) { Out("  no world light graph"); return; }
+                        var node = graph.GetNearest(armor.transform.position,
+                            Singleton<Controller>.Instance.pathNoneConstraint).node;
+                        if (node == null) { Out($"  armor target={target} has no light node"); return; }
+                        bool oldLight = node.inLight;
+                        node.inLight = true;
+                        try { AccessTools.Method(typeof(ShadowArmor), "checkIfInLight").Invoke(armor, null); }
+                        finally { node.inLight = oldLight; }
+                    }
+                    else if (a.Length > 2 && a[2] == "hit")
+                        armor.damageMe(F(a[3]), true);
+                    Out($"  armor target={target} hp={armor.health:F1}/{armor.maxHealth:F1} "
+                        + $"target={ShadowArmorSyncHelpers.ReadDestHealth(armor):F1} at {Pos(armor.transform.position)}");
+                    return;
+                }
                 case "rnnight":
                 {
                     if (!InstalledGame.IsNightmare || net.Role != NetworkRole.Host) return;
@@ -653,8 +690,38 @@ namespace DWMPHorde.Sync
                         else r.Raining = false;
                     }
                     Out("  raining=" + (r.Raining ? 1 : 0) + " fog=" + (r.fogIsActive ? 1 : 0)
+                        + " stormWind=" + (r.Raining && r.preRainLightning && Core.currentProfile?.int3 == 1 ? 1 : 0)
                         + " scenario=" + (Singleton<NightScenarios>.Instance != null ? Singleton<NightScenarios>.Instance.scenarioId : -1)
                         + " day=" + Singleton<Controller>.Instance.day);
+                    return;
+                }
+                case "rnweather":
+                {
+                    // Place a Supernature storm at its native start or wind-ending clock tick.
+                    if (!InstalledGame.IsNightmare || Core.currentProfile == null) return;
+                    Core.currentProfile.int3 = 1;
+                    if (a.Length < 2 || net.Role != NetworkRole.Host) return;
+                    Rain r = Singleton<Rain>.Instance;
+                    var tick = AccessTools.Method(typeof(Rain), "onUpdateTime");
+                    if (a[1] == "start")
+                    {
+                        r.rainToday = true;
+                        r.preRainLightning = true;
+                        r.preRainLightningTime = -1f;
+                        r.timeToStart = Core.time;
+                        r.duration = 100f;
+                        tick.Invoke(r, null);
+                    }
+                    else if (a[1] == "windend")
+                    {
+                        r.timeToStart = Core.time - r.duration * 0.8f;
+                        for (int i = 0; i < 32 && r.Raining && r.preRainLightning; i++)
+                        {
+                            r.lightningTime = Core.time;
+                            tick.Invoke(r, null);
+                        }
+                    }
+                    Out($"  storm raining={r.Raining} wind={r.preRainLightning} lightning={r.lightningTime} time={Core.time}");
                     return;
                 }
                 case "prologue":

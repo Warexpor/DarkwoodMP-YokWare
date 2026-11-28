@@ -175,7 +175,8 @@ the rest of this document easier to read.
 - The workbench level and the materials pile on it.
 - Trader stock.
 - Doors, barricades, windows, generators and their fuel, lamps, fires.
-- The clock and weather.
+- The clock and weather. Scheduled and scripted rain reach players who are
+  outside even when the host is inside an underground location.
 - The map: every piece any player reveals (trails, places, locations marked by a map
   bought or found) shows on everyone's map.
 - The party map board: every pin and ping any player puts on the world map (see
@@ -517,7 +518,10 @@ reinstall), so a returning player is not taken for a new one.
   the scene is for.
   In Reoccurring Nightmare v1.1g the host uses the overhaul's night roster, species
   rolls and armor for each hideout. Its daily reinforcement mutator rolls once for
-  the world and can select any eligible overworld player.
+  the world and can select any eligible overworld player. The host measures
+  periodic light and fire damage to shared shadow armor, including light from
+  a peer's flashlight. A player's own armor and armor on a personal map use
+  that player's local light.
 - **The host does not have to be home.** If the host is away, the night type is
   picked at a peer's hideout, and night events never land inside location pads.
 - **Morning is per hideout and per player.** Every hideout a living player greets
