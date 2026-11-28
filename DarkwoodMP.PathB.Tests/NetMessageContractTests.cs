@@ -102,4 +102,23 @@ public class NetMessageContractTests
         Assert.Equal(90, (byte)NetMessageType.DialogOutcomeSync);
         Assert.Equal(103, (byte)NetMessageType.WorldSaveBegin);
     }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void ShadowEventCarriesAnOptionalDarkDayCount(byte count)
+    {
+        var writer = new NetWriter();
+        new ShadowEventMessage { OwnerId = 5, DarkDayCount = count }.Serialize(writer);
+        byte[] data = writer.CopyData();
+
+        Assert.Equal(count == 0 ? 3 : 4, data.Length);
+        var reader = new NetReader(data);
+        ShadowEventMessage message = ShadowEventMessage.Deserialize(reader);
+        Assert.False(message.End);
+        Assert.Equal(5, message.OwnerId);
+        Assert.Equal(count, message.DarkDayCount);
+        Assert.Equal(0, reader.AvailableBytes);
+    }
 }

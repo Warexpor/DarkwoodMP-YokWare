@@ -277,6 +277,7 @@ namespace DWMPHorde
             NetworkResetRegistry.Register(HostCheckFrequenciesPostfix.Reset);
             NetworkResetRegistry.Register(NightShadowsRateLimit.Reset);
             NetworkResetRegistry.Register(PeerShadows.Reset);
+            NetworkResetRegistry.Register(NightmareDarkDayAuthorityPatch.Reset);
             NetworkResetRegistry.Register(SessionSettings.ResetToLocal);
             NetworkResetRegistry.Register(PlayerAnimLibraryPatch.Reset);
             NetworkResetRegistry.Register(ClientRandomEventGate.Reset);

@@ -25,6 +25,8 @@ namespace DWMPHorde.Sync
         private static readonly string Mode = (Environment.GetEnvironmentVariable("DWMP_PILOT") ?? "").Trim(); // process-scoped: read once at start
         internal static bool Active => Mode.Length > 0;
         internal static bool ForceNightmareDailyRoll { get; private set; }
+        private static Queue<float> _darkDayRolls; // process-scoped: set only during rndark and cleared in finally
+        internal static float? NextDarkDayRoll() => _darkDayRolls?.Count > 0 ? _darkDayRolls.Dequeue() : (float?)null;
         /// <summary>"solo..." runs the same menu sequence offline (no StartHost): a game of this machine's own.</summary>
         private static readonly bool Solo = Mode.StartsWith("solo", StringComparison.OrdinalIgnoreCase); // process-scoped: read once at start
         /// <summary>A solo run arms the perf probe offline (role tag Solo), the baseline for co-op frame times.</summary>
@@ -458,6 +460,28 @@ namespace DWMPHorde.Sync
                     Singleton<UI>.Instance.refreshLives();
                     Out("  lives=" + p.lifes);
                     return;
+                case "rndark":
+                {
+                    if (!InstalledGame.IsNightmare) return;
+                    Controller controller = Singleton<Controller>.Instance;
+                    if (a.Length > 1 && net.Role == NetworkRole.Host)
+                    {
+                        int minute = int.Parse(a[1], CultureInfo.InvariantCulture);
+                        controller.day = 6;
+                        controller.isAfterNight = false;
+                        controller.skipTutorial = a.Length > 3;
+                        _darkDayRolls = new Queue<float>();
+                        for (int i = 2; i < a.Length; i++)
+                            _darkDayRolls.Enqueue(F(a[i]));
+                        try { controller.CurrentTime = minute; }
+                        finally { _darkDayRolls = null; }
+                        net.SendTimeSyncTo(-1);
+                    }
+                    Color color = Shader.GetGlobalColor("_AmbientColor");
+                    Out($"  Dark Day day={controller.day} time={controller.CurrentTime} "
+                        + $"outside={!Patches.PadWeather.LocalInPad()} ambient={color} shadows={Singleton<CharacterSpawner>.Instance.spawnedShadowsAmount}");
+                    return;
+                }
                 case "rnarmor":
                 {
                     // "rnarmor <entity id|self> [equip|light|hit <raw damage>]".
@@ -722,6 +746,45 @@ namespace DWMPHorde.Sync
                         }
                     }
                     Out($"  storm raining={r.Raining} wind={r.preRainLightning} lightning={r.lightningTime} time={Core.time}");
+                    return;
+                }
+                case "rnshops":
+                {
+                    if (!InstalledGame.IsNightmare) return;
+                    float radius = a.Length > 1 ? F(a[1]) : 2000f;
+                    var workbenches = new List<Workbench>(UnityEngine.Object.FindObjectsOfType<Workbench>());
+                    Workbench bench = Nearest(workbenches, radius);
+                    if (bench != null && bench.workbenchInventory != null)
+                    {
+                        Inventory inventory = bench.workbenchInventory;
+                        if (!inventory.isWorkbench)
+                        {
+                            inventory.isWorkbench = true;
+                            inventory.workbench = bench;
+                            AccessTools.Method(typeof(Workbench), "setRecipes").Invoke(bench, null);
+                        }
+                        var recipes = new List<string>();
+                        foreach (InvSlot slot in inventory.slots)
+                            if (slot != null && !InvItemClass.isNull(slot.invItem))
+                                recipes.Add($"{slot.invItem.type}={slot.invItem.usedRecipe}");
+                        recipes.Sort(StringComparer.Ordinal);
+                        Out($"  bench {bench.name} lvl={bench.currentLevel} recipes={string.Join(",", recipes)}");
+                    }
+                    else
+                        Out("  no active workbench nearby");
+
+                    foreach (NPC npc in UnityEngine.Object.FindObjectsOfType<NPC>())
+                    {
+                        if (!npc.trader || npc.inventory == null || Flat(npc.transform.position, p.transform.position) > radius)
+                            continue;
+                        TradeInventorySyncMessage stock = Patches.TradeInventorySync.BuildMessage(npc);
+                        var items = new List<string>(stock.ItemCount);
+                        for (int i = 0; i < stock.ItemCount; i++)
+                            items.Add($"{stock.ItemTypes[i]}={stock.Amounts[i].ToString(CultureInfo.InvariantCulture)}"
+                                + (stock.IsRecipe[i] ? " recipe" : ""));
+                        items.Sort(StringComparer.Ordinal);
+                        Out($"  trader {npc.name} stock={string.Join(",", items)}");
+                    }
                     return;
                 }
                 case "prologue":

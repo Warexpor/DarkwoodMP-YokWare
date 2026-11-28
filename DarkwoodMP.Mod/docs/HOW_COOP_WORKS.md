@@ -374,6 +374,9 @@ sends its real map, which the client loads. A client that never gets the
 world shows an error and leaves cleanly (it rejoins by hand; see
 [section 20](#20-known-gaps-and-parked-items)).
 
+Reoccurring Nightmare can write its chapter handoff as plain JSON or encrypted
+text. Both formats load through the same chapter transition and save sharing.
+
 ### Doors that lock behind the party
 
 Some walk-in triggers lock a door behind the player (the wedding's corridor, the wolf's
@@ -522,6 +525,9 @@ reinstall), so a returning player is not taken for a new one.
   periodic light and fire damage to shared shadow armor, including light from
   a peer's flashlight. A player's own armor and armor on a personal map use
   that player's local light.
+  Dark Day affects lighting on each player's map. When the host is on a separate
+  map, an encounter can target a living player in the overworld. The other
+  players see the shadows, and the selected player gets the curse.
 - **The host does not have to be home.** If the host is away, the night type is
   picked at a peer's hideout, and night events never land inside location pads.
 - **Morning is per hideout and per player.** Every hideout a living player greets

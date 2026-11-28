@@ -60,13 +60,17 @@ namespace DWMPHorde.Patches
             DreamForestSpiritAggro.BindOwner(ownerId);
 
             Vector3 position = Core.randomPosAround(anchor, 1000f, 1500f, canBeInside: true, mustBeInsideGraph: false);
+            Location location = __instance.whereAmI?.bigLocation;
+            if (prefer != null && net.RemotePlayers.TryGetValue(ownerId, out RemotePlayerState state) && state.InOpenWorld)
+            {
+                location = Location.getAtPos(anchor);
+                location = location?.bigLocation ?? location;
+            }
             GameObject go = Core.AddPrefab(
                 "characters/forestSpirit_bunkerDream",
                 position,
                 Quaternion.Euler(90f, Random.Range(0, 360), 0f),
-                __instance.whereAmI != null && __instance.whereAmI.bigLocation != null
-                    ? __instance.whereAmI.bigLocation.gameObject
-                    : null,
+                location != null ? location.gameObject : null,
                 worldSpace: true);
             if (go == null) return false;
 

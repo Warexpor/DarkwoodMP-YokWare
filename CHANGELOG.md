@@ -67,11 +67,17 @@ needs the same DLL; the protocol is checked on join.
   slot the next time the player opened the profile list.
 - The host runs the overhaul's night encounters for an occupied world location
   when the host is away. Dark Day keeps its local lighting on clients while the
-  host rolls the encounters. Supernature storms keep their own schedule while
-  the host is on a separate map, and their wind can end while rain continues.
+  host rolls the encounters. If the host is underground or on a separate map,
+  Dark Day can send its encounters after a living player in the overworld.
+  Its daytime shadows are visible to clients, and only the selected player gets
+  the curse and the one- or two-shadow count. Supernature storms keep their own
+  schedule while the host is on a separate map, and their wind can end while rain continues.
   Scripted rain starts also reach outdoor players when the host is inside an
   underground location (`RainStartPatch`). The overhaul's delayed cloud
   effect no longer brings back wind and smoke after the storm wind has ended.
+- Reoccurring Nightmare reads both formats its chapter writer produces. A plain
+  JSON `savch.dat` received after a chapter move no longer goes through the
+  encrypted-save decoder (`NightmareChapterSavePatch`).
 - Client hits carry the attacker's rush, stance, combat, skill, and gear state.
   The personal hit mutator rewards the attacker (`NightmareHitMutator`, message
   180). Mounted flashlight beams reach other players, and their battery charge
