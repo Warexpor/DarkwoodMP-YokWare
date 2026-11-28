@@ -95,6 +95,7 @@ namespace DWMPHorde.Networking.Steam
         private DateTime _migrationAllowUntilUtc = DateTime.MinValue;
 
         public bool IsActive => _active;
+        internal bool IsListeningForInvites => _cbLobbyJoinRequested != null;
         public bool IsHosting => _hosting;
         public CSteamID LobbyId => _lobbyId;
         public CSteamID HostSteamId => _hostSteamId;
@@ -153,12 +154,25 @@ namespace DWMPHorde.Networking.Steam
 
         public static bool IsSteamReady(out string failReason)
         {
-            failReason = null;
             if (InstalledGame.SessionBlockReason is string block)
             {
                 failReason = block;
                 return false;
             }
+            return IsSteamApiReady(out failReason);
+        }
+
+        internal static bool CanListenForInvites()
+        {
+            // A verified Steam install can receive the invitation before it has enabled co-op.
+            return InstalledGame.IsNightmare && !InstalledGame.NightmareCoopEnabled
+                ? NightmareSteamRuntime.IsSteamLaunch && IsSteamApiReady(out _)
+                : IsSteamReady(out _);
+        }
+
+        private static bool IsSteamApiReady(out string failReason)
+        {
+            failReason = null;
             try
             {
                 if (!SteamManager.Initialized && !NightmareSteamRuntime.TryInitialize())
@@ -202,13 +216,17 @@ namespace DWMPHorde.Networking.Steam
 
         public void EnsureCallbacks()
         {
-            if (_cbLobbyJoinRequested != null)
-                return;
-            _cbLobbyJoinRequested = Callback<GameLobbyJoinRequested_t>.Create(OnGameLobbyJoinRequested);
-            _cbLobbyChatUpdate = Callback<LobbyChatUpdate_t>.Create(OnLobbyChatUpdate);
-            _cbConnStatus = Callback<SteamNetConnectionStatusChangedCallback_t>.Create(OnConnectionStatusChanged);
-            _crLobbyCreated = CallResult<LobbyCreated_t>.Create(OnLobbyCreated);
-            _crLobbyEnter = CallResult<LobbyEnter_t>.Create(OnLobbyEnter);
+            EnsureInviteCallback();
+            _cbLobbyChatUpdate ??= Callback<LobbyChatUpdate_t>.Create(OnLobbyChatUpdate);
+            _cbConnStatus ??= Callback<SteamNetConnectionStatusChangedCallback_t>.Create(OnConnectionStatusChanged);
+            _crLobbyCreated ??= CallResult<LobbyCreated_t>.Create(OnLobbyCreated);
+            _crLobbyEnter ??= CallResult<LobbyEnter_t>.Create(OnLobbyEnter);
+        }
+
+        internal void EnsureInviteCallback()
+        {
+            if (_cbLobbyJoinRequested == null)
+                _cbLobbyJoinRequested = Callback<GameLobbyJoinRequested_t>.Create(OnGameLobbyJoinRequested);
         }
 
         private void ParseLaunchArgs()

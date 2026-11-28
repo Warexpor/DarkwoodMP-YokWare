@@ -10,18 +10,23 @@ namespace DWMPHorde.Networking.Steam
     {
         private static bool _owned; // process-scoped: released on mod shutdown
 
+        internal static bool IsSteamLaunch
+        {
+            get
+            {
+                string appId = SteamCoopTransport.DarkwoodAppId.ToString(CultureInfo.InvariantCulture);
+                return Environment.GetEnvironmentVariable("SteamAppId") == appId
+                    || Environment.GetEnvironmentVariable("SteamGameId") == appId;
+            }
+        }
+
         internal static bool TryInitialize()
         {
             if (_owned)
                 return true;
-            if (!InstalledGame.NightmareCoopEnabled)
-                return false;
-
             // Steam supplies an app ID at launch. GOG and standalone LAN sessions stay independent
             // of Steam, even if the Steam client happens to be running on the same machine.
-            string appId = SteamCoopTransport.DarkwoodAppId.ToString(CultureInfo.InvariantCulture);
-            if (Environment.GetEnvironmentVariable("SteamAppId") != appId
-                && Environment.GetEnvironmentVariable("SteamGameId") != appId)
+            if (!InstalledGame.IsNightmare || !IsSteamLaunch)
                 return false;
             if (!SteamAPI.Init())
                 return false;

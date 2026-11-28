@@ -34,8 +34,17 @@ namespace DWMPHorde.Config
             {
                 if (Equals(_value, value))
                     return;
+                T previous = _value;
                 _value = value;
-                _store.NotifyValueChanged(_section, _key, value);
+                try
+                {
+                    _store.NotifyValueChanged(_section, _key, value);
+                }
+                catch
+                {
+                    _value = previous;
+                    throw;
+                }
             }
         }
     }

@@ -37,9 +37,11 @@ needs the same DLL; the protocol is checked on join.
   recipe list for the new level. Newly unlocked recipes show up without
   closing the bench (`JournalNetHandlers`).
 - YokWare recognizes the Reoccurring Nightmare v1.1g code and resource files.
-  Enable `EnableNightmarePlaytest` and restart to load its multiplayer hooks
-  and host or join. Turning it off and restarting keeps the separate save
-  folder and the ability to read earlier shared campaigns in solo play.
+  Multiplayer opens a setup screen when Nightmare co-op is off. Choose
+  **Enable on next launch** and restart to host or join. A Steam invite also
+  opens setup, with a reminder to accept it again after restart. Settings
+  lets you opt out or undo a pending change. Solo play keeps the separate
+  Nightmare save folder and can read earlier shared campaigns.
 - Steam overlay invites, launch links and reconnects now check for a compatible
   install and healthy patches before joining, just like the multiplayer menu.
 - LAN character backups use the local install key when Steam has no user

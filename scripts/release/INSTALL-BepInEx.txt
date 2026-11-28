@@ -40,12 +40,14 @@ SETTINGS
 
 REOCCURRING NIGHTMARE PLAYTEST
   The -RO suffix identifies the first YokWare build with overhaul support.
-  Install Reoccurring Nightmare v1.1g separately. Close the game, set
-  EnableNightmarePlaytest = true under [Compatibility], and restart.
+  Install Reoccurring Nightmare v1.1g separately. Open MULTIPLAYER, choose
+  Enable on next launch, then restart Darkwood. Each player enables it locally.
   All players need the same overhaul files. GOG uses Local network (LAN/VPN).
   Launch through Steam to use Steam invites. The host chooses the difficulty
   and unlocked modes. The overhaul has its own save folder.
-  To turn off Nightmare co-op, set EnableNightmarePlaytest = false and restart.
+  After setup, accept any pending Steam invite again.
+  To opt out, open MULTIPLAYER > Settings > Nightmare co-op, choose
+  Disable on next launch, then restart.
   Solo Nightmare still uses the same separate save folder.
 
 REPORTING A BUG

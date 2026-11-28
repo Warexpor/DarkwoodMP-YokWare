@@ -61,7 +61,7 @@ changes are kept without asking.
 
 | Key | Default | Meaning |
 |-----|---------|---------|
-| `EnableNightmarePlaytest` | `false` | Enables the co-op hooks, hosting and joining with verified Reoccurring Nightmare v1.1g files. Restart after changing it. Nightmare keeps its own save folder with either value. |
+| `EnableNightmarePlaytest` | `false` | Enables the co-op hooks, hosting and joining with verified Reoccurring Nightmare v1.1g files. Set it from the Multiplayer setup screen or Multiplayer → Settings → Nightmare co-op, then restart. Nightmare keeps its own save folder with either value. |
 
 ## Saves
 

@@ -24,7 +24,7 @@ namespace DWMPHorde.Networking.Steam
                 return;
             }
             ModLog.Event(LogCat.Network, "Steam invite → join lobby " + req.m_steamIDLobby.m_SteamID);
-            _owner.ConnectSteamLobby(req.m_steamIDLobby);
+            _owner.JoinSteamInvite(req.m_steamIDLobby);
         }
 
         private void OnLobbyChatUpdate(LobbyChatUpdate_t upd)

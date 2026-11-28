@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using DWMPHorde.Config;
 using DWMPHorde.Logging;
 using DWMPHorde.Networking;
@@ -23,6 +24,9 @@ namespace DWMPHorde
         private static VmScreen _settings; // process-scoped: menu screens
         private static VmScreen _hostSettings; // process-scoped: menu screens
         private static VmScreen _picker; // process-scoped: menu screens
+        private static VmScreen _nightmare; // process-scoped: Nightmare setup and settings screen
+        private static bool _nightmareInvite; // process-scoped: invite context while the setup screen is open
+        private static bool _nightmareSaveFailed; // process-scoped: visible until the next settings attempt or screen entry
         private static VmSettingsPage _settingsPage; // process-scoped: Apply / Revert to default of Settings
         private static VmSettingsPage _hostSettingsPage; // process-scoped: Apply / Revert to default of Host settings
         private static string _pickerStatus; // process-scoped: menu status line
@@ -45,6 +49,7 @@ namespace DWMPHorde
             _hostSettingsPage = new VmSettingsPage(_hostSettings, HostSettingsEntries);
             EnsureVoice();
             _picker = new VmScreen("MultiplayerWorldCopy") { Build = BuildPicker, Parent = _join, Tick = TickStatus, OnBack = PickerBack };
+            _nightmare = new VmScreen("MultiplayerNightmare") { Build = BuildNightmare };
         }
 
         /// <summary>MULTIPLAYER in the title or pause stack.</summary>
@@ -52,7 +57,65 @@ namespace DWMPHorde
         {
             Ensure();
             ModLog.Event(LogCat.Session, "MULTIPLAYER menu opened (" + (GameScreen.AtTitle ? "title" : "pause") + ")");
-            Vm.Open(_root);
+            if (ShouldShowNightmareSetup)
+                OpenNightmare(fromSettings: false);
+            else
+                Vm.Open(_root);
+        }
+
+        private static bool ShouldShowNightmareSetup =>
+            InstalledGame.IsNightmare && !InstalledGame.NightmareCoopEnabled && ModRuntime.PatchingHealthy;
+
+        private static void OpenNightmare(bool fromSettings, bool steamInvite = false)
+        {
+            _nightmare.Parent = fromSettings ? _settings : null;
+            _nightmareInvite = steamInvite;
+            _nightmareSaveFailed = false;
+            Vm.Open(_nightmare);
+        }
+
+        private static void BuildNightmare(VmBuilder b)
+        {
+            b.Header("Reoccurring Nightmare co-op");
+            b.Label(Loc.T("Reoccurring Nightmare v1.1g detected."), 0f, 150f, TextAnchor.MiddleCenter, Vm.Grey, 560);
+            b.Label(Loc.T("Co-op is experimental. Everyone must use v1.1g and opt in."),
+                0f, 100f, TextAnchor.MiddleCenter, Vm.Grey, 560);
+
+            bool enabled = InstalledGame.NightmareCoopEnabled;
+            bool requested = InstalledGame.NightmareCoopRequested;
+            bool pending = enabled != requested;
+            string state = pending
+                ? (requested ? "Restart Darkwood to enable Nightmare co-op." : "Restart Darkwood to disable Nightmare co-op.")
+                : (enabled ? "Nightmare co-op is on." : "Nightmare co-op is off.");
+            b.Label(Loc.T(state), 0f, 30f, TextAnchor.MiddleCenter, Vm.Grey, 560);
+
+            if (_nightmareSaveFailed)
+                b.Label(Loc.T("Could not save the co-op setting. Check the log and try again."),
+                    0f, -15f, TextAnchor.MiddleCenter, Vm.Grey, 560);
+            else if (_nightmareInvite)
+                b.Label(Loc.T("After enabling co-op and restarting, accept the Steam invite again."),
+                    0f, -15f, TextAnchor.MiddleCenter, Vm.Grey, 560);
+
+            string action = pending
+                ? (enabled ? "Keep co-op on" : "Keep co-op off")
+                : (enabled ? "Disable on next launch" : "Enable on next launch");
+            b.Item(action, -85f, () => SetNightmareCoop(!requested), enabled: ModConfig.EnableNightmarePlaytest != null);
+            b.Back();
+        }
+
+        private static void SetNightmareCoop(bool requested)
+        {
+            try
+            {
+                ModConfig.EnableNightmarePlaytest.Value = requested;
+                _nightmareSaveFailed = false;
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                _nightmareSaveFailed = true;
+                ModLog.Error(LogCat.Session, "Could not save the Nightmare co-op setting.", ex);
+            }
+            _nightmare.Rebuild();
         }
 
         /// <summary>A connect began outside the Join screen (Steam invite): show its progress.</summary>
@@ -70,11 +133,24 @@ namespace DWMPHorde
         }
 
         /// <summary>
-        /// Every frame: on the title screen the profile picker comes up by itself once the host's
-        /// world has arrived, wherever the player is in the menu.
+        /// Show invite setup and open the profile picker when the host's world arrives.
         /// </summary>
         internal static void AutoOpen()
         {
+            if (Net?.HasSteamInviteBlockedByCompatibility == true && Role == NetworkRole.Offline
+                && Core.mainMenu && !Core.loadingGame
+                && Vm.Current?.ConfirmUp != true && VmTextField.Editing == null
+                && Vm.Menu != null && Vm.Menu.gameObject.activeInHierarchy
+                && Net.ConsumeSteamInviteBlockedByCompatibility())
+            {
+                Ensure();
+                if (ShouldShowNightmareSetup)
+                    OpenNightmare(fromSettings: false, steamInvite: true);
+                else
+                    Vm.Open(_root);
+                return;
+            }
+
             if (!GameScreen.AtTitle || Net == null)
                 return;
             var share = Net.WorldSaveShare;
@@ -173,6 +249,12 @@ namespace DWMPHorde
         private static void BuildRoot(VmBuilder b)
         {
             b.Header("Multiplayer");
+            if (Role == NetworkRole.Offline && ModRuntime.SessionStartBlockReason is string reason)
+            {
+                b.Label(Loc.T(reason), 0f, 115f, TextAnchor.MiddleCenter, Vm.Grey, 560);
+                b.Back();
+                return;
+            }
             StatusLabel(b);
             var items = new List<KeyValuePair<string, Action>>(6);
             var net = Net;
@@ -558,6 +640,15 @@ namespace DWMPHorde
             // Hidden unless wanted: a teleport home is a way out when stuck, not a shortcut.
             b.Choice("Stuck button", z, YesNo, () => ModConfig.StuckRecoveryButton != null && ModConfig.StuckRecoveryButton.Value ? 1 : 0,
                 i => { if (ModConfig.StuckRecoveryButton != null) ModConfig.StuckRecoveryButton.Value = i == 1; });
+            if (InstalledGame.IsNightmare)
+            {
+                z -= step;
+                b.Name("Nightmare co-op", z);
+                string state = InstalledGame.NightmareCoopRequested == InstalledGame.NightmareCoopEnabled
+                    ? (InstalledGame.NightmareCoopEnabled ? "On" : "Off")
+                    : (InstalledGame.NightmareCoopRequested ? "On after restart" : "Off after restart");
+                b.Value(Loc.T(state) + " ...", z, () => OpenNightmare(fromSettings: true));
+            }
             b.Return();
             _settingsPage.Buttons(b);
         }

@@ -77,11 +77,12 @@ namespace DWMPHorde.Config
 
         internal void NotifyValueChanged(string section, string key, object value)
         {
-            SetRaw(section, key, FormatValue(value));
-            _dirty = true;
-            if (_deferDepth > 0)
-                return;
-            Save();
+            string raw = FormatValue(value);
+            if (_deferDepth == 0)
+                Save();
+            else
+                _dirty = true;
+            SetRaw(section, key, raw);
         }
 
         /// <summary>
@@ -108,11 +109,6 @@ namespace DWMPHorde.Config
 
         public void Save()
         {
-            if (!_dirty && File.Exists(_path))
-            {
-                // Still rewrite so new binds get descriptions on first Bind pass.
-            }
-
             string dir = Path.GetDirectoryName(_path);
             if (!string.IsNullOrEmpty(dir))
                 Directory.CreateDirectory(dir);
@@ -153,7 +149,21 @@ namespace DWMPHorde.Config
                 }
             }
 
-            File.WriteAllText(_path, sb.ToString(), Encoding.UTF8);
+            // Keep the previous config available until the new settings are fully written.
+            string temp = _path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                File.WriteAllText(temp, sb.ToString(), Encoding.UTF8);
+                if (File.Exists(_path))
+                    File.Replace(temp, _path, null);
+                else
+                    File.Move(temp, _path);
+            }
+            finally
+            {
+                if (File.Exists(temp))
+                    File.Delete(temp);
+            }
             _dirty = false;
         }
 

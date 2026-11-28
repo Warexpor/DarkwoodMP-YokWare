@@ -79,19 +79,21 @@ namespace DWMPHorde
         /// <summary>Short status line for menus/logs; empty when every patch applied.</summary>
         public static string PatchStatusText { get; private set; } = "";
 
+        internal static string SessionStartBlockReason => PatchingHealthy
+            ? InstalledGame.SessionBlockReason
+            : string.IsNullOrEmpty(PatchStatusText)
+                ? "Multiplayer disabled: game patches were not applied (see log)."
+                : PatchStatusText;
+
         /// <summary>
         /// Session-start gate. Returns false (with a user-facing reason) when critical
         /// patches are missing, so hosting/joining with a half-patched game is refused.
         /// </summary>
         public static bool CanStartSession(out string reason)
         {
-            reason = InstalledGame.SessionBlockReason;
-            if (PatchingHealthy && reason == null)
+            reason = SessionStartBlockReason;
+            if (reason == null)
                 return true;
-            if (!PatchingHealthy)
-                reason = string.IsNullOrEmpty(PatchStatusText)
-                    ? "Multiplayer disabled: game patches were not applied (see log)."
-                    : PatchStatusText;
             ModLog.Warn(LogCat.Core, "Session start refused: " + reason);
             return false;
         }

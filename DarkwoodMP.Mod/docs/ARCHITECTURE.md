@@ -78,8 +78,11 @@ neither marker nor matching file follow the vanilla path. This detection is
 specific to Reoccurring Nightmare.
 
 On a verified install, `EnableNightmarePlaytest` selects the multiplayer
-patches at startup and is required on the host and every client. Restart to
-change it. With co-op disabled, the overhaul still gets its own save root,
+patches at startup and is required on the host and every client. The
+Multiplayer setup screen and the Nightmare co-op settings screen write the
+same preference for the next launch. A verified Steam install can receive
+invites before enabling co-op and uses them to open setup. With co-op disabled,
+the overhaul still gets its own save root,
 shared campaign preferences and chapter reader. The bounded waypoint search
 and creature sight cleanup also apply to solo play.
 

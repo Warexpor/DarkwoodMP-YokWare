@@ -1,4 +1,5 @@
 using DWMPHorde;
+using DWMPHorde.Config;
 using DWMPHorde.Networking;
 using Xunit;
 
@@ -27,6 +28,47 @@ public class GameEditionTests
         Assert.Equal(optedIn, GameEditionPolicy.EnablesNightmareCoop(GameEdition.ReoccurringNightmare11g, optedIn));
         Assert.False(GameEditionPolicy.EnablesNightmareCoop(GameEdition.Vanilla, optedIn));
         Assert.False(GameEditionPolicy.EnablesNightmareCoop(GameEdition.Unknown, optedIn));
+    }
+
+    [Fact]
+    public void NightmareSetupPersistsBothChoicesAndKeepsOtherSettings()
+    {
+        string dir = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            string path = Path.Combine(dir, "yokware.cfg");
+            File.WriteAllText(path, "[Network]\nConnectPort = 7789\n");
+            var setup = new ModConfigStore(path, "YokWare", "", "");
+            setup.Bind("Network", "ConnectPort", 7788);
+            var setting = setup.Bind("Compatibility", "EnableNightmarePlaytest", false);
+            Assert.False(setting.Value);
+
+            foreach (bool enable in new[] { true, false })
+            {
+                setting.Value = enable;
+                var nextLaunch = new ModConfigStore(path, "YokWare", "", "");
+                Assert.Equal(enable, nextLaunch.Bind("Compatibility", "EnableNightmarePlaytest", false).Value);
+                Assert.Equal(7789, nextLaunch.Bind("Network", "ConnectPort", 7788).Value);
+            }
+        }
+        finally { Directory.Delete(dir, recursive: true); }
+    }
+
+    [Fact]
+    public void FailedNightmareSetupKeepsThePreviousChoiceVisible()
+    {
+        string dir = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            string path = Directory.CreateDirectory(Path.Combine(dir, "yokware.cfg")).FullName;
+            var setup = new ModConfigStore(path, "YokWare", "", "");
+            var setting = setup.Bind("Compatibility", "EnableNightmarePlaytest", false);
+            Exception error = Record.Exception(() => setting.Value = true);
+            Assert.True(error is IOException or UnauthorizedAccessException, error?.ToString());
+            Assert.False(setting.Value);
+            Assert.Empty(Directory.EnumerateFiles(dir));
+        }
+        finally { Directory.Delete(dir, recursive: true); }
     }
 
     [Fact]
