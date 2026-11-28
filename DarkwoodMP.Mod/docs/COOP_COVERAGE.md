@@ -105,6 +105,10 @@ The longer Windows pilots exercised these paths in isolated saves:
   Both empty-kit characters kept their own lives
   (four and three) while the host kept zero. A subsequent party chapter restart
   discarded the old character backups on all three copies.
+- The MelonLoader host upgraded a workbench to level two and a BepInEx client
+  upgraded it to level three. Each observer kept the bench open and saw the
+  newly unlocked recipes. A second BepInEx client joined at level three and
+  saw the same 17 unlocked and four future recipes.
 - The host and client reinforced different doors. Each observer saw type 200
   and 100/102 health, including the late-joining MelonLoader peer. Both host
   and client threw a Nail Bomb that reached the other side. A client who held

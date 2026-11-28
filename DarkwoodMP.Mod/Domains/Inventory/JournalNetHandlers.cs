@@ -79,13 +79,16 @@ namespace DWMPHorde.Networking
                 if (Player.Instance != null && Player.Instance.openedItemInventory != null)
                 {
                     Inventory inventory = Player.Instance.openedItemInventory;
-                    Workbench wb = inventory.workbench ?? inventory.GetComponent<Workbench>();
+                    Workbench wb = inventory.workbench;
+                    if (wb == null)
+                        wb = inventory.GetComponent<Workbench>();
                     if (wb == null)
                         wb = inventory.transform.parent?.GetComponent<Workbench>();
 
                     if (wb != null && wb.workbenchInventory != null)
                     {
-                        if (wb.currentLevel != level)
+                        bool rebuild = wb.currentLevel != level;
+                        if (rebuild)
                         {
                             // The game builds a different recipe list for each level. This
                             // also clears the previous list's future-level locks.
@@ -93,6 +96,8 @@ namespace DWMPHorde.Networking
                             wb.setRecipes();
                         }
                         wb.refreshWorkbenchUpgrade();
+                        if (!rebuild)
+                            wb.workbenchInventory.refreshRecipes();
                     }
                 }
             }
