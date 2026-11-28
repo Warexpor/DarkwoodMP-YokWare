@@ -3,10 +3,10 @@
 ## Versioning
 
 The current product line is `0.9.x`. The product version is
-**0.9.6**. The current Horde wire protocol is **82**. Every install in a session
+**0.9.6-RO**. The current Horde wire protocol is **82**. Every install in a session
 needs the same DLL; the protocol is checked on join.
 
-## 0.9.6 — Reoccurring Nightmare v1.1g native co-op parity
+## 0.9.6-RO — Reoccurring Nightmare v1.1g native co-op parity
 
 ### Three-player Reoccurring Nightmare pilot verification fixes
 
