@@ -14,7 +14,7 @@ namespace DWMPHorde.Patches
     /// so clients do not independently add/remove barricades, locks, traps, or metal crate loot.
     /// Host owns the authoritative roll and replicates via door/lock/container state sync.
     /// </summary>
-    [HarmonyPatch(typeof(Door), "Start")]
+    [HarmonyPatch(typeof(Door), nameof(Door.init))]
     internal static class NightmareDoorStartupRngPatch
     {
         private static bool Prepare() => InstalledGame.NightmareCoopEnabled;
@@ -134,7 +134,7 @@ namespace DWMPHorde.Patches
     /// WORLD-18: Suppresses client-side RN random blocksCharacters clearing in WorldGrid.occupyGNodes.
     /// </summary>
     [HarmonyPatch(typeof(WorldGrid), nameof(WorldGrid.occupyGNodes),
-        new[] { typeof(Bounds), typeof(bool), typeof(bool), typeof(bool) })]
+        new[] { typeof(Bounds), typeof(GridObjectPreset), typeof(bool), typeof(bool), typeof(bool) })]
     internal static class NightmareWorldGridBlocksPatch
     {
         private static bool Prepare() => InstalledGame.NightmareCoopEnabled;

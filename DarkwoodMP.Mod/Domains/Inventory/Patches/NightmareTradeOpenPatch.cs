@@ -113,11 +113,9 @@ namespace DWMPHorde.Patches
         {
             var code = new List<CodeInstruction>(instructions);
             var profile = AccessTools.Field(typeof(Core), nameof(Core.currentProfile));
-            var profileGetter = AccessTools.PropertyGetter(typeof(Core), nameof(Core.currentProfile));
             var npc = AccessTools.Field(typeof(DialogueWindow), nameof(DialogueWindow.npc));
             var scoped = AccessTools.Method(typeof(NightmareTradeOpenPatch), nameof(InitializingStock));
-            int start = code.FindIndex(instruction => (profile != null && instruction.LoadsField(profile))
-                || (profileGetter != null && instruction.Calls(profileGetter)));
+            int start = code.FindIndex(instruction => profile != null && instruction.LoadsField(profile));
             int end = code.FindLastIndex(instruction => instruction.operand is MethodInfo method
                 && method.Name == nameof(Component.GetComponent) && method.IsGenericMethod
                 && method.GetGenericArguments()[0] == typeof(Inventory)) - 2;

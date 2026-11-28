@@ -178,7 +178,8 @@ namespace DWMPHorde.Patches
         }
     }
 
-    [HarmonyPatch(typeof(Character), nameof(Character.getHit))]
+    [HarmonyPatch(typeof(Character), nameof(Character.getHit),
+        new[] { typeof(float), typeof(Transform), typeof(bool), typeof(bool), typeof(bool), typeof(bool), typeof(bool), typeof(bool), typeof(bool) })]
     internal static class NightmareMutator8FreezeScopePatch
     {
         private static bool Prepare() => InstalledGame.NightmareCoopEnabled;

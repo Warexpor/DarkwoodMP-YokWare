@@ -189,7 +189,7 @@ namespace DWMPHorde.Patches
     /// COMBAT-06: Suppresses client-side lingering campfire spawns from homemade flamethrower
     /// flames so only the host rolls and commits them.
     /// </summary>
-    [HarmonyPatch(typeof(Flame), "Update")]
+    [HarmonyPatch(typeof(Flame), "onCollideWith")]
     internal static class NightmareClientFlameCampfireGuardPatch
     {
         private static bool Prepare() => InstalledGame.NightmareCoopEnabled;

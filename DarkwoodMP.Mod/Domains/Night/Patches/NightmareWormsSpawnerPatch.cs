@@ -74,7 +74,7 @@ namespace DWMPHorde.Patches
         private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
         {
             var code = new List<CodeInstruction>(instructions);
-            FieldInfo bigLoc = AccessTools.Field(typeof(WhereAmI), nameof(WhereAmI.bigLocation));
+            MethodInfo bigLoc = AccessTools.PropertyGetter(typeof(WhereAmI), nameof(WhereAmI.bigLocation));
             MethodInfo playerInst = AccessTools.PropertyGetter(typeof(Player), nameof(Player.Instance));
             MethodInfo compTransform = AccessTools.PropertyGetter(typeof(Component), nameof(Component.transform));
             FieldInfo cachedTransform = AccessTools.Field(typeof(Player), nameof(Player._transform));
@@ -84,7 +84,7 @@ namespace DWMPHorde.Patches
             int locs = 0, transforms = 0, anchors = 0;
             for (int i = 1; i < code.Count; i++)
             {
-                if (code[i].LoadsField(bigLoc))
+                if (code[i].Calls(bigLoc))
                 {
                     code[i].opcode = OpCodes.Call;
                     code[i].operand = locHook;

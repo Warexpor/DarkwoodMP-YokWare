@@ -120,13 +120,13 @@ namespace DWMPHorde.Patches
     {
         private static bool Prepare() => InstalledGame.NightmareCoopEnabled;
 
-        private static bool AnyPlayerSeesWolf(Player host, Transform wolf, bool canBeFarAway)
+        private static bool AnyPlayerSeesWolf(Player host, Transform wolf, bool canBeFarAway, int radius)
         {
-            if (host != null && host.isInSight(wolf, canBeFarAway))
+            if (host != null && host.isInSight(wolf, canBeFarAway, radius))
                 return true;
             if (wolf == null || !NetGuard.ConnectedHost(out LanNetworkManager net))
                 return false;
-            float maxDist = canBeFarAway ? 1200f : 600f;
+            float maxDist = radius > 0 ? radius : (canBeFarAway ? 1200f : 600f);
             foreach (RemotePlayerProxy proxy in net.GetAllProxies())
             {
                 if (proxy == null || !net.IsPeerReadyForGameplay(proxy.PlayerId)
@@ -142,7 +142,7 @@ namespace DWMPHorde.Patches
         {
             var code = new List<CodeInstruction>(instructions);
             MethodInfo isInSight = AccessTools.Method(typeof(Player), nameof(Player.isInSight),
-                new[] { typeof(Transform), typeof(bool) });
+                new[] { typeof(Transform), typeof(bool), typeof(int) });
             MethodInfo replacement = AccessTools.Method(typeof(NightmareWolfmanDeparturePatch), nameof(AnyPlayerSeesWolf));
             int matches = 0;
             for (int i = 0; i < code.Count; i++)

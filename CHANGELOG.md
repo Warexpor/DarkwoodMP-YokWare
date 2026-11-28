@@ -8,6 +8,21 @@ needs the same DLL; the protocol is checked on join.
 
 ## 0.9.6 — Reoccurring Nightmare v1.1g native co-op parity
 
+### Three-player Reoccurring Nightmare pilot verification fixes
+
+- Fixed eight Harmony target/transpiler mismatches surfaced on live Reoccurring
+  Nightmare v1.1g startup (`Flame.onCollideWith`, `Door.init`,
+  `WorldGrid.occupyGNodes` 5-parameter overload, `Character.getHit` 9-parameter
+  overload, `Player.isInSight` 3-parameter overload, `CharBase.displayMessage`
+  virtual call in `Item.openInventory`, and property/base-type lookups for
+  `WhereAmI.bigLocation`, `Core.forbidInputs`, and `CharBase.isInside`),
+  bringing live RN v1.1g startup to 699/699 patch classes applied with 0
+  critical and 0 optional failures.
+- Fixed a night-event state desync (`DESYNC Night e3`) where clients receiving
+  `ScenarioSync` after a `TimeSync` nightfall edge did not call
+  `NightScenario.setMe()` to clear prefab-baked `started`/`startedToday` flags
+  (`NightNetHandlers.Scenario`).
+
 ### Campaign, saves, and slots
 
 - Reoccurring Nightmare campaign rules (difficulty, modes, daily mutator,

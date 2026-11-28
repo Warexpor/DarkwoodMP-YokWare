@@ -128,7 +128,9 @@ namespace DWMPHorde.Patches
             var body = AccessTools.PropertyGetter(typeof(Component), nameof(Component.gameObject));
             var epilogue = AccessTools.Field(typeof(Player), nameof(Player.inEpilogue));
             var open = AccessTools.Method(typeof(Player), nameof(Player.initiateOpenCloseInventory), new[] { typeof(Inventory) });
-            var show = AccessTools.Method(typeof(Player), nameof(Player.displayMessage),
+            var show = AccessTools.Method(typeof(CharBase), nameof(CharBase.displayMessage),
+                new[] { typeof(string), typeof(bool), typeof(bool) });
+            var showPlayer = AccessTools.Method(typeof(Player), nameof(Player.displayMessage),
                 new[] { typeof(string), typeof(bool), typeof(bool) });
             var spawn = AccessTools.Method(typeof(CharacterSpawner), nameof(CharacterSpawner.spawnCharacterAround));
             var matches = new int[7];
@@ -145,7 +147,7 @@ namespace DWMPHorde.Patches
                     Replace(op, nameof(ActorInEpilogue), ref matches[3]);
                 else if (op.Calls(open))
                     Replace(op, nameof(OpenLocal), ref matches[4]);
-                else if (op.Calls(show))
+                else if (op.Calls(show) || op.Calls(showPlayer))
                     Replace(op, nameof(ShowPersonal), ref matches[5]);
                 else if (op.Calls(spawn))
                     Replace(op, nameof(SpawnForActor), ref matches[6]);

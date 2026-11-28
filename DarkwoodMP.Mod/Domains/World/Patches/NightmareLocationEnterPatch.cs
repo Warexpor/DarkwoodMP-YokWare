@@ -24,10 +24,10 @@ namespace DWMPHorde.Patches
             var active = AccessTools.PropertyGetter(typeof(GameObject), nameof(GameObject.activeInHierarchy));
             var objectTransform = AccessTools.PropertyGetter(typeof(Component), nameof(Component.transform));
             var player = AccessTools.PropertyGetter(typeof(Player), nameof(Player.Instance));
-            var inside = AccessTools.Field(typeof(Player), nameof(Player.isInside));
+            var inside = AccessTools.Field(typeof(CharBase), nameof(CharBase.isInside));
             var dying = AccessTools.Field(typeof(Player), nameof(Player.dying));
             var sleeping = AccessTools.Field(typeof(Player), nameof(Player.endingSleep));
-            var forbid = AccessTools.Field(typeof(Core), nameof(Core.forbidInputs));
+            var forbid = AccessTools.PropertyGetter(typeof(Core), nameof(Core.forbidInputs));
             var personal = AccessTools.Method(typeof(Player), DrainTableLegs);
 
             int worldStart = code.FindIndex(instruction => instruction.Calls(name)) - 1;
@@ -48,7 +48,7 @@ namespace DWMPHorde.Patches
                     Replace(instruction, nameof(ActorDying), ref counts[2]);
                 else if (instruction.LoadsField(sleeping))
                     Replace(instruction, nameof(ActorResting), ref counts[3]);
-                else if (instruction.LoadsField(forbid))
+                else if (instruction.Calls(forbid))
                     Replace(instruction, nameof(ActorInputBlocked), ref counts[4]);
                 else if (instruction.Calls(personal))
                     Replace(instruction, nameof(ApplyDrainTableLegs), ref counts[5]);

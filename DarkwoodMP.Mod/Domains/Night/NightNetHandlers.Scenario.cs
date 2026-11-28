@@ -45,6 +45,9 @@ namespace DWMPHorde.Networking
             }
 
             ns.currentScenario = scenario;
+            // Reset tonight's events to a clean night (same as vanilla setCurrentScenario / ApplyScenarioStateBulk),
+            // since a client's TimeSync nightfall edge can arrive before ScenarioSync sets currentScenario.
+            scenario.setMe();
             ModRuntime.LegacyInfo($"[ScenarioSync] client set currentScenario to '{msg.ScenarioName}'");
         }
 
