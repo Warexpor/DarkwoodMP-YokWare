@@ -720,6 +720,10 @@ do, and fire contact never does. The same holds for friendly fire.
 A rejected hit is not passed on to anyone. Weapon status effects (bleeding,
 poison, stun) travel with the hit and are applied the vanilla way.
 
+In Reoccurring Nightmare's combat mutator, a qualifying kill primes that
+player's buff and later kills roll it until the player takes a normal hit.
+The host confirms the kill and the attacker applies its personal effect.
+
 ### Friendly fire
 
 `FriendlyFireEnabled` (host setting, on by default).
@@ -924,7 +928,8 @@ party events.
   could trigger again (a creature killed, a scripted scene, a dialogue), a dream that
   hands over to its next part and the ending still finish it for everyone. A player
   who has left is gone from the dream for those still in it, also while their
-  wake-up plays: nothing there sees, triggers on or hurts them.
+  wake-up plays: nothing there sees, triggers on or hurts them. After the final
+  wake-up, the client clears the entry transition and uses overworld rules again.
 - **Anyone can drive the story.** A client's talk, lamp, area step or blow on a story
   object moves the dream on for everyone; a dream that hands over to the next one
   (doctor 1 to 2) takes everyone along. Creatures the story sends (the forest spirit,

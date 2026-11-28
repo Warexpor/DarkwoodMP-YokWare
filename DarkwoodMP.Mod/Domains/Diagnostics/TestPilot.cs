@@ -452,6 +452,12 @@ namespace DWMPHorde.Sync
                     Out($"  {key}={PlayerPrefs.GetInt(key, -1)} personal={NightmareCampaign.HasPersonalPreference(key)}");
                     return;
                 }
+                case "rnlives":
+                    if (!InstalledGame.IsNightmare) return;
+                    p.lifes = int.Parse(a[1], CultureInfo.InvariantCulture);
+                    Singleton<UI>.Instance.refreshLives();
+                    Out("  lives=" + p.lifes);
+                    return;
                 case "rnnight":
                 {
                     if (!InstalledGame.IsNightmare || net.Role != NetworkRole.Host) return;
@@ -802,8 +808,8 @@ namespace DWMPHorde.Sync
                 }
                 case "hit":
                 {
-                    // "hit <name> [damage]": this player's melee hit on the nearest creature of that
-                    // name (switched off ones too, as a story dummy can be), from right beside it.
+                    // "hit <name> [damage] [here]": hit the nearest named creature.
+                    // "here" keeps the attacker in place for the host's range check.
                     CharBase best = null;
                     float bestD = float.MaxValue;
                     foreach (CharBase cb in Resources.FindObjectsOfTypeAll<CharBase>())
@@ -833,7 +839,8 @@ namespace DWMPHorde.Sync
                         Out("  hit object " + hitItem.name + "@" + Pos(hitItem.transform.position));
                         return;
                     }
-                    p.teleportTo(best.transform.position + new Vector3(40f, 0f, 0f), p.transform.rotation);
+                    if (a.Length < 4 || a[3] != "here")
+                        p.teleportTo(best.transform.position + new Vector3(40f, 0f, 0f), p.transform.rotation);
                     best.getHit(a.Length > 2 ? F(a[2]) : 30f, p.transform, false, true, true);
                     Out("  hit " + best.name + "@" + Pos(best.transform.position) + " hp=" + Mathf.RoundToInt(best.health)
                         + " alive=" + best.alive + " active=" + best.gameObject.activeInHierarchy);

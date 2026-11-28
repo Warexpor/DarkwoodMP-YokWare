@@ -47,6 +47,8 @@ needs the same DLL; the protocol is checked on join.
 - Entering a co-op epilogue awards the overhaul's unlocks on each machine.
   The title screen reads the player's own unlocks, and the running campaign
   keeps the preferences it was shared with.
+- A completed shared dream clears the client's entry-transition flag, so the
+  client returns to overworld rules after it wakes.
 - The overhaul's enemy retargeting uses the chased player's skill. Reinforced
   doors keep their type and health for connected and late-joining players.
 - Hits from a client carry the attacker's weapon and upgrades so the overhaul's
@@ -65,6 +67,10 @@ needs the same DLL; the protocol is checked on join.
   The personal hit mutator rewards the attacker (`NightmareHitMutator`, message
   180). Mounted flashlight beams reach other players, and their battery charge
   survives shared-container updates and reconnects.
+- The combat mutator now keeps v1.1g's kill sequence for clients. The first
+  qualifying kill primes the buff and later kills roll it until the player
+  takes a normal hit. The host now sends the empty notification packet without
+  interrupting the kill.
 - A gun dropped and picked up by another player now keeps its mounted
   flashlight charge. Protocol 81 carries it in live and late-join ground drops.
 - Thrown Nail Bombs keep the fuse they had at release. A bomb cooked in someone's

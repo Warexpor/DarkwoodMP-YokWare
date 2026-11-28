@@ -650,6 +650,8 @@ namespace DWMPHorde.Sync
             ModRuntime.Network?.GameEventHandlers?.ClearPendingDreamGameEvents();
 
             _localDreamActive = false;
+            _earlyEntryTransitionPlayed = false;
+            _earlyEntryTransitionDoneAt = 0f;
             bool hostOrdered = _hostOrderedDreamEnd;
             _hostOrderedDreamEnd = false;
 

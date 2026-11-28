@@ -12,8 +12,16 @@ namespace DWMPHorde.Patches
                 || Core.currentProfile?.int4 != 8)
                 return;
             var player = Player.Instance;
-            if (player == null || player.effects == null || PlayerPrefs.GetInt("randomBuff") == 1)
+            if (player == null || player.effects == null)
                 return;
+
+            // v1.1g arms the buff on the first qualifying kill. Later kills roll it
+            // until a normal hit on the player clears the preference.
+            if (PlayerPrefs.GetInt("randomBuff") != 1)
+            {
+                PlayerPrefs.SetInt("randomBuff", 1);
+                return;
+            }
 
             var ui = Singleton<UI>.Instance;
             if (ui != null)
@@ -56,7 +64,8 @@ namespace DWMPHorde.Patches
                     color.BlendAmount = 1f;
                 }
             }
-            PlayerPrefs.SetInt("randomBuff", 1);
+            if (ModRuntime.VerboseLogging)
+                ModRuntime.LegacyInfo($"[Nightmare] Personal combat mutator applied {effect.type}");
         }
     }
 }

@@ -134,7 +134,8 @@ namespace DWMPHorde.Patches
             if (!_attackerIsRemote)
                 return false;
             if (NetGuard.ConnectedHost(out var net) && net.CurrentReceivePlayerId > 0)
-                net.SendToPlayer(net.CurrentReceivePlayerId, NetMessageType.NightmareHitMutator, null, DeliveryMethod.ReliableOrdered);
+                net.SendToPlayer(net.CurrentReceivePlayerId, NetMessageType.NightmareHitMutator, _ => { },
+                    DeliveryMethod.ReliableOrdered);
             return true;
         }
 
