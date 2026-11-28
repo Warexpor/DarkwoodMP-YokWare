@@ -10,6 +10,11 @@ needs the same DLL; the protocol is checked on join.
 
 - The `-RO` suffix marks the first YokWare build with Reoccurring Nightmare
   support. Later releases list the supported overhaul version in their notes.
+- A player with an empty bag and no levels keeps their own lives, vitals and
+  character state when rejoining or changing chapters. Character backups used
+  to discard that player as empty, so loading the shared chapter could give
+  them the host's life count. A party chapter restart still discards pre-wipe
+  characters (`ClientStateBackup`, `ChapterTransitionHelpers`).
 - YokWare recognizes the Reoccurring Nightmare v1.1g code and resource files.
   Enable `EnableNightmarePlaytest` and restart to host or join. Reoccurring
   Nightmare uses a separate save folder even when the playtest option is off.

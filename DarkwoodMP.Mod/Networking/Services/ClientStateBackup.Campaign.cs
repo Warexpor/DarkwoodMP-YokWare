@@ -139,10 +139,11 @@ namespace DWMPHorde.Networking
             return string.Equals(current, data.CampaignId, StringComparison.OrdinalIgnoreCase);
         }
 
-        /// <summary>True when backup has meaningful progression (not an empty wipe snapshot).</summary>
+        /// <summary>True for a captured character or an older snapshot with identifiable progress.</summary>
         public static bool HasMeaningfulProgress(ClientStateBackupData data)
         {
             if (data == null) return false;
+            if (data.HasCharacterState && !string.IsNullOrEmpty(data.CampaignId)) return true;
             if (data.CurrentLevel > 0 || data.Experience > 0) return true;
             if (data.SkillPoints > 0) return true;
             if (data.Skills != null && data.Skills.Count > 0) return true;

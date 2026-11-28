@@ -228,7 +228,7 @@ namespace DWMPHorde.Patches
             if (startOver)
                 ClientStateBackup.DiscardAllForChapterReload();
 
-            ApplyChapterLoad(chapterId, loadChapterSave, resumeAfter: true);
+            ApplyChapterLoad(chapterId, loadChapterSave, resumeAfter: true, startOver: startOver);
             ModLog.Event(LogCat.Session,
                 $"[Chapter] Host generateChapter({chapterId}) coordinated scene load + resume");
         }
@@ -239,7 +239,7 @@ namespace DWMPHorde.Patches
         /// Host: waits for clients to drop the link (their go was sent) before the tear
         /// instead of a fixed delay.
         /// </summary>
-        internal static void ApplyChapterLoad(int chapterId, bool loadChapterSave, bool resumeAfter)
+        internal static void ApplyChapterLoad(int chapterId, bool loadChapterSave, bool resumeAfter, bool startOver = false)
         {
             if (chapterId < 1) chapterId = 1;
             ChapterShareExpected = false;
@@ -285,7 +285,8 @@ namespace DWMPHorde.Patches
                     var net = ModRuntime.Network;
                     if (net != null && net.Role != NetworkRole.Offline
                         && (net.IsConnected || ChapterSessionResume.IsPending))
-                        net.StopNetwork(keepSteamLobby: ChapterSessionResume.KeepSteamLobbyOnStop);
+                        net.StopNetwork(keepSteamLobby: ChapterSessionResume.KeepSteamLobbyOnStop,
+                            keepClientCharacter: !startOver);
                 }
                 catch (System.Exception ex)
                 {
@@ -408,7 +409,7 @@ namespace DWMPHorde.Patches
 
             if (msg.StartOver)
                 ClientStateBackup.DiscardAllForChapterReload();
-            ApplyChapterLoad(msg.ChapterId, msg.LoadChapterSave, resumeAfter: true);
+            ApplyChapterLoad(msg.ChapterId, msg.LoadChapterSave, resumeAfter: true, startOver: msg.StartOver);
         }
     }
 

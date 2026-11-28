@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using Steamworks;
 using DWMPHorde.Networking.Steam;
 using DWMPHorde.Sync;
@@ -29,7 +30,7 @@ namespace DWMPHorde.Networking
             // LAN / non-Steam: install-scoped key (Steam+SecondDarkwood dual-box path).
             data.StableClientKey = GetOrCreateLanClientKey();
 
-            data.Timestamp = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
+            data.Timestamp = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fffffff", CultureInfo.InvariantCulture);
             data.Chapter = Singleton<WorldGenerator>.Instance != null ? Singleton<WorldGenerator>.Instance.chapterID : 0;
             data.CampaignId = CoopWorldCopyMeta.GetOrCreateCampaignIdForCurrentProfile();
             data.ContentFingerprint = CoopWorldCopyMeta.TryGetCurrentContentFingerprint();
@@ -140,6 +141,11 @@ namespace DWMPHorde.Networking
                 // Vanilla selects slot 0 at wake-up.
                 data.HotbarSelectedSlot = inDream ? 0 : player.Hotbar.getSelectedSlotId();
             }
+
+            // An empty bag still carries lives, vitals and other personal state. Require a
+            // loaded body and both inventories to distinguish it from a partial collect.
+            data.HasCharacterState = invSlots != null && hotSlots != null && data.Chapter > 0
+                && !GameScreen.AtTitle && !Core.loadingGame && Core.worldGenFinished();
 
             data.ActiveEffects = inDream ? CollectSavedEffects(dreams.effectsCopy) : CollectActiveEffects(player);
 
