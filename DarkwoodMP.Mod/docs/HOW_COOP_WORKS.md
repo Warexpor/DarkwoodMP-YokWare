@@ -347,10 +347,10 @@ ever written inside a dream: such a save strands the player on the pad at the ne
   Oxygen tanks are dropped too; journal items are not (everyone has them already).
 - A player's character (position, bag, health, skills) is stored at real world saves
   (the "saving" indicator). A client also keeps it in its own file when it leaves or
-  loses the link, since the host's world goes on from there and not from the last
-  save. A returning player comes back as the newer of the two, not at the host's
-  spawn; one who was never in a save comes back as a fresh character. Leaving saves
-  no world, for the host or a client, as in the base game.
+  loses the link, or closes the game while connected. The host's world keeps going
+  from the moment the client leaves. A returning player loads their latest
+  character at their own spawn. A player without a backup starts fresh. The
+  world remains on its normal save schedule.
 - **Stuck?** "Back to my hideout" in the pause menu's Multiplayer screen puts the
   player at its hideout's bed, out of any location (an empty location copy, a pad
   with nothing on it). It is hidden until the player turns on "Stuck button" in
