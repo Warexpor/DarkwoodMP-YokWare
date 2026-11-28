@@ -24,13 +24,27 @@ namespace DWMPHorde
         public static bool IsClient => ModRuntime.Network != null && ModRuntime.Network.Role == NetworkRole.Client;
 
         /// <summary>Why the world must not be saved right now (night death, dream, prologue, …), or null.</summary>
-        public static string WorldSaveBlockReason() => WorldSaveGuards.GetWorldSaveBlockReason();
+        public static string WorldSaveBlockReason()
+            => WorldSaveGuards.GetWorldSaveBlockReason() ?? WorldSaveGuards.GetExtraCheckpointBlockReason();
 
         /// <summary>The game is quitting: nothing may be saved any more.</summary>
         public static bool Quitting => WorldSaveGuards.IsQuitting;
 
         /// <summary>Every file of a save folder (sav.dat, savch.dat, …) read in one go.</summary>
-        public static List<KeyValuePair<string, byte[]>> ReadSaveSet(string dir) => WorldSaveShareService.ReadSaveSet(dir);
+        public static List<KeyValuePair<string, byte[]>> ReadSaveSet(string dir)
+            => WorldSaveShareService.ReadLocalSaveSet(dir);
+
+        /// <summary>Include the current Nightmare rules and local progress in a manual slot's file swap.</summary>
+        public static void CaptureNightmareCheckpoint(List<KeyValuePair<string, byte[]>> files)
+        {
+            if (!InstalledGame.IsNightmare || Core.currentProfile == null)
+                return;
+            NightmareCheckpoint checkpoint = NightmareCheckpoint.Capture(Core.currentProfile);
+            if (!checkpoint.IsValid)
+                throw new System.IO.InvalidDataException("Invalid Nightmare campaign values");
+            files.RemoveAll(file => file.Key == NightmareCheckpoint.FileName);
+            files.Add(new KeyValuePair<string, byte[]>(NightmareCheckpoint.FileName, checkpoint.Serialize()));
+        }
 
         /// <summary>
         /// Make <paramref name="dir"/> hold exactly <paramref name="files"/> through the crash-safe swap
@@ -50,6 +64,50 @@ namespace DWMPHorde
         public static void BeforeOfflineLoad(int profileId)
         {
             CoopWorldCopyMeta.MintNewCampaignId(profileId);
+            ResetForOfflineLoad();
+        }
+
+        /// <summary>Restore a manual slot and its campaign identity before loading the native scene.</summary>
+        public static bool TryRestoreManualSaveSet(string directory, List<KeyValuePair<string, byte[]>> files, out string error)
+        {
+            GameProfile profile = Core.currentProfile;
+            if (!InstalledGame.IsNightmare || profile == null)
+            {
+                if (!TryReplaceSaveSet(directory, files, out error))
+                    return false;
+                BeforeOfflineLoad(profile?.id ?? 0);
+                return true;
+            }
+
+            var meta = new CoopWorldCopyMeta
+            {
+                CampaignId = System.Guid.NewGuid().ToString("N"),
+                IsCoopCopy = false,
+                OwnCampaign = true,
+                Note = "Restored manual save slot."
+            };
+            NightmareCheckpoint checkpoint = null;
+            int index = files.FindIndex(file => file.Key == NightmareCheckpoint.FileName);
+            if (index >= 0)
+            {
+                checkpoint = NightmareCheckpoint.Deserialize(System.Text.Encoding.UTF8.GetString(files[index].Value));
+                checkpoint.CampaignId = meta.CampaignId;
+                files[index] = new KeyValuePair<string, byte[]>(NightmareCheckpoint.FileName, checkpoint.Serialize());
+            }
+            files.Add(new KeyValuePair<string, byte[]>(CoopWorldCopyMeta.FileName, meta.Serialize()));
+            if (!TryReplaceSaveSet(directory, files, out error))
+                return false;
+            ResetForOfflineLoad();
+            if (checkpoint != null)
+                checkpoint.Apply(profile);
+            else
+                Logging.ModLog.Event(Logging.LogCat.Save, "[Nightmare] manual slot has no campaign checkpoint");
+            return true;
+        }
+
+        private static void ResetForOfflineLoad()
+        {
+            NightmareCampaign.ClearPreferences();
             WorldPhysicsSyncService.Reset();
             DreamSyncManager.OnDisconnected();
             MultiplayerMapManager.Reset();

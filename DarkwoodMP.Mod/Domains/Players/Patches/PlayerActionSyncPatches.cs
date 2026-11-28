@@ -65,7 +65,14 @@ namespace DWMPHorde.Patches
                 msg.LightOn = true;
                 msg.ItemType = __instance.currentItem.type;
                 if (!msg.HasAmbientLight && __instance.currentItem.baseClass.lightRadius > 0f)
-                    msg.LightRadius = __instance.currentItem.baseClass.lightRadius;
+                {
+                    float r = __instance.currentItem.baseClass.lightRadius;
+                    if (InstalledGame.IsNightmare && __instance.currentItem.baseClass.isMelee
+                        && __instance.currentItem.upgrades != null
+                        && __instance.currentItem.upgrades.Exists(u => u != null && u.name == "itemUpgrade_hardened"))
+                        r *= 1.6f;
+                    msg.LightRadius = r;
+                }
             }
             else if (IsLanternItem(__instance.currentItem))
             {
@@ -192,7 +199,9 @@ namespace DWMPHorde.Patches
 
             // 3) lightDot expanded past default = ambient still on.
             // Always stamp type=lantern — empty ItemType was the RX thrash critical.
-            if (lightDot != null && lightDot.LightRadius > defaultRadius + 0.5f)
+            // RN uses 451f for personal Third-Eye vision; never broadcast it as a world lantern.
+            if (lightDot != null && lightDot.LightRadius > defaultRadius + 0.5f
+                && !(InstalledGame.IsNightmare && Mathf.Abs(lightDot.LightRadius - 451f) < 0.5f))
             {
                 msg.HasAmbientLight = true;
                 msg.LightOn = true;

@@ -63,6 +63,12 @@ namespace DWMPHorde.Networking
         public string[][] Upgrades;
         /// <summary>Per-entry shouldBeActive (flashlight on).</summary>
         public bool[] ShouldBeActive;
+        public bool HasCapacity;
+        public int Capacity;
+        public int[] SlotIndices;
+        public float[] MountedLightCharges;
+        public NightmareItemExtras[] NightmareExtras;
+        public int OpenRequestId;
 
         public void Serialize(NetWriter w)
         {
@@ -86,6 +92,16 @@ namespace DWMPHorde.Networking
                 DWMPHorde.Sync.InvItemUpgradeWire.Write(w, Upgrades != null && i < Upgrades.Length ? Upgrades[i] : null);
             for (int i = 0; i < ItemCount; i++)
                 w.Put(ShouldBeActive != null && i < ShouldBeActive.Length && ShouldBeActive[i]);
+            w.Put(HasCapacity);
+            if (HasCapacity)
+                w.Put(Capacity);
+            w.Put(OpenRequestId);
+            for (int i = 0; i < ItemCount; i++)
+            {
+                w.Put(SlotIndices != null && i < SlotIndices.Length ? SlotIndices[i] : i);
+                w.Put(MountedLightCharges != null && i < MountedLightCharges.Length ? MountedLightCharges[i] : -1f);
+                (NightmareExtras != null && i < NightmareExtras.Length ? NightmareExtras[i] : default).Write(w);
+            }
         }
 
         public static TradeInventorySyncMessage Deserialize(NetReader r)
@@ -118,6 +134,20 @@ namespace DWMPHorde.Networking
             msg.ShouldBeActive = new bool[n];
             for (int i = 0; i < n; i++)
                 msg.ShouldBeActive[i] = r.GetBool();
+            msg.HasCapacity = r.GetBool();
+            msg.Capacity = msg.HasCapacity ? r.GetInt() : 0;
+            msg.OpenRequestId = r.GetInt();
+            if (msg.HasCapacity && (msg.Capacity < n || msg.Capacity > ContainerStateSyncMessage.MaxCapacity))
+                throw new System.IO.InvalidDataException("Invalid trader capacity " + msg.Capacity);
+            msg.SlotIndices = new int[n];
+            msg.MountedLightCharges = new float[n];
+            msg.NightmareExtras = new NightmareItemExtras[n];
+            for (int i = 0; i < n; i++)
+            {
+                msg.SlotIndices[i] = r.GetInt();
+                msg.MountedLightCharges[i] = r.GetFloat();
+                msg.NightmareExtras[i] = NightmareItemExtras.Read(r);
+            }
             return msg;
         }
     }
@@ -331,6 +361,8 @@ namespace DWMPHorde.Networking
         public int Ammo;
         public bool Active;
         public string[] Upgrades;
+        public float MountedLightCharge;
+        public NightmareItemExtras NightmareExtras;
 
         public void Serialize(NetWriter w)
         {
@@ -344,6 +376,8 @@ namespace DWMPHorde.Networking
             w.Put((byte)n);
             for (int i = 0; i < n; i++)
                 w.Put(Upgrades[i] ?? "");
+            w.Put(MountedLightCharge);
+            NightmareExtras.Write(w);
         }
 
         public static TradeEntry Deserialize(NetReader r)
@@ -361,6 +395,8 @@ namespace DWMPHorde.Networking
             e.Upgrades = n > 0 ? new string[n] : null;
             for (int i = 0; i < n; i++)
                 e.Upgrades[i] = r.GetString();
+            e.MountedLightCharge = r.GetFloat();
+            e.NightmareExtras = NightmareItemExtras.Read(r);
             return e;
         }
     }
@@ -872,8 +908,22 @@ namespace DWMPHorde.Networking
         public int OverworldTime;
         /// <summary>Players still in the prologue while day 1 waits for them (0 = the clock runs). Protocol 33.</summary>
         public byte PrologueHold;
-        public void Serialize(NetWriter w) { w.Put(CurrentTime); w.Put(Day); w.Put(IsAfterNight); w.Put(VillagersAway); w.Put(OverworldTime); w.Put(PrologueHold); }
-        public static TimeSyncMessage Deserialize(NetReader r) => new TimeSyncMessage { CurrentTime = r.GetInt(), Day = r.GetInt(), IsAfterNight = r.GetBool(), VillagersAway = r.GetBool(), OverworldTime = r.GetInt(), PrologueHold = r.GetByte() };
+        public int ProfileDay;
+        public float StepInterval;
+        public bool Baseline;
+
+        public void Serialize(NetWriter w)
+        {
+            w.Put(CurrentTime); w.Put(Day); w.Put(IsAfterNight); w.Put(VillagersAway);
+            w.Put(OverworldTime); w.Put(PrologueHold); w.Put(ProfileDay); w.Put(StepInterval); w.Put(Baseline);
+        }
+
+        public static TimeSyncMessage Deserialize(NetReader r) => new TimeSyncMessage
+        {
+            CurrentTime = r.GetInt(), Day = r.GetInt(), IsAfterNight = r.GetBool(), VillagersAway = r.GetBool(),
+            OverworldTime = r.GetInt(), PrologueHold = r.GetByte(), ProfileDay = r.GetInt(),
+            StepInterval = r.GetFloat(), Baseline = r.GetBool()
+        };
     }
 
     /// <summary>Client→host: post-sleep clock for host-authority forward adopt.</summary>

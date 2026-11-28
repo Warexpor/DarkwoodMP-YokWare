@@ -49,6 +49,8 @@ namespace DWMPHorde.Networking
         /// </summary>
         internal static string GetWorldSaveBlockReason()
         {
+            if (InstalledGame.IsNightmare && Core.currentProfile?.dead == true)
+                return "a terminal Nightmare party wipe";
             if (DeathStateTracker.LocalNightDeath && !DeathStateTracker.AllDeadAtNight)
                 return "partial night death";
             if (NightDeathSavePatch.IsHeld())
@@ -73,7 +75,17 @@ namespace DWMPHorde.Networking
                 return "promoted host (survivor world is not authoritative)";
             if (ChapterTransitionHelpers.IsChapterTransitionActive)
                 return "chapter transition";
-            return GetWorldSaveBlockReason();
+            return GetWorldSaveBlockReason() ?? GetExtraCheckpointBlockReason();
+        }
+
+        internal static string GetExtraCheckpointBlockReason()
+        {
+            GameProfile profile = Core.currentProfile;
+            return InstalledGame.IsNightmare && profile != null
+                && NightmareCampaignPolicy.IsIronman((int)profile.difficulty, profile.backerOnlyContent)
+                && Singleton<Controller>.Instance?.isAfterNight != true
+                ? "Nightmare Ironman outside the after-night checkpoint window"
+                : null;
         }
     }
 

@@ -32,7 +32,8 @@ namespace DWMPHorde.Patches
             // it (SaveManager.finishSaving). Blocked here, the client never saw it where the host
             // did: the dream entry, a level-up, a sleep. Not for a death held until morning: no
             // save is made for it on any machine.
-            if (showSavingIndicator && ModRuntime.Network.IsConnected && !NightDeathSavePatch.IsHeld())
+            if (showSavingIndicator && ModRuntime.Network.IsConnected && !NightDeathSavePatch.IsHeld()
+                && WorldSaveGuards.GetExtraCheckpointBlockReason() == null)
             {
                 try
                 {
@@ -341,6 +342,12 @@ namespace DWMPHorde.Patches
             {
                 ModLog.Event(LogCat.Save,
                     "SaveSync suppressed (dream entry window) — no peer fanout");
+                return;
+            }
+
+            if (AddOnApi.IsClient && WorldSaveGuards.GetExtraCheckpointBlockReason() != null)
+            {
+                ModRuntime.Network.SaveHandlers.SendClientStateBackup();
                 return;
             }
 

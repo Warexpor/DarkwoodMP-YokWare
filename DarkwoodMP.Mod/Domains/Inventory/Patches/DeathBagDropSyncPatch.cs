@@ -66,6 +66,8 @@ namespace DWMPHorde.Patches
             var recipes = new List<bool>();
             var upgrades = new List<string[]>();
             var actives = new List<bool>();
+            var lightCharges = new List<float>();
+            var nightmareExtras = new List<NightmareItemExtras>();
 
             foreach (InvSlot slot in bagInv.slots)
             {
@@ -80,6 +82,8 @@ namespace DWMPHorde.Patches
                     recipes.Add(isRecipe);
                     upgrades.Add(Sync.InvItemUpgradeWire.CollectNames(slot.invItem));
                     actives.Add(slot.invItem.shouldBeActive);
+                    lightCharges.Add(Sync.InvItemTransferApply.MountedLightCharge(slot.invItem));
+                    nightmareExtras.Add(Sync.InvItemTransferApply.CaptureExtras(slot.invItem));
                 }
             }
 
@@ -104,6 +108,8 @@ namespace DWMPHorde.Patches
                 IsRecipe = recipes.ToArray(),
                 ItemUpgrades = upgrades.ToArray(),
                 ShouldBeActive = actives.ToArray(),
+                MountedLightCharges = lightCharges.ToArray(),
+                NightmareExtras = nightmareExtras.ToArray(),
                 HasMarker = deathDrop.additionalMapMarker != null,
                 MarkerX = deathDrop.additionalMapMarker != null ? deathDrop.additionalMapMarker.transform.position.x : 0f,
                 MarkerY = deathDrop.additionalMapMarker != null ? deathDrop.additionalMapMarker.transform.position.y : 0f,

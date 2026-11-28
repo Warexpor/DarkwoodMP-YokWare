@@ -60,11 +60,17 @@ namespace DWMPHorde.Networking
         /// <summary>Get all remote player positions (stale entries excluded).</summary>
         public static IEnumerable<Vector3> GetAllRemotePositions()
         {
+            foreach (var sample in FreshRemoteSamples())
+                yield return sample.Value;
+        }
+
+        internal static IEnumerable<KeyValuePair<int, Vector3>> FreshRemoteSamples()
+        {
             float now = Time.time;
             foreach (var kvp in _remotePlayers)
             {
                 if (now - kvp.Value.LastUpdateTime < 3f)
-                    yield return kvp.Value.Position;
+                    yield return new KeyValuePair<int, Vector3>(kvp.Key, kvp.Value.Position);
             }
         }
 

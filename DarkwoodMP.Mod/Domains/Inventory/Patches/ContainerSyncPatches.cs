@@ -93,7 +93,8 @@ namespace DWMPHorde.Patches
         /// <paramref name="durability"/> &lt; 0 means unknown (no preference).
         /// </summary>
         internal static int RemoveGrantedFromPlayer(
-            string wireType, bool isRecipe, int toRemove, float durability, int ammo)
+            string wireType, bool isRecipe, int toRemove, float durability, int ammo,
+            NightmareItemExtras extras = default, string[] upgrades = null)
         {
             if (string.IsNullOrEmpty(wireType) || toRemove <= 0)
                 return 0;
@@ -106,6 +107,8 @@ namespace DWMPHorde.Patches
                 {
                     InvSlot s = slots[i];
                     if (!ItemTypeMatchesWire(s.invItem, wireType, isRecipe))
+                        continue;
+                    if (!InvItemTransferApply.IdentityMatches(s.invItem, extras, upgrades))
                         continue;
                     if (pass == 0 && durability >= 0f
                         && !(Mathf.Abs(s.invItem.durability - durability) < 0.001f
@@ -174,7 +177,7 @@ namespace DWMPHorde.Patches
             return string.Equals(item.type, wireType, System.StringComparison.Ordinal);
         }
 
-        internal static void SendContainerAction(ContainerAction action, Vector3 pos, int slotIdx, string itemType, int amount, float durability, int ammo, bool isPlayerPlaced = false, int preTakePlayerCount = -1, bool isRecipe = false, string[] upgrades = null, bool shouldBeActive = false, float mountedLightCharge = -1f)
+        internal static void SendContainerAction(ContainerAction action, Vector3 pos, int slotIdx, string itemType, int amount, float durability, int ammo, bool isPlayerPlaced = false, int preTakePlayerCount = -1, bool isRecipe = false, string[] upgrades = null, bool shouldBeActive = false, float mountedLightCharge = -1f, NightmareItemExtras nightmareExtras = default)
         {
             // Every local put goes through here, whatever made it: the loot bonus must not
             // count the stack as world loot when it is taken back.
@@ -190,7 +193,7 @@ namespace DWMPHorde.Patches
             if (ModRuntime.Network == null || !ModRuntime.Network.IsConnected) return;
             // A personal pad's container (a solo dream's cupboard) is this player's alone.
             if (PersonalPads.Contains(pos)) return;
-            if (slotIdx < 0)
+            if (slotIdx < 0 || slotIdx >= ContainerStateSyncMessage.MaxCapacity)
             {
                 ModRuntime.Log?.LogWarning($"[Container] SendContainerAction BLOCKED (bad slotIdx): {action} slot={slotIdx} type={itemType}");
                 return;
@@ -199,11 +202,18 @@ namespace DWMPHorde.Patches
             if (ModRuntime.VerboseLogging)
                 ModRuntime.LegacyInfo($"[Container] SendContainerAction: {action} pos={pos} slot={slotIdx} type={itemType} amt={amount} recipe={isRecipe}");
 
-            if (InstalledGame.IsNightmare && action == ContainerAction.PlaceItem && mountedLightCharge < 0f)
+            if (InstalledGame.IsNightmare && action == ContainerAction.PlaceItem
+                && (mountedLightCharge < 0f || !nightmareExtras.Present))
             {
                 Inventory inv = WorldQueryHelper.FindInventoryByPos(pos);
                 if (inv?.slots != null && slotIdx < inv.slots.Count)
-                    mountedLightCharge = InvItemTransferApply.MountedLightCharge(inv.slots[slotIdx].invItem);
+                {
+                    InvItemClass placed = inv.slots[slotIdx].invItem;
+                    if (mountedLightCharge < 0f)
+                        mountedLightCharge = InvItemTransferApply.MountedLightCharge(placed);
+                    if (!nightmareExtras.Present)
+                        nightmareExtras = InvItemTransferApply.CaptureExtras(placed);
+                }
             }
 
             var msg = new ContainerItemMessage
@@ -222,6 +232,7 @@ namespace DWMPHorde.Patches
                 Upgrades = upgrades,
                 ShouldBeActive = shouldBeActive,
                 MountedLightCharge = mountedLightCharge,
+                NightmareExtras = nightmareExtras,
                 SaveId = WorldQueryHelper.ContainerSaveIdAt(pos)
             };
             var net = ModRuntime.Network;
@@ -268,6 +279,8 @@ namespace DWMPHorde.Patches
         public bool IsRecipe;
         public string[] Upgrades;
         public bool ShouldBeActive;
+        public float MountedLightCharge;
+        public NightmareItemExtras NightmareExtras;
         public Vector3 Pos;
         public int Idx;
         /// <summary>Player inventory count of <see cref="Type"/> before the take.
@@ -305,6 +318,8 @@ namespace DWMPHorde.Patches
             __state.Ammo = __instance.invItem.ammo;
             __state.Upgrades = Sync.InvItemUpgradeWire.CollectNames(__instance.invItem);
             __state.ShouldBeActive = __instance.invItem.shouldBeActive;
+            __state.MountedLightCharge = InvItemTransferApply.MountedLightCharge(__instance.invItem);
+            __state.NightmareExtras = InvItemTransferApply.CaptureExtras(__instance.invItem);
             __state.Pos = __instance.inventory.transform.position;
             __state.Idx = __instance.inventory.slots.IndexOf(__instance);
             __state.PreTakePlayerCount = ContainerSyncHelpers.CountPlayerItem(__state.Type, __state.IsRecipe);
@@ -318,7 +333,8 @@ namespace DWMPHorde.Patches
             // Vanilla grabItem early-outs (item menu / leveling menu / journal note open) leave
             // the slot untouched — only a real grab empties it onto the cursor.
             if (!InvItemClass.isNull(__instance.invItem)) return;
-            ContainerSyncHelpers.SendContainerAction(ContainerAction.RemoveItem, __state.Pos, __state.Idx, __state.Type, __state.Amount, __state.Dur, __state.Ammo, preTakePlayerCount: __state.PreTakePlayerCount, isRecipe: __state.IsRecipe, upgrades: __state.Upgrades, shouldBeActive: __state.ShouldBeActive);
+            ContainerSyncHelpers.SendContainerAction(ContainerAction.RemoveItem, __state.Pos, __state.Idx, __state.Type, __state.Amount, __state.Dur, __state.Ammo, preTakePlayerCount: __state.PreTakePlayerCount, isRecipe: __state.IsRecipe, upgrades: __state.Upgrades, shouldBeActive: __state.ShouldBeActive,
+                mountedLightCharge: __state.MountedLightCharge, nightmareExtras: __state.NightmareExtras);
         }
     }
 
@@ -344,6 +360,8 @@ namespace DWMPHorde.Patches
             __state.Ammo = __instance.invItem.ammo;
             __state.Upgrades = Sync.InvItemUpgradeWire.CollectNames(__instance.invItem);
             __state.ShouldBeActive = __instance.invItem.shouldBeActive;
+            __state.MountedLightCharge = InvItemTransferApply.MountedLightCharge(__instance.invItem);
+            __state.NightmareExtras = InvItemTransferApply.CaptureExtras(__instance.invItem);
             __state.Pos = __instance.inventory.transform.position;
             __state.Idx = __instance.inventory.slots.IndexOf(__instance);
             __state.PreTakePlayerCount = ContainerSyncHelpers.CountPlayerItem(__state.Type, __state.IsRecipe);
@@ -355,7 +373,8 @@ namespace DWMPHorde.Patches
             // Full bags: vanilla moves nothing. Announcing the take anyway made the host delete a
             // slot the client never received.
             if (ContainerSyncHelpers.AmountMoved(__instance, __state.PreSlotAmount) <= 0) return;
-            ContainerSyncHelpers.SendContainerAction(ContainerAction.TakeItem, __state.Pos, __state.Idx, __state.Type, __state.Amount, __state.Dur, __state.Ammo, preTakePlayerCount: __state.PreTakePlayerCount, isRecipe: __state.IsRecipe, upgrades: __state.Upgrades, shouldBeActive: __state.ShouldBeActive);
+            ContainerSyncHelpers.SendContainerAction(ContainerAction.TakeItem, __state.Pos, __state.Idx, __state.Type, __state.Amount, __state.Dur, __state.Ammo, preTakePlayerCount: __state.PreTakePlayerCount, isRecipe: __state.IsRecipe, upgrades: __state.Upgrades, shouldBeActive: __state.ShouldBeActive,
+                mountedLightCharge: __state.MountedLightCharge, nightmareExtras: __state.NightmareExtras);
         }
     }
 
@@ -381,6 +400,8 @@ namespace DWMPHorde.Patches
             __state.Ammo = __instance.invItem.ammo;
             __state.Upgrades = Sync.InvItemUpgradeWire.CollectNames(__instance.invItem);
             __state.ShouldBeActive = __instance.invItem.shouldBeActive;
+            __state.MountedLightCharge = InvItemTransferApply.MountedLightCharge(__instance.invItem);
+            __state.NightmareExtras = InvItemTransferApply.CaptureExtras(__instance.invItem);
             __state.Pos = __instance.inventory.transform.position;
             __state.Idx = __instance.inventory.slots.IndexOf(__instance);
             __state.PreTakePlayerCount = ContainerSyncHelpers.CountPlayerItem(__state.Type, __state.IsRecipe);
@@ -398,7 +419,8 @@ namespace DWMPHorde.Patches
             // was refused, and the client gave the item back: it was gone for everyone.
             if (WorldPickupWireGuard.IsActive && InvItemClass.isNull(__instance.invItem))
                 return;
-            ContainerSyncHelpers.SendContainerAction(ContainerAction.RemoveItem, __state.Pos, __state.Idx, __state.Type, moved, __state.Dur, __state.Ammo, preTakePlayerCount: __state.PreTakePlayerCount, isRecipe: __state.IsRecipe, upgrades: __state.Upgrades, shouldBeActive: __state.ShouldBeActive);
+            ContainerSyncHelpers.SendContainerAction(ContainerAction.RemoveItem, __state.Pos, __state.Idx, __state.Type, moved, __state.Dur, __state.Ammo, preTakePlayerCount: __state.PreTakePlayerCount, isRecipe: __state.IsRecipe, upgrades: __state.Upgrades, shouldBeActive: __state.ShouldBeActive,
+                mountedLightCharge: __state.MountedLightCharge, nightmareExtras: __state.NightmareExtras);
         }
     }
 
@@ -428,6 +450,8 @@ namespace DWMPHorde.Patches
             __state.Ammo = placed.ammo;
             __state.Upgrades = Sync.InvItemUpgradeWire.CollectNames(placed);
             __state.ShouldBeActive = placed.shouldBeActive;
+            __state.MountedLightCharge = InvItemTransferApply.MountedLightCharge(placed);
+            __state.NightmareExtras = InvItemTransferApply.CaptureExtras(placed);
             __state.Pos = __instance.inventory.transform.position;
             __state.Idx = __instance.inventory.slots.IndexOf(__instance);
         }
@@ -435,7 +459,8 @@ namespace DWMPHorde.Patches
         private static void Postfix(InvSlot __instance, bool __runOriginal, ContainerSlotActionState __state)
         {
             if (!__state.Active || !__runOriginal) return;
-            ContainerSyncHelpers.SendContainerAction(ContainerAction.PlaceItem, __state.Pos, __state.Idx, __state.Type, __state.Amount, __state.Dur, __state.Ammo, isPlayerPlaced: true, isRecipe: __state.IsRecipe, upgrades: __state.Upgrades, shouldBeActive: __state.ShouldBeActive);
+            ContainerSyncHelpers.SendContainerAction(ContainerAction.PlaceItem, __state.Pos, __state.Idx, __state.Type, __state.Amount, __state.Dur, __state.Ammo, isPlayerPlaced: true, isRecipe: __state.IsRecipe, upgrades: __state.Upgrades, shouldBeActive: __state.ShouldBeActive,
+                mountedLightCharge: __state.MountedLightCharge, nightmareExtras: __state.NightmareExtras);
         }
     }
 }

@@ -36,6 +36,9 @@ namespace DWMPHorde.Networking
         internal void HandleContainerStateRequest(ContainerStateRequestMessage msg)
         {
             if (_net.Role != NetworkRole.Host) return;
+            int requester = _net.CurrentReceivePlayerId;
+            if (msg.FirstOpenId < 0 || (msg.FirstOpenId > 0 && requester <= 0))
+                return;
 
             ModRuntime.LegacyInfo($"[Container] HandleContainerStateRequest: hash={msg.TargetEntityHash} pos=({msg.PosX:F1},{msg.PosY:F1},{msg.PosZ:F1})");
 
@@ -89,6 +92,7 @@ namespace DWMPHorde.Networking
                     else
                     {
                         ModRuntime.Log?.LogWarning($"[Container] HandleContainerStateRequest: no inventory at ({msg.PosX:F1},{msg.PosY:F1},{msg.PosZ:F1}) hash={msg.TargetEntityHash}");
+                        DenyFirstOpen(requester, msg.FirstOpenId);
                         return;
                     }
                 }
@@ -98,59 +102,25 @@ namespace DWMPHorde.Networking
                 }
             }
 
-            // Count non-empty slots
-            int count = 0;
-            for (int i = 0; i < inv.slots.Count; i++)
+            if (msg.FirstOpenId > 0 && !NightmareContainerOpenPatch.Commit(_net, requester, inv))
             {
-                if (!InvItemClass.isNull(inv.slots[i].invItem))
-                    count++;
+                DenyFirstOpen(requester, msg.FirstOpenId);
+                return;
             }
-
-            ModRuntime.LegacyInfo($"[Container] HandleContainerStateRequest: responding with {count} items");
             if (inv.invType == Inventory.InvType.itemInv || inv.invType == Inventory.InvType.deathDrop)
                 ContainerLootNetHandlers.FireRemoteContainerStoryTrigger(
                     _net, inv, EventTrigger.Type.onOpenContainer, "", false);
 
-            short entityHash = 0;
-            Character ownerChar = inv.GetComponent<Character>();
-            if (ownerChar != null)
-                entityHash = CharacterTracker.GetStableId(ownerChar);
-
-            var sync = new ContainerStateSyncMessage
+            if (!ContainerStateFanout.TryCapture(inv, new Vector3(msg.PosX, msg.PosY, msg.PosZ), out ContainerStateSyncMessage sync))
             {
-                PosX = msg.PosX,
-                PosY = msg.PosY,
-                PosZ = msg.PosZ,
-                EntityHash = entityHash,
-                SlotCount = count,
-                Slots = new SlotStateEntry[count],
-                SaveId = WorldQueryHelper.ContainerSaveId(inv)
-            };
-            int idx = 0;
-            for (int i = 0; i < inv.slots.Count; i++)
-            {
-                var slot = inv.slots[i];
-                if (!InvItemClass.isNull(slot.invItem))
-                {
-                    InvItemClass dit = slot.invItem;
-                    bool isRecipe = dit.isRecipe;
-                    sync.Slots[idx++] = new SlotStateEntry
-                    {
-                        SlotIndex = (byte)i,
-                        ItemType = isRecipe ? dit.recipeFor : dit.type,
-                        Amount = dit.amount,
-                        Durability = dit.durability,
-                        Ammo = dit.ammo,
-                        IsRecipe = isRecipe,
-                        Upgrades = Sync.InvItemUpgradeWire.CollectNames(dit),
-                        ShouldBeActive = dit.shouldBeActive,
-                        MountedLightCharge = InvItemTransferApply.MountedLightCharge(dit),
-                    };
-                }
+                DenyFirstOpen(requester, msg.FirstOpenId);
+                return;
             }
+            sync.FirstOpenId = msg.FirstOpenId;
+            sync.FirstOpenAllowed = msg.FirstOpenId > 0;
+            ModRuntime.LegacyInfo($"[Container] HandleContainerStateRequest: responding with {sync.SlotCount} items in {sync.Capacity} slots");
             // Full snapshot only to the requester. Broadcast would wipe other
             // clients' mid-loot views (3+ and dual-open races).
-            int requester = _net.CurrentReceivePlayerId;
             if (requester > 0)
             {
                 _net.SendToPlayer(requester, NetMessageType.ContainerStateSync,
@@ -183,6 +153,15 @@ namespace DWMPHorde.Networking
                     SaveId = WorldQueryHelper.ContainerSaveId(inv)
                 }.Serialize(w), DeliveryMethod.ReliableOrdered);
             }
+        }
+
+        private void DenyFirstOpen(int requester, int id)
+        {
+            if (requester <= 0 || id <= 0)
+                return;
+            var denial = new ContainerStateSyncMessage { FirstOpenId = id };
+            _net.SendToPlayer(requester, NetMessageType.ContainerStateSync,
+                w => denial.Serialize(w), DeliveryMethod.ReliableOrdered);
         }
     }
 }

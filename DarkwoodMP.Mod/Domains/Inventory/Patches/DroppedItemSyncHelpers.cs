@@ -87,6 +87,7 @@ namespace DWMPHorde.Patches
                 Upgrades = Sync.InvItemUpgradeWire.CollectNames(item),
                 ShouldBeActive = item.shouldBeActive,
                 MountedLightCharge = Sync.InvItemTransferApply.MountedLightCharge(item),
+                NightmareExtras = Sync.InvItemTransferApply.CaptureExtras(item),
                 VelX = vel.x,
                 VelY = vel.y,
                 VelZ = vel.z
@@ -131,7 +132,7 @@ namespace DWMPHorde.Patches
         /// </summary>
         internal static void FinishGuidPickupClaim(
             string guid, string itemType, int amount, float durability, int ammo, int preCount,
-            string recipeFor = null)
+            string recipeFor = null, NightmareItemExtras extras = default, string[] upgrades = null)
         {
             if (!NetGuard.Connected(out var net)) return;
             if (LanNetworkManager.IsApplyingRemoteState) return;
@@ -140,7 +141,8 @@ namespace DWMPHorde.Patches
             // Lost to an inbound claim/remove that already consumed on this machine.
             if (!WorldObjectSendNetHandlers.TryConsumeDropGuid(guid))
             {
-                WorldPickupClaimPending.Refund(itemType, amount, preCount, "guid local consume lost", recipeFor, durability, ammo);
+                WorldPickupClaimPending.Refund(itemType, amount, preCount, "guid local consume lost",
+                    recipeFor, durability, ammo, extras, upgrades);
                 return;
             }
 
@@ -161,7 +163,7 @@ namespace DWMPHorde.Patches
                 return;
             }
 
-            WorldPickupClaimPending.RecordGuid(guid, itemType, amount, preCount, recipeFor, durability, ammo);
+            WorldPickupClaimPending.RecordGuid(guid, itemType, amount, preCount, recipeFor, durability, ammo, extras, upgrades);
             var claim = new DroppedItemPickupMessage
             {
                 Guid = guid,
@@ -184,7 +186,7 @@ namespace DWMPHorde.Patches
         /// </summary>
         internal static void FinishWorldPickupClaim(
             Vector3 pos, string sendName, string itemType, int amount, float durability, int ammo, int preCount,
-            string recipeFor = null)
+            string recipeFor = null, NightmareItemExtras extras = default, string[] upgrades = null)
         {
             if (!NetGuard.Connected(out var net)) return;
             if (LanNetworkManager.IsApplyingRemoteState) return;
@@ -193,7 +195,8 @@ namespace DWMPHorde.Patches
             // Lost to an inbound claim/remove that already consumed on this machine.
             if (!WorldPhysicsSyncService.TryConsumeWorldPickup(pos.x, pos.y, pos.z, sendName))
             {
-                WorldPickupClaimPending.Refund(itemType, amount, preCount, "local consume lost", recipeFor, durability, ammo);
+                WorldPickupClaimPending.Refund(itemType, amount, preCount, "local consume lost",
+                    recipeFor, durability, ammo, extras, upgrades);
                 return;
             }
 
@@ -217,7 +220,8 @@ namespace DWMPHorde.Patches
             }
 
             // Client: keep optimistic grant; host decides. Pending enables deny refund.
-            WorldPickupClaimPending.Record(pos.x, pos.y, pos.z, sendName, itemType, amount, preCount, recipeFor, durability, ammo);
+            WorldPickupClaimPending.Record(pos.x, pos.y, pos.z, sendName, itemType, amount, preCount,
+                recipeFor, durability, ammo, extras, upgrades);
             var claim = new WorldObjectRemovedMessage
             {
                 PosX = pos.x,
@@ -251,12 +255,20 @@ namespace DWMPHorde.Patches
         internal static void CaptureWorldPickupItemMeta(Item worldItem,
             out string itemType, out int amount, out float durability, out int ammo,
             out string recipeFor)
+            => CaptureWorldPickupItemMeta(worldItem, out itemType, out amount, out durability,
+                out ammo, out recipeFor, out _, out _);
+
+        internal static void CaptureWorldPickupItemMeta(Item worldItem,
+            out string itemType, out int amount, out float durability, out int ammo,
+            out string recipeFor, out NightmareItemExtras extras, out string[] upgrades)
         {
             itemType = "";
             amount = 0;
             durability = 0f;
             ammo = 0;
             recipeFor = "";
+            extras = default;
+            upgrades = null;
             if (worldItem == null) return;
 
             Inventory bag = worldItem.GetComponent<Inventory>();
@@ -270,6 +282,8 @@ namespace DWMPHorde.Patches
                 recipeFor = inv.recipeFor;
             amount = inv.amount > 0 ? inv.amount : 1;
             durability = inv.durability;
+            extras = InvItemTransferApply.CaptureExtras(inv);
+            upgrades = InvItemUpgradeWire.CollectNames(inv);
             if (inv.baseClass != null && inv.baseClass.hasAmmo)
                 ammo = inv.ammo;
         }

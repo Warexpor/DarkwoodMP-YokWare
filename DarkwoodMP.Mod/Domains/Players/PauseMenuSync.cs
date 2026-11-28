@@ -181,8 +181,13 @@ namespace DWMPHorde.Sync
                 List<AudioObject> playing = AudioController.GetPlayingAudioObjects();
                 for (int i = 0; i < playing.Count; i++)
                 {
-                    if (playing[i] != null && playing[i] != menuMusic)
-                        playing[i].Pause(0f);
+                    AudioObject audio = playing[i];
+                    if (audio == null || audio == menuMusic)
+                        continue;
+                    if (InstalledGame.IsNightmare && (audio.category?.dontPause == true
+                        || audio.audioID?.StartsWith("XNA", System.StringComparison.Ordinal) == true))
+                        continue;
+                    audio.Pause(0f);
                 }
             }
             catch (System.Exception ex)

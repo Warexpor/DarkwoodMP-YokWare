@@ -200,6 +200,9 @@ namespace DWMPHorde.Networking
                         TryParseBackupTimestamp(held), TryParseBackupTimestamp(local), local != null))
                     return;
                 held.PlayerId = 0;
+                if (InstalledGame.IsNightmare && MatchesCurrentCampaign(local)
+                    && !held.NightmareSyringeProgress.HasValue)
+                    held.NightmareSyringeProgress = local.NightmareSyringeProgress;
                 SaveLocalSelfBackupFile(SerializeToJson(held));
                 ModLog.Event(LogCat.Save, "[PartyCharacter] own character taken from the host's copy ("
                     + held.Timestamp + (local != null ? ", newer than " + local.Timestamp : ", none here") + ")");

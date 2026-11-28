@@ -79,6 +79,44 @@ namespace DWMPHorde.Patches
         }
 
         private static readonly List<Body> _bodies = new List<Body>(4); // process-scoped: scratch, filled and emptied within one tick
+        private static readonly HashSet<int> _weakOvenWarned = new HashSet<int>(); // reset-in: Reset
+        private static int _weakOvenWarnedDay = -1; // reset-in: Reset
+
+        internal const string WeakOvenWarningMethod = "NightmareWeakOvenWarning";
+
+        internal static void Reset()
+        {
+            _weakOvenWarned.Clear();
+            _weakOvenWarnedDay = -1;
+        }
+
+        internal static void ShowLocalWeakOvenWarning()
+        {
+            Player p = Player.Instance;
+            if (p == null || p.fedToday)
+                return;
+            p.fedToday = true;
+            LanguageCode lang = Language.CurrentLanguage();
+            string msg = lang == LanguageCode.ES ? "La potencia del horno es débil esta noche. Debo quedarme dentro del refugio."
+                : lang == LanguageCode.RU ? "Влияние печи сегодня слабее. Мне стоит оставаться внутри убежища."
+                : lang == LanguageCode.PL ? "Piec słabo dziś grzeje. Powinienem zostać w kryjówce."
+                : lang == LanguageCode.DE ? "Der Ofen scheint diese Nacht sehr schwach zu sein. Ich sollte nicht nach draußen gehen."
+                : lang == LanguageCode.ZH ? "今晚气炉的输出似乎变弱了。我应该待在避难所内部。"
+                : "The oven's output seems weak tonight. I should remain inside the hideout.";
+            p.displayMessage(msg);
+        }
+
+        private static bool IsWeakOvenOverride(bool isInside, Location location)
+        {
+            if (!InstalledGame.IsNightmare || isInside || location == null || location.hideoutId <= 0)
+                return false;
+            GameProfile profile = Core.currentProfile;
+            if (profile == null)
+                return false;
+            return NightmareCampaignPolicy.IsWeakOvenNight(profile.day, location.hideoutId,
+                    (int)profile.difficulty, System.DateTime.Today.Month)
+                || (profile.int4 == 3 && Random.Range(0f, 1f) < 0.2f);
+        }
 
         public static IEnumerator WormLoop(CharacterSpawner spawner)
         {
@@ -118,8 +156,13 @@ namespace DWMPHorde.Patches
         {
             Player p = Player.Instance;
             if (p == null || p.ignoreNightSickness || !Singleton<Controller>.Instance.isHardNight || Core.isDay()
-                || p.effects.hasEffectType(CharacterEffectType.shadowWard) || Singleton<Dreams>.Instance.dreaming)
+                || Singleton<Dreams>.Instance.dreaming)
                 return;
+            bool weakOven = IsWeakOvenOverride(p.isInside, p.whereAmI?.location);
+            if (p.effects.hasEffectType(CharacterEffectType.shadowWard) && !weakOven)
+                return;
+            if (weakOven)
+                ShowLocalWeakOvenWarning();
             Vector3 position = Core.randomPosAround(p._transform.position, 1500f, 2000f, canBeInside: true, mustBeInsideGraph: false);
             Character component = Core.AddPrefab("characters/fakechars/NightWorms_01", position,
                 Quaternion.Euler(90f, Random.Range(0, 360), 0f), null).GetComponent<Character>();
@@ -163,9 +206,16 @@ namespace DWMPHorde.Patches
                 _bodies.Add(new Body { Pos = t.position, Attack = t });
             }
 
+            int day = Singleton<Controller>.Instance?.day ?? -1;
+            if (day != _weakOvenWarnedDay)
+            {
+                _weakOvenWarnedDay = day;
+                _weakOvenWarned.Clear();
+            }
+
             foreach (RemotePlayerProxy proxy in net.GetAllProxies())
             {
-                if (proxy == null || proxy.RemoteHasShadowWard) continue;
+                if (proxy == null) continue;
                 if (DeathStateTracker.IsRemoteNightDead(proxy.PlayerId)) continue;
                 // Vanilla's worm comes for the player anywhere, inside a location too; only
                 // a peer still loading has no body to hunt.
@@ -173,6 +223,16 @@ namespace DWMPHorde.Patches
                 if (DWMPHorde.Sync.DreamSyncManager.IsRemoteInDream(proxy.PlayerId)) continue;
                 CharBase cb = proxy.CachedCharBase;
                 if (cb != null && !cb.alive) continue;
+                bool weakOven = IsWeakOvenOverride(
+                    Ground.getGround(proxy.transform.position)?.isInside == true,
+                    Location.getAtPos(proxy.transform.position, canBeSubLocation: true));
+                if (proxy.RemoteHasShadowWard && !weakOven) continue;
+                if (weakOven && _weakOvenWarned.Add(proxy.PlayerId))
+                {
+                    net.SendToPlayer(proxy.PlayerId, NetMessageType.PlayerSpecial,
+                        w => new PlayerSpecialMessage { Method = WeakOvenWarningMethod }.Serialize(w),
+                        LiteNetLib.DeliveryMethod.ReliableOrdered);
+                }
                 _bodies.Add(new Body { Pos = proxy.transform.position, Attack = proxy.transform });
             }
         }
@@ -182,10 +242,14 @@ namespace DWMPHorde.Patches
             if (host.ignoreNightSickness) return false;
             if (Singleton<Dreams>.Instance != null && Singleton<Dreams>.Instance.dreaming) return false;
             if (DeathStateTracker.LocalNightDeath) return false;
-            if (host.effects != null && host.effects.hasEffectType(CharacterEffectType.shadowWard))
+            bool weakOven = IsWeakOvenOverride(host.isInside, host.whereAmI?.location);
+            if (host.effects != null && host.effects.hasEffectType(CharacterEffectType.shadowWard) && !weakOven)
                 return false;
             CharBase cb = host.GetComponent<CharBase>();
-            return cb == null || cb.alive;
+            if (cb != null && !cb.alive) return false;
+            if (weakOven)
+                ShowLocalWeakOvenWarning();
+            return true;
         }
     }
 }

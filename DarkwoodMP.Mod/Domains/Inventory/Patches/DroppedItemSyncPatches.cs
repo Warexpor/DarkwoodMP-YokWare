@@ -69,6 +69,8 @@ namespace DWMPHorde.Patches
             public float Durability;
             public int Ammo;
             public int PreCount;
+            public NightmareItemExtras Extras;
+            public string[] Upgrades;
         }
 
         [HarmonyPrefix]
@@ -121,7 +123,7 @@ namespace DWMPHorde.Patches
                 {
                     DroppedItemSyncHelpers.CaptureWorldPickupItemMeta(__instance,
                         out string gType, out int gAmt, out float gDur, out int gAmmo,
-                        out string gRecipeFor);
+                        out string gRecipeFor, out __state.Extras, out __state.Upgrades);
                     __state.DeferredGuidClaim = true;
                     __state.Guid = ident.Id;
                     __state.ItemType = gType;
@@ -169,7 +171,7 @@ namespace DWMPHorde.Patches
                         // Capture meta before transfer empties the slot; claim after success.
                         DroppedItemSyncHelpers.CaptureWorldPickupItemMeta(__instance,
                             out string itemType, out int amount, out float dur, out int ammo,
-                            out string recipeFor);
+                            out string recipeFor, out __state.Extras, out __state.Upgrades);
                         __state.DeferredWorldClaim = true;
                         __state.Pos = cPos;
                         __state.SendName = cName;
@@ -223,7 +225,7 @@ namespace DWMPHorde.Patches
             {
                 DroppedItemSyncHelpers.FinishGuidPickupClaim(
                     __state.Guid, __state.ItemType, __state.Amount,
-                    __state.Durability, __state.Ammo, __state.PreCount, __state.RecipeFor);
+                    __state.Durability, __state.Ammo, __state.PreCount, __state.RecipeFor, __state.Extras, __state.Upgrades);
                 return;
             }
 
@@ -232,7 +234,7 @@ namespace DWMPHorde.Patches
 
             DroppedItemSyncHelpers.FinishWorldPickupClaim(
                 __state.Pos, __state.SendName, __state.ItemType, __state.Amount,
-                __state.Durability, __state.Ammo, __state.PreCount, __state.RecipeFor);
+                __state.Durability, __state.Ammo, __state.PreCount, __state.RecipeFor, __state.Extras, __state.Upgrades);
         }
 
         /// <summary>True when the dropped item's single slot was fully moved into the player's bags.</summary>

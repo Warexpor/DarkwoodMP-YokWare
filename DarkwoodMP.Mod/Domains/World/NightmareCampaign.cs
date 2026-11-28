@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using DWMPHorde.Logging;
 using DWMPHorde.Networking;
 using HarmonyLib;
 using UnityEngine;
@@ -8,17 +9,19 @@ namespace DWMPHorde.Sync
 {
     internal static class NightmareCampaign
     {
-        // Bench variants are rolled when a campaign starts. The other keys feed the
-        // overhaul's campaign rules and Survival Pittances. Keep this order on the wire.
+        // Keep the legacy positions readable and append new campaign keys at the end.
         private static readonly string[] PreferenceKeys =
         {
             "bench0", "bench1", "bench2", "bench3", "BeatBoth", "BeatExpanded", "BeatGungHo",
             "BeatMutator", "DenseWoods", "Ironman", "TrueIronman", "GungHo", "jumbledWorld",
+            "heartbeat2", "bottlePerk",
         }; // process-scoped: fixed wire order
         private const int BenchVariantCount = 4;
+        private const int HeartbeatIndex = 13;
         private static int[] _preferences; // reset-in: ClearPreferences
         private static ushort? _preferencePresence; // reset-in: ClearPreferences
         private static int _profileId; // reset-in: ClearPreferences
+        private static int? _shadowHint; // reset-in: ClearPreferences
         private static bool _readingPersonalPreferences; // process-scoped: restored after HasPersonalPreference
 
         internal static NightmareProfileOptions CaptureProfile(GameProfile profile)
@@ -27,17 +30,12 @@ namespace DWMPHorde.Sync
                 return default;
             return new NightmareProfileOptions
             {
-                Present = true,
+                Version = NightmareProfileOptions.CurrentVersion,
                 Flags = (byte)((profile.bool1 ? 1 : 0) | (profile.bool2 ? 2 : 0) | (profile.bool3 ? 4 : 0)
                     | (profile.bool4 ? 8 : 0) | (profile.backerOnlyContent ? 16 : 0) | (profile.skippedPrologue ? 32 : 0)),
-                Int1 = profile.int1,
-                Int2 = profile.int2,
-                Int3 = profile.int3,
-                Int4 = profile.int4,
-                Float1 = profile.float1,
-                Float2 = profile.float2,
-                Float3 = profile.float3,
-                Float4 = profile.float4,
+                Supernature = profile.int3,
+                Mutator = profile.int4,
+                SkillSeed = profile.float4,
             };
         }
 
@@ -51,14 +49,9 @@ namespace DWMPHorde.Sync
             profile.bool4 = (options.Flags & 8) != 0;
             profile.backerOnlyContent = (options.Flags & 16) != 0;
             profile.skippedPrologue = (options.Flags & 32) != 0;
-            profile.int1 = options.Int1;
-            profile.int2 = options.Int2;
-            profile.int3 = options.Int3;
-            profile.int4 = options.Int4;
-            profile.float1 = options.Float1;
-            profile.float2 = options.Float2;
-            profile.float3 = options.Float3;
-            profile.float4 = options.Float4;
+            profile.int3 = options.Supernature;
+            profile.int4 = options.Mutator;
+            profile.float4 = options.SkillSeed;
         }
 
         internal static void CapturePreferences(ref NightmareProfileOptions options)
@@ -80,31 +73,123 @@ namespace DWMPHorde.Sync
                 string key = PreferenceKeys[i];
                 if (!PlayerPrefs.HasKey(key))
                     continue;
-                options.Preferences[i] = PlayerPrefs.GetInt(key);
+                int value = PlayerPrefs.GetInt(key);
+                if (!ValidPreference(i, value))
+                    continue;
+                options.Preferences[i] = value;
                 options.PreferencePresence |= (ushort)(1 << i);
             }
         }
 
-        internal static void LoadPreferences(int profileId)
+        internal static NightmareProfileOptions CaptureForHost(GameProfile profile, string campaignId)
+        {
+            if (profile.int4 == 3 && profile.float4 == 0f && Guid.TryParseExact(campaignId, "N", out Guid campaign))
+                profile.float4 = NightmareCampaignPolicy.SkillSeed(campaign);
+            NightmareProfileOptions options = CaptureProfile(profile);
+            CapturePreferences(ref options);
+            if (options.IsValid)
+                SetPreferences(profile, options);
+            return options;
+        }
+
+        internal static void LoadProfile(int profileId)
         {
             if (!InstalledGame.IsNightmare)
                 return;
+            ClearPreferences();
+            GameProfile profile = Core.currentProfile;
+            if (profile == null || profile.id != profileId)
+                return;
             CoopWorldCopyMeta meta = profileId > 0 ? CoopWorldCopyMeta.TryLoad(profileId) : null;
+            NightmareCheckpoint checkpoint = NightmareCheckpoint.TryRead(CoopWorldCopyMeta.ProfileDir(profileId));
+            if (checkpoint != null && checkpoint.MatchesCampaign(meta?.CampaignId))
+            {
+                checkpoint.Apply(profile);
+                if (meta?.IsReceivedCoopCopy == true && !checkpoint.SyringeProgress.HasValue)
+                    LoadReceivedPersonalProgress(checkpoint.SyringeProgress);
+                return;
+            }
             int[] values = meta?.NightmarePreferences;
-            _preferences = values?.Length == PreferenceKeys.Length ? values : null;
-            _preferencePresence = meta?.NightmarePreferencePresence;
-            _profileId = profileId;
+            if (values?.Length == NightmareProfileOptions.LegacyPreferenceCount)
+            {
+                var options = CaptureProfile(profile);
+                options.Preferences = new int[PreferenceKeys.Length];
+                for (int i = 0; i < values.Length; i++)
+                {
+                    bool present = meta.NightmarePreferencePresence.HasValue
+                        ? (meta.NightmarePreferencePresence.Value & (1 << i)) != 0 : values[i] != 0;
+                    if (!present || !ValidPreference(i, values[i]))
+                        continue;
+                    options.Preferences[i] = values[i];
+                    options.PreferencePresence |= (ushort)(1 << i);
+                }
+                SetPreferences(profile, options);
+                ModLog.Event(LogCat.Save, "[Nightmare] loaded legacy campaign preferences for slot " + profileId);
+            }
+            if (meta?.IsReceivedCoopCopy == true)
+            {
+                _shadowHint = 1;
+                LoadReceivedPersonalProgress(null);
+            }
         }
+
+        internal static void LoadReceivedPersonalProgress(int? checkpointProgress)
+        {
+            ClientStateBackupData backup = ClientStateBackup.LoadLocalSelfBackupFile();
+            Core.currentProfile.int2 = NightmareCampaignPolicy.SyringeProgressForLoad(
+                backup?.NightmareSyringeProgress, checkpointProgress);
+            RestoreShadowHint(backup?.NightmareShadowHint);
+        }
+
+        internal static void InitFreshCharacter(Player player)
+        {
+            GameProfile profile = Core.currentProfile;
+            if (profile == null || player == null)
+                return;
+            profile.int2 = 0;
+            _shadowHint = 1;
+            player.lifes = NightmareCampaignPolicy.StartingLives((int)profile.difficulty, profile.backerOnlyContent,
+                profile.bool2, profile.int3 == 1, profile.bool3, profile.bool1, profile.int4, player.lifes);
+            if (profile.difficulty >= GameProfile.Difficulty.hard && player.skills != null)
+                player.skills.NightShadows = true;
+        }
+
+        internal static void SetPreferences(GameProfile profile, NightmareProfileOptions options)
+        {
+            _preferences = (int[])options.Preferences.Clone();
+            _preferencePresence = options.PreferencePresence;
+            _profileId = profile.id;
+            _shadowHint ??= PlayerPrefs.GetInt("shadowDisable");
+        }
+
+        internal static int? CaptureShadowHint()
+            => HasCampaignPreferences ? _shadowHint : PlayerPrefs.GetInt("shadowDisable");
+
+        internal static void RestoreShadowHint(int? value)
+        {
+            if (value >= 0 && value <= 2)
+                _shadowHint = value;
+        }
+
+        private static bool ValidPreference(int index, int value)
+            => index < BenchVariantCount ? value >= 0 && value <= 2
+                : index < HeartbeatIndex || value == 0 || value == 1;
 
         internal static void ClearPreferences()
         {
             _preferences = null;
             _preferencePresence = null;
             _profileId = 0;
+            _shadowHint = null;
         }
 
         internal static bool TryGetPreference(string key, int fallback, out int value)
         {
+            if (key == "shadowDisable" && PreferencesActive && _shadowHint.HasValue)
+            {
+                value = _shadowHint.Value;
+                return true;
+            }
             value = 0;
             int index = PreferenceIndex(key);
             if (index < 0)
@@ -123,16 +208,37 @@ namespace DWMPHorde.Sync
         private static bool HasPreference(int index)
             => _preferencePresence.HasValue ? (_preferencePresence.Value & (1 << index)) != 0 : _preferences[index] != 0;
 
-        internal static bool OwnsBenchPreference(string key)
+        internal static bool TryWritePreference(string key, int value)
         {
-            int index = HasCampaignPreferences ? Array.IndexOf(PreferenceKeys, key) : -1;
-            return index >= 0 && index < BenchVariantCount;
+            if (key == "shadowDisable" && PreferencesActive)
+            {
+                RestoreShadowHint(value);
+                return true;
+            }
+            int index = PreferenceIndex(key);
+            if (index < 0)
+                return false;
+            if (index < BenchVariantCount)
+                return true;
+            if (index < HeartbeatIndex)
+                return false;
+            if (!AddOnApi.IsClient && !(ChapterSessionResume.IsPending && !ChapterSessionResume.WasHost)
+                && ValidPreference(index, value))
+            {
+                bool changed = !HasPreference(index) || _preferences[index] != value;
+                _preferences[index] = value;
+                _preferencePresence = (ushort)(_preferencePresence.GetValueOrDefault() | (1 << index));
+                if (changed)
+                    ModRuntime.Network?.BroadcastSessionSettings();
+            }
+            return true;
         }
 
-        private static bool HasCampaignPreferences => _preferences != null && Core.currentProfile?.id == _profileId;
+        internal static bool HasCampaignPreferences => _preferences != null && Core.currentProfile?.id == _profileId;
+        private static bool PreferencesActive => HasCampaignPreferences && (!GameScreen.AtTitle || Core.loadingGame);
 
         private static int PreferenceIndex(string key)
-            => !_readingPersonalPreferences && HasCampaignPreferences && (!GameScreen.AtTitle || Core.loadingGame)
+            => !_readingPersonalPreferences && PreferencesActive
                 ? Array.IndexOf(PreferenceKeys, key)
                 : -1;
 
@@ -209,7 +315,7 @@ namespace DWMPHorde.Sync
     {
         private static bool Prepare() => InstalledGame.IsNightmare;
 
-        private static bool Prefix(string __0) => !NightmareCampaign.OwnsBenchPreference(__0);
+        private static bool Prefix(string __0, int __1) => !NightmareCampaign.TryWritePreference(__0, __1);
     }
 
     [HarmonyPatch(typeof(UI), nameof(UI.initLoadGame))]
@@ -217,7 +323,7 @@ namespace DWMPHorde.Sync
     {
         private static bool Prepare() => InstalledGame.IsNightmare;
 
-        private static void Prefix() => NightmareCampaign.LoadPreferences(Core.currentProfile?.id ?? 0);
+        private static void Prefix() => NightmareCampaign.LoadProfile(Core.currentProfile?.id ?? 0);
     }
 
     [HarmonyPatch(typeof(Dreams), "onLocationSpawned")]
@@ -229,12 +335,19 @@ namespace DWMPHorde.Sync
         {
             var hasKey = AccessTools.Method(typeof(PlayerPrefs), nameof(PlayerPrefs.HasKey));
             var personalHasKey = AccessTools.Method(typeof(NightmareCampaign), nameof(NightmareCampaign.HasPersonalPreference));
-            foreach (CodeInstruction instruction in instructions)
+            var code = new List<CodeInstruction>(instructions);
+            int matches = 0;
+            foreach (CodeInstruction instruction in code)
             {
                 if (instruction.Calls(hasKey))
+                {
                     instruction.operand = personalHasKey;
-                yield return instruction;
+                    matches++;
+                }
             }
+            if (matches != 3)
+                throw new InvalidOperationException("Nightmare epilogue unlock checks changed. Expected 3, found " + matches);
+            return code;
         }
     }
 }

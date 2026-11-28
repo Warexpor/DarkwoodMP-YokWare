@@ -292,15 +292,15 @@ namespace DWMPHorde.Networking
                                 created, msg.Durability, msg.Ammo, msg.ShouldBeActive);
                             Sync.InvItemUpgradeWire.Apply(created, msg.Upgrades);
                             InvItemTransferApply.ApplyMountedLightCharge(created, msg.MountedLightCharge);
+                            InvItemTransferApply.ApplyExtras(created, msg.NightmareExtras);
                         }
                         FireRemoteContainerStoryTrigger(inv, EventTrigger.Type.onPlaceItem, msg);
                         // Only arm after a successful place (deny must not mark).
                         if (msg.IsPlayerPlaced)
                             Patches.ItemDoublePickupPatch.MarkContainerSlotPlayerPlaced(inv, msg.SlotIndex);
                     }
-                    else if ((!msg.IsRecipe && slot.invItem.type == msg.ItemType)
-                        || (msg.IsRecipe && slot.invItem.isRecipe
-                            && slot.invItem.recipeFor == msg.ItemType))
+                    else if (ContainerSyncHelpers.ItemTypeMatchesWire(slot.invItem, msg.ItemType, msg.IsRecipe)
+                        && InvItemTransferApply.TagsMatch(slot.invItem, msg.NightmareExtras))
                     {
                         // Stack merge race: reject if combined stack would exceed the place cap
                         // (otherwise the placer loses the overflow silently).
@@ -374,6 +374,11 @@ namespace DWMPHorde.Networking
             if (msg.Amount <= 0)
             {
                 reason = "bad amount";
+                return false;
+            }
+            if (!InvItemTransferApply.IdentityMatches(slot.invItem, msg.NightmareExtras, msg.Upgrades))
+            {
+                reason = "item tag mismatch";
                 return false;
             }
             // A claim larger than the host's slot would apply as "remove the whole slot"

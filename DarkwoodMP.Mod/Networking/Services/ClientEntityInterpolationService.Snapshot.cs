@@ -253,6 +253,7 @@ namespace DWMPHorde.Networking
                         Clip = e.Clip,
                         ClipFrame = e.ClipFrame,
                         Animating = e.Animating,
+                        PoisonTint = e.PoisonTint,
                         Alive = e.Alive,
                         Downed = e.Downed,
                         HealthPct = e.HealthPct,
@@ -341,6 +342,7 @@ namespace DWMPHorde.Networking
                 p.Clip = e.Clip;
                 p.ClipFrame = e.ClipFrame;
                 p.Animating = e.Animating;
+                p.PoisonTint = e.PoisonTint;
                 p.SaveId = e.SaveId;
                 p.HostTime = hostTime;
                 p.Alive = e.Alive;
@@ -530,6 +532,7 @@ namespace DWMPHorde.Networking
                 flier.diving = e.Diving;
             }
             DWMPHorde.Sync.CreatureSightState.Apply(c, e.InSight);
+            NightmarePoisonTint.Apply(c, e.PoisonTint);
 
             bool wasAlive = state.alive;
             ApplyAuthoritativeBody(c, e.Index, e.Alive, e.Downed, e.HealthPct, e.Clip, e.ClipFrame, state,

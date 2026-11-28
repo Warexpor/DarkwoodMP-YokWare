@@ -55,6 +55,9 @@ namespace DWMPHorde.Networking
         public int DreamLvlFlags = -1;
         public int HealthUpgrades, StaminaUpgrades, HotbarUpgrades, InventoryUpgrades;
         public int Lives;
+        public bool? NightmareNightShadows;
+        public int? NightmareSyringeProgress;
+        public int? NightmareShadowHint;
         public float Saturation;
         public bool FedToday;
         public int LastTimeAte;
@@ -169,6 +172,7 @@ namespace DWMPHorde.Networking
         /// at collect; restore clamps so a stale wall-clock never blocks regen forever.
         /// </summary>
         public float TimeDeactivated;
+        public NightmareItemExtras NightmareExtras;
     }
 
     [Serializable]

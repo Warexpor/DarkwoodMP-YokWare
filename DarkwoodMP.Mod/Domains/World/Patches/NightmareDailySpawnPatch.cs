@@ -84,13 +84,14 @@ namespace DWMPHorde.Patches
         private static Transform SpawnTransform(Player player, GameObject body) => body != null ? body.transform : player.transform;
 
         private static Character SpawnMutator(CharacterSpawner spawner, GameObject body, Vector3 position,
-            float radius, string type, bool nocturnal, bool canSpawnInside, bool relentless, bool attackPlayer)
+            float radius, string type, bool nocturnal, bool attackPlayer, bool relentless, bool canSpawnInside)
         {
+            bool remoteTarget = attackPlayer && body != null && body.TryGetComponent(out RemotePlayerProxy _);
             var character = spawner.spawnCharacterAround(body, position, radius, type, nocturnal,
-                canSpawnInside, relentless, attackPlayer);
+                attackPlayer && !remoteTarget, relentless, canSpawnInside);
             if (character != null && NetGuard.ConnectedHost(out _))
             {
-                if (attackPlayer && body.TryGetComponent(out RemotePlayerProxy _))
+                if (remoteTarget)
                     PlayerTargetArbiter.Commit(character, body.transform, "nightmare daily mutator");
                 ModRuntime.LegacyInfo($"[Nightmare] Daily mutator spawned {type} around {body.name} at {body.transform.position}");
             }
@@ -101,9 +102,9 @@ namespace DWMPHorde.Patches
             => ClientWorldHelper.IsClient ? null : Core.AddPrefab(path, position, rotation, parent, register);
 
         private static Character SpawnTorchVillager(CharacterSpawner spawner, GameObject body, Vector3 position,
-            float radius, string type, bool nocturnal, bool canSpawnInside, bool relentless, bool attackPlayer)
+            float radius, string type, bool nocturnal, bool attackPlayer, bool relentless, bool canSpawnInside)
             => ClientWorldHelper.IsClient ? null : spawner.spawnCharacterAround(body, position, radius, type, nocturnal,
-                canSpawnInside, relentless, attackPlayer);
+                attackPlayer, relentless, canSpawnInside);
 
         private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions, ILGenerator il)
         {

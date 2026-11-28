@@ -11,6 +11,9 @@ namespace DWMPHorde.Networking
     internal sealed class WorldWeatherTimeNetHandlers
     {
         private readonly LanNetworkManager _net;
+        private Controller _clockController;
+        private int _nightmareDeathBeforeMorning = -1;
+        private int _nightmareLastMorning = -1;
 
         internal WorldWeatherTimeNetHandlers(LanNetworkManager net)
         {
@@ -177,7 +180,10 @@ namespace DWMPHorde.Networking
                 CurrentTime = ctrl != null ? ctrl.CurrentTime : 0,
                 Day = ctrl != null ? ctrl.day : 1,
                 IsAfterNight = ctrl != null && ctrl.isAfterNight,
-                VillagersAway = Sync.NightVillage.Away
+                VillagersAway = Sync.NightVillage.Away,
+                ProfileDay = Core.currentProfile?.day ?? 1,
+                StepInterval = ctrl != null ? ctrl.timeChangeInterval : 1f,
+                Baseline = targetPlayerId > 0
             };
             Dreams dreams = Dreams.Instance;
             msg.OverworldTime = Sync.PersonalPrologue.HostWorldTime(
@@ -217,6 +223,15 @@ namespace DWMPHorde.Networking
             int prevDay = ctrl.day;
             float prevTime = ctrl.CurrentTime;
             bool wasAfterNight = ctrl.isAfterNight;
+            bool nightmare = InstalledGame.IsNightmare;
+            bool newController = _clockController != ctrl;
+            bool live = !nightmare || (!msg.Baseline && !newController);
+            if (newController)
+            {
+                _clockController = ctrl;
+                _nightmareDeathBeforeMorning = -1;
+                _nightmareLastMorning = -1;
+            }
 
             // Apply full isAfterNight from host (true and false).
                 // Do not call startAfterNight or endAfterNight; those spawn traders,
@@ -267,18 +282,29 @@ namespace DWMPHorde.Networking
                 appliedTime = (int)prevTime;
             ctrl.CurrentTime = appliedTime;
             ctrl.day = msg.Day;
+            if (nightmare)
+            {
+                if (msg.ProfileDay >= 0 && (msg.ProfileDay >= Core.currentProfile.day || newController))
+                    Core.currentProfile.day = msg.ProfileDay;
+                if (!dreamClock && msg.StepInterval > 0f && msg.StepInterval <= 60f)
+                    ctrl.timeChangeInterval = msg.StepInterval;
+            }
             Sync.NightVillage.SetAway(msg.VillagersAway);
 
             // Host startDay full-heals + skill recharge is world-authority-side only.
             // Client must still get personal morning benefits when day rolls.
 
-            if (msg.Day > prevDay)
+            if (live && msg.Day > prevDay)
+            {
+                if (nightmare)
+                    _nightmareDeathBeforeMorning = DeathStateTracker.LocalNightDeathDay;
                 ApplyClientPersonalNewDay(prevDay, msg.Day);
+            }
             // One night passed (not a join catching up several days).
-            if (msg.Day == prevDay + 1)
+            if (live && msg.Day == prevDay + 1)
                 ApplyClientSurvivedNight(ctrl, prevDay);
 
-            if (!dreamClock)
+            if (live && !dreamClock)
             {
                 PlayClientNightCues(ctrl, (int)prevTime, appliedTime);
                 ClientNightCycle(ctrl, (int)prevTime, appliedTime, prevDay, msg.Day);
@@ -291,7 +317,7 @@ namespace DWMPHorde.Networking
             {
                 // Leave invuln if something else set it; only clear after morning settle.
                 // Clear it only after the host reports a new day.
-                if (msg.Day > prevDay)
+                if (live && msg.Day > prevDay)
                     Player.Instance.invulnerable = false;
             }
 
@@ -353,8 +379,15 @@ namespace DWMPHorde.Networking
                 && CoopTimePolicy.LiveStepCrossedMinute(prevTime, newTime, (int)ctrl.nightTime - 20)
                 && big != null && big.playerBase && big.shadowWard != null && !big.shadowWard.activeInHierarchy)
                 p.displayMessage(Language.Get("Playermsg_nightMustLightOven", "UI"));
-            if (CoopTimePolicy.LiveStepCrossedMinute(prevTime, newTime, 1360))
-                AudioController.Play("endOfNight_pre");
+            bool nightmare = InstalledGame.IsNightmare;
+            int preDawn = nightmare && Core.currentProfile.difficulty == GameProfile.Difficulty.nightmare ? 1373 : 1360;
+            if (CoopTimePolicy.LiveStepCrossedMinute(prevTime, newTime, preDawn))
+            {
+                if (nightmare)
+                    AudioController.Play("endOfNight_pre", 0.75f);
+                else
+                    AudioController.Play("endOfNight_pre");
+            }
         }
 
         private static float _dawnUntil; // process-scoped: one dawn sequence's end, realtime
@@ -375,12 +408,13 @@ namespace DWMPHorde.Networking
         /// client kept last night's events started, never ended its current one, and woke up with
         /// no transition at all while the host had the flash and the day screen.
         /// </summary>
-        private static void ClientNightCycle(Controller ctrl, int prevTime, int newTime, int prevDay, int newDay)
+        private void ClientNightCycle(Controller ctrl, int prevTime, int newTime, int prevDay, int newDay)
         {
             NightScenarios ns = Singleton<NightScenarios>.Instance;
             NightScenario sc = ns != null ? ns.currentScenario : null;
             int night = (int)ctrl.nightTime;
             int dawn = (int)ctrl.dayTime;
+            bool nightmare = InstalledGame.IsNightmare;
             try
             {
                 if (sc != null && newDay == prevDay && CoopTimePolicy.LiveStepCrossedMinute(prevTime, newTime, night))
@@ -394,6 +428,8 @@ namespace DWMPHorde.Networking
                     sc.setLastTimeCheckedForEvents();
                 }
                 bool oneNight = newDay == prevDay || newDay == prevDay + 1;
+                if (nightmare)
+                    ApplyNightmarePersonalTime(prevTime, newTime, prevDay, newDay, night, dawn);
                 if (oneNight && ctrl.isHardNight && CoopTimePolicy.LiveStepCrossedMinute(prevTime, newTime, dawn - 1))
                     ClientBeforeDay(ctrl);
                 if (newDay == prevDay + 1 && ns != null)
@@ -415,6 +451,47 @@ namespace DWMPHorde.Networking
             {
                 ModLog.WarnRate(LogCat.Session, "client-night-cycle", "[DayNight] client night cycle: " + ex.Message, 30f);
             }
+        }
+
+        private void ApplyNightmarePersonalTime(int prevTime, int newTime, int prevDay, int newDay, int night, int dawn)
+        {
+            Player player = Player.Instance;
+            if (player == null)
+                return;
+            GameProfile profile = Core.currentProfile;
+            if (newDay == prevDay && CoopTimePolicy.LiveStepCrossedMinute(prevTime, newTime, night))
+            {
+                if (player.effects?.hasEffectType(CharacterEffectType.hunger) == true)
+                    player.effects.deleteThisTypeOfEffect(CharacterEffectType.hunger);
+            }
+            if (newDay == prevDay && CoopTimePolicy.LiveStepCrossedMinute(prevTime, newTime, dawn - 1))
+            {
+                CloseControllerInventory(player);
+                if (player.alive && profile.int3 == 1 && profile.day > 3 && profile.day % 7 == 0
+                    && player.effects != null)
+                {
+                    player.effects.activate(new InvItemEffect
+                    {
+                        type = CharacterEffectType.hunger, modifier = 0.5f, duration = 20000000f
+                    });
+                }
+            }
+            if (_nightmareLastMorning == newDay || newDay < prevDay || newDay > prevDay + 1
+                || !CoopTimePolicy.LiveStepCrossedMinute(prevTime, newTime, dawn + 1))
+                return;
+            _nightmareLastMorning = newDay;
+            CloseControllerInventory(player);
+            bool fallen = _nightmareDeathBeforeMorning == newDay - 1 || DeathStateTracker.LocalNightDeathDay == newDay - 1;
+            if (!fallen || profile.difficulty == GameProfile.Difficulty.normal)
+                player.setHealth(player.maxHealth);
+            else if (player.Health < 50f)
+                player.setHealth(profile.int4 == 9 ? 25f : 50f);
+        }
+
+        private static void CloseControllerInventory(Player player)
+        {
+            if (Singleton<Globals>.Instance?.controllerMode == true && player.Inventory?.open == true)
+                player.getIntoInventory();
         }
 
         /// <summary>
@@ -480,7 +557,10 @@ namespace DWMPHorde.Networking
 
             try
             {
-                p.setHealth(p.maxHealth);
+                if (InstalledGame.IsNightmare)
+                    p.lastTimeAte = 1;
+                else
+                    p.setHealth(p.maxHealth);
                 if (p.skills != null)
                 {
                     p.skills.rechargeUses();

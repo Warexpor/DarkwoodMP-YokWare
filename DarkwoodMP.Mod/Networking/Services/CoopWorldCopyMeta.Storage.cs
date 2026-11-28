@@ -107,6 +107,9 @@ namespace DWMPHorde.Networking
             }
         }
 
+        internal byte[] Serialize()
+            => System.Text.Encoding.UTF8.GetBytes(JsonConvert.SerializeObject(this, Formatting.Indented));
+
         /// <summary>
         /// Write through a temp file and swap it in, so a crash leaves the old or the new file,
         /// never a truncated one.

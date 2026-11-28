@@ -296,6 +296,8 @@ namespace DWMPHorde.Patches
             __state.Ammo = pickedUp.ammo;
             __state.Upgrades = Sync.InvItemUpgradeWire.CollectNames(pickedUp);
             __state.ShouldBeActive = pickedUp.shouldBeActive;
+            __state.MountedLightCharge = InvItemTransferApply.MountedLightCharge(pickedUp);
+            __state.NightmareExtras = InvItemTransferApply.CaptureExtras(pickedUp);
             __state.Pos = __instance.inventory.transform.position;
             __state.Idx = __instance.inventory.slots.IndexOf(__instance);
         }
@@ -303,7 +305,8 @@ namespace DWMPHorde.Patches
         private static void Postfix(InvSlot __instance, bool __runOriginal, ContainerSlotActionState __state)
         {
             if (!__state.Active || !__runOriginal) return;
-            ContainerSyncHelpers.SendContainerAction(ContainerAction.PlaceItem, __state.Pos, __state.Idx, __state.Type, __state.Amount, __state.Dur, __state.Ammo, isPlayerPlaced: true, isRecipe: __state.IsRecipe, upgrades: __state.Upgrades, shouldBeActive: __state.ShouldBeActive);
+            ContainerSyncHelpers.SendContainerAction(ContainerAction.PlaceItem, __state.Pos, __state.Idx, __state.Type, __state.Amount, __state.Dur, __state.Ammo, isPlayerPlaced: true, isRecipe: __state.IsRecipe, upgrades: __state.Upgrades, shouldBeActive: __state.ShouldBeActive,
+                mountedLightCharge: __state.MountedLightCharge, nightmareExtras: __state.NightmareExtras);
         }
     }
 
@@ -336,6 +339,8 @@ namespace DWMPHorde.Patches
             __state.Ammo = __instance.invItem.ammo;
             __state.Upgrades = Sync.InvItemUpgradeWire.CollectNames(__instance.invItem);
             __state.ShouldBeActive = __instance.invItem.shouldBeActive;
+            __state.MountedLightCharge = InvItemTransferApply.MountedLightCharge(__instance.invItem);
+            __state.NightmareExtras = InvItemTransferApply.CaptureExtras(__instance.invItem);
             __state.Pos = __instance.inventory.transform.position;
             __state.Idx = __instance.inventory.slots.IndexOf(__instance);
         }
@@ -348,7 +353,8 @@ namespace DWMPHorde.Patches
             // corresponding slot on the remote peer.
             if (__result && InvItemClass.isNull(__instance.invItem))
             {
-                ContainerSyncHelpers.SendContainerAction(ContainerAction.RemoveItem, __state.Pos, __state.Idx, __state.Type, __state.Amount, __state.Dur, __state.Ammo, isRecipe: __state.IsRecipe, upgrades: __state.Upgrades, shouldBeActive: __state.ShouldBeActive);
+                ContainerSyncHelpers.SendContainerAction(ContainerAction.RemoveItem, __state.Pos, __state.Idx, __state.Type, __state.Amount, __state.Dur, __state.Ammo, isRecipe: __state.IsRecipe, upgrades: __state.Upgrades, shouldBeActive: __state.ShouldBeActive,
+                    mountedLightCharge: __state.MountedLightCharge, nightmareExtras: __state.NightmareExtras);
             }
         }
     }
@@ -367,8 +373,9 @@ namespace DWMPHorde.Patches
         private static readonly HarmonyLib.AccessTools.FieldRef<Item, Inventory> ItemInventory =
             HarmonyLib.AccessTools.FieldRefAccess<Item, Inventory>("inventory");
 
-        private static void Postfix(Item __instance)
+        private static void Postfix(Item __instance, bool __runOriginal)
         {
+            if (!__runOriginal || (InstalledGame.IsNightmare && !__instance.searched)) return;
             if (LanNetworkManager.IsApplyingRemoteState) return;
             if (ModRuntime.Network == null || !ModRuntime.Network.IsConnected) return;
             Inventory inv = ItemInventory(__instance);
@@ -498,6 +505,8 @@ namespace DWMPHorde.Patches
             __state.Ammo = __instance.invItem.ammo;
             __state.Upgrades = Sync.InvItemUpgradeWire.CollectNames(__instance.invItem);
             __state.ShouldBeActive = __instance.invItem.shouldBeActive;
+            __state.MountedLightCharge = InvItemTransferApply.MountedLightCharge(__instance.invItem);
+            __state.NightmareExtras = InvItemTransferApply.CaptureExtras(__instance.invItem);
             __state.Pos = __instance.inventory.transform.position;
             __state.Idx = __instance.inventory.slots.IndexOf(__instance);
             __state.PreTakePlayerCount = ContainerSyncHelpers.CountPlayerItem(__state.Type, __state.IsRecipe);
@@ -536,7 +545,8 @@ namespace DWMPHorde.Patches
             if (DroppedItemSyncHelpers.SentDrops != _dropsBefore && !string.IsNullOrEmpty(DroppedItemSyncHelpers.LastSentDropGuid))
                 _dropBySlot[SlotKey(__state.Pos, __state.Idx)] =
                     new KeyValuePair<string, float>(DroppedItemSyncHelpers.LastSentDropGuid, Time.unscaledTime);
-            ContainerSyncHelpers.SendContainerAction(ContainerAction.RemoveItem, __state.Pos, __state.Idx, __state.Type, __state.Amount, __state.Dur, __state.Ammo, preTakePlayerCount: __state.PreTakePlayerCount, isRecipe: __state.IsRecipe, upgrades: __state.Upgrades, shouldBeActive: __state.ShouldBeActive);
+            ContainerSyncHelpers.SendContainerAction(ContainerAction.RemoveItem, __state.Pos, __state.Idx, __state.Type, __state.Amount, __state.Dur, __state.Ammo, preTakePlayerCount: __state.PreTakePlayerCount, isRecipe: __state.IsRecipe, upgrades: __state.Upgrades, shouldBeActive: __state.ShouldBeActive,
+                mountedLightCharge: __state.MountedLightCharge, nightmareExtras: __state.NightmareExtras);
         }
     }
 }

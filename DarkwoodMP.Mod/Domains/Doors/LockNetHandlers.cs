@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using DWMPHorde;
 using DWMPHorde.Config;
 using DWMPHorde.Logging;
+using DWMPHorde.Patches;
 using DWMPHorde.Sync;
 using LiteNetLib;
 using UnityEngine;
@@ -308,7 +309,12 @@ namespace DWMPHorde.Networking
                 // blocked by GameEventsFiredPatch); host must synthesize the story
                 // triggers or onUnlockPadlock one-shots never run for anyone.
                 if (best.locked)
-                    best.unlock(false);
+                {
+                    if (InstalledGame.IsNightmare && _net.Role == NetworkRole.Host && _net.CurrentReceivePlayerId > 0)
+                        DialogHostApplyGuard.RunHostWorldFanoutForPlayer(_net.CurrentReceivePlayerId, () => best.unlock(false));
+                    else
+                        best.unlock(false);
+                }
             }
             finally
             {
@@ -340,7 +346,79 @@ namespace DWMPHorde.Networking
 
         internal void HandleLockedUnlock(LockedUnlockMessage msg)
         {
+            if (msg.RemovedCabinetLock)
+            {
+                if (_net.Role == NetworkRole.Host)
+                    _net.SuppressRelay();
+                HandleNightmareCabinetUnlock(msg);
+                return;
+            }
             ApplyLockedUnlock(msg, queueIfMissing: true);
+        }
+
+        private void HandleNightmareCabinetUnlock(LockedUnlockMessage msg)
+        {
+            if (!InstalledGame.IsNightmare || string.IsNullOrEmpty(msg.CabinetName) || msg.CabinetName.Length > 128)
+                return;
+            Item cabinet = FindNightmareCabinet(msg);
+            if (_net.Role == NetworkRole.Client)
+            {
+                if (_net.CurrentReceivePlayerId != _net.HostPlayerId)
+                    return;
+                if (cabinet == null)
+                    QueuePendingLock(_pendingLocked, msg, MaxPendingLocks);
+                else
+                    ApplyNightmareCabinet(cabinet);
+                return;
+            }
+            if (_net.Role != NetworkRole.Host || cabinet == null)
+                return;
+            int actorId = _net.CurrentReceivePlayerId;
+            var actor = _net.GetProxy(actorId);
+            if (actor == null || actor.CachedCharBase?.alive != true || !_net.IsPeerReadyForGameplay(actorId)
+                || !string.Equals(NightmareWorldPad.ScopeOf(actor.transform), msg.Pad, System.StringComparison.Ordinal))
+                return;
+            Transform target = cabinet.transform;
+            Collider collider = cabinet.GetComponent<Collider>();
+            Vector3 closest = collider != null ? collider.ClosestPoint(actor.transform.position) : target.position;
+            Player local = Player.Instance;
+            if (local == null || Vector3.Distance(closest, actor.transform.position) > SelectableDistance(local))
+                return;
+
+            Locked locked = cabinet.GetComponent<Locked>();
+            if (locked == null && cabinet.GetComponent<NightmareCabinetUnlock>() == null)
+                return;
+            bool wasLocked = locked?.locked == true;
+            ApplyNightmareCabinet(cabinet);
+            var committed = cabinet.GetComponent<NightmareCabinetUnlock>().Describe();
+            _net.SendToAll(NetMessageType.LockedUnlock, w => committed.Serialize(w), DeliveryMethod.ReliableOrdered);
+            if (wasLocked)
+                DialogHostApplyGuard.RunHostWorldFanout(() =>
+                    Core.sendTriggerInfo(cabinet.gameObject, EventTrigger.Type.onActivate));
+        }
+
+        private static readonly HarmonyLib.AccessTools.FieldRef<Player, float> SelectableDistance =
+            HarmonyLib.AccessTools.FieldRefAccess<Player, float>("selectableMaxDistance");
+
+        private static Item FindNightmareCabinet(LockedUnlockMessage msg)
+        {
+            var position = new Vector3(msg.PosX, msg.PosY, msg.PosZ);
+            Item candidate = msg.SaveId > 0
+                ? WorldQueryHelper.FindFurnitureItemBySaveId(msg.SaveId, msg.CabinetName)
+                : WorldQueryHelper.FindNearest<Item>(position, LockFindRadius);
+            return NightmareCabinetUnlock.IsCabinet(candidate) && candidate.name == msg.CabinetName
+                && string.Equals(NightmareWorldPad.ScopeOf(candidate.transform), msg.Pad, System.StringComparison.Ordinal)
+                ? candidate : null;
+        }
+
+        private static void ApplyNightmareCabinet(Item cabinet)
+        {
+            var state = cabinet.GetComponent<NightmareCabinetUnlock>();
+            Locked locked = cabinet.GetComponent<Locked>();
+            if (state != null && locked?.locked != true)
+                return;
+            NightmareCabinetUnlock.Apply(cabinet, locked,
+                locked != null ? new Locked.SaveState(locked) : new Locked.SaveState());
         }
 
         internal void ApplyLockedUnlock(LockedUnlockMessage msg, bool queueIfMissing)
@@ -419,6 +497,16 @@ namespace DWMPHorde.Networking
             for (int i = _pendingLocked.Count - 1; i >= 0; i--)
             {
                 var msg = _pendingLocked[i];
+                if (msg.RemovedCabinetLock)
+                {
+                    Item cabinet = FindNightmareCabinet(msg);
+                    if (cabinet != null)
+                    {
+                        _pendingLocked.RemoveAt(i);
+                        ApplyNightmareCabinet(cabinet);
+                    }
+                    continue;
+                }
                 Vector3 pos = new Vector3(msg.PosX, msg.PosY, msg.PosZ);
                 if (WorldQueryHelper.FindNearest<Locked>(pos, LockFindRadius) == null)
                     continue;
@@ -488,6 +576,28 @@ namespace DWMPHorde.Networking
             }
             if (locked > 0)
                 ModRuntime.LegacyInfo($"[BulkSync] Lockeds → p{targetPlayerId}: {locked}");
+            SendRemovedCabinetsTo(targetPlayerId, null);
+        }
+
+        internal int SendRemovedCabinetsTo(int targetPlayerId, Location pad)
+        {
+            if (!InstalledGame.IsNightmare)
+                return 0;
+            NightmareCabinetUnlock[] cabinets = pad != null
+                ? pad.GetComponentsInChildren<NightmareCabinetUnlock>(true)
+                : Object.FindObjectsOfType<NightmareCabinetUnlock>(true);
+            int sent = 0;
+            foreach (var cabinet in cabinets)
+            {
+                if (cabinet == null || DWMPHorde.Sync.PersonalPads.Contains(cabinet.transform)
+                    || cabinet.GetComponent<Locked>()?.locked == true)
+                    continue;
+                LockedUnlockMessage msg = cabinet.Describe();
+                _net.SendToPlayer(targetPlayerId, NetMessageType.LockedUnlock, w => msg.Serialize(w),
+                    DeliveryMethod.ReliableOrdered);
+                sent++;
+            }
+            return sent;
         }
 
         /// <summary>Host join bulk: InteractiveItem isOn.</summary>

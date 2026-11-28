@@ -95,6 +95,20 @@ namespace DWMPHorde.Patches
             SensorEffectWire[] blastEffects = __instance.hasEffect && __instance.effect != null
                 ? SensorEffectCodec.ToWire(new System.Collections.Generic.List<InvItemEffect> { __instance.effect })
                 : null;
+            bool mutator14 = InstalledGame.IsNightmare && Core.currentProfile?.int4 == 14;
+            if (mutator14)
+            {
+                var list = blastEffects != null
+                    ? new System.Collections.Generic.List<SensorEffectWire>(blastEffects)
+                    : new System.Collections.Generic.List<SensorEffectWire>(1);
+                list.Add(new SensorEffectWire
+                {
+                    Type = (int)CharacterEffectType.speed,
+                    Duration = 20f,
+                    Modifier = 0.75f
+                });
+                blastEffects = list.ToArray();
+            }
 
             foreach (var proxy in net.GetAllProxies())
             {
@@ -121,7 +135,8 @@ namespace DWMPHorde.Patches
                 float falloff = (radius - dist) / radius;
                 if (falloff <= 0f) continue;
 
-                int damage = Mathf.Max(1, Mathf.RoundToInt(baseDamage * falloff));
+                float rnScale = InstalledGame.IsNightmare ? 0.70f : 1f;
+                int damage = Mathf.Max(1, Mathf.RoundToInt(baseDamage * rnScale * falloff));
                 // Match peer attack clamp so griefy/exploding stacks stay bounded.
                 int max = ModConfig.MaxPeerDamage != null ? ModConfig.MaxPeerDamage.Value : 200;
                 if (max < 1) max = 1;
@@ -140,9 +155,31 @@ namespace DWMPHorde.Patches
                     // Vanilla explode() also puts the blast's effect (burn, stun, ...) on the player.
                     Effects = blastEffects
                 });
+                if (mutator14)
+                {
+                    net.SendToPlayer(proxy.PlayerId, NetMessageType.PlayerSpecial,
+                        w => new PlayerSpecialMessage { Method = NightmareBlastMutator14Method }.Serialize(w),
+                        LiteNetLib.DeliveryMethod.ReliableOrdered);
+                }
                 ModRuntime.LegacyInfo(
                     $"[ExplosionFF] blast at {blastPos} → player {proxy.PlayerId} dmg={damage} " +
                     $"(playerSourced={playerSourced} ff={ffEnabled} thrower={throwerPlayerId})");
+            }
+        }
+
+        internal const string NightmareBlastMutator14Method = "NightmareBlastMutator14";
+
+        internal static void ApplyLocalMutator14BlastDrain()
+        {
+            Player p = Player.Instance;
+            if (p?.Hotbar?.slots == null)
+                return;
+            for (int i = 0; i < p.Hotbar.slots.Count; i++)
+            {
+                InvItemClass item = p.Hotbar.slots[i]?.invItem;
+                if (item?.baseClass != null && item.baseClass.hasDurability && !item.baseClass.isArmor
+                    && item.durability > 0f && UnityEngine.Random.Range(0f, 1f) < 0.5f)
+                    item.drainDurability(item.baseClass.maxDurability * 0.1f);
             }
         }
 

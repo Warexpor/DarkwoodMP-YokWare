@@ -160,7 +160,13 @@ namespace DWMPHorde.Sync
             if (LanNetworkManager.IsApplyingRemoteState || TraverseHack.ApplyingFromNetwork)
                 return;
             // Only the death-with-eater path rolls Random (gps_ear / finger / nose drop).
-            if (eatingCharacter == null || __instance.health - amountToRemove > 0)
+            int drain = amountToRemove;
+            if (InstalledGame.IsNightmare && Core.currentProfile != null && eatingCharacter != null)
+            {
+                drain = NightmareCampaignPolicy.LureDrain(amountToRemove, (int)Core.currentProfile.difficulty,
+                    eatingCharacter.maxHealth, eatingCharacter.GetComponent<Dog>() != null);
+            }
+            if (eatingCharacter == null || __instance.health - drain > 0)
                 return;
             // Deterministic gore drops when both peers run the delta path. Seed the roll only and
             // hand the global RNG stream back in the Finalizer so gameplay randomness is untouched.

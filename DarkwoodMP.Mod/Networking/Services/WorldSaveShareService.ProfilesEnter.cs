@@ -95,7 +95,12 @@ namespace DWMPHorde.Networking
             _clientApplying = false;
             yield return null;
 
-            NightmareCampaign.LoadPreferences(profileId);
+            if (InstalledGame.IsNightmare)
+            {
+                ClientStateBackup.AdoptSelfBackupFromOtherProfile(
+                    ClientStateBackup.GetLocalSelfBackupPath(), PersonalPrologue.KnownSuffix);
+                ClientStateBackup.AdoptHostHeldSelf();
+            }
 
             // Prefer vanilla Continue path (Yokyy): UI.initLoadGame with currentProfile set.
             UI ui = Singleton<UI>.Instance;
@@ -118,6 +123,7 @@ namespace DWMPHorde.Networking
             }
 
             // Fallback: direct chapter scene load (same flags as ManualSaveGUI continue).
+            NightmareCampaign.LoadProfile(profileId);
             Core.coreStarted = false;
             Core.mainMenu = false;
             Core.loadingGame = true;

@@ -76,6 +76,8 @@ namespace DWMPHorde.Networking
                 var recipes = new List<bool>();
                 var upgrades = new List<string[]>();
                 var actives = new List<bool>();
+                var lightCharges = new List<float>();
+                var nightmareExtras = new List<NightmareItemExtras>();
 
                 if (inv.slots != null)
                 {
@@ -92,6 +94,8 @@ namespace DWMPHorde.Networking
                             recipes.Add(isRecipe);
                             upgrades.Add(Sync.InvItemUpgradeWire.CollectNames(slot.invItem));
                             actives.Add(slot.invItem.shouldBeActive);
+                            lightCharges.Add(Sync.InvItemTransferApply.MountedLightCharge(slot.invItem));
+                            nightmareExtras.Add(Sync.InvItemTransferApply.CaptureExtras(slot.invItem));
                         }
                     }
                 }
@@ -130,6 +134,8 @@ namespace DWMPHorde.Networking
                     IsRecipe = recipes.ToArray(),
                     ItemUpgrades = upgrades.ToArray(),
                     ShouldBeActive = actives.ToArray(),
+                    MountedLightCharges = lightCharges.ToArray(),
+                    NightmareExtras = nightmareExtras.ToArray(),
                     HasMarker = bag.additionalMapMarker != null,
                     MarkerX = bag.additionalMapMarker != null ? bag.additionalMapMarker.transform.position.x : 0f,
                     MarkerY = bag.additionalMapMarker != null ? bag.additionalMapMarker.transform.position.y : 0f,
@@ -329,6 +335,10 @@ namespace DWMPHorde.Networking
                                     string[] ups = msg.ItemUpgrades != null && i < msg.ItemUpgrades.Length
                                         ? msg.ItemUpgrades[i] : null;
                                     Sync.InvItemUpgradeWire.Apply(item, ups);
+                                    if (msg.NightmareExtras != null && i < msg.NightmareExtras.Length)
+                                        Sync.InvItemTransferApply.ApplyExtras(item, msg.NightmareExtras[i]);
+                                    if (msg.MountedLightCharges != null && i < msg.MountedLightCharges.Length)
+                                        Sync.InvItemTransferApply.ApplyMountedLightCharge(item, msg.MountedLightCharges[i]);
                                 }
                             }
                         }

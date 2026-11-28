@@ -43,18 +43,30 @@ namespace DWMPHorde.Patches
             => Player.Instance != null && Player.Instance.alive && !DeathStateTracker.LocalDown
                 && HostSharedClockPatch.LocalInOpenWorld();
 
+        private static bool AnyEligibleRemote(LanNetworkManager net)
+        {
+            foreach (RemotePlayerProxy proxy in net.GetAllProxies())
+                if (IsOverworldPeer(net, proxy))
+                    return true;
+            return false;
+        }
+
         private static bool SuppressNativeRoll()
         {
             var net = ModRuntime.Network;
             return net != null && net.IsConnected && (net.Role == NetworkRole.Client
-                || !LocalCanDrawEncounter() || PeerShadows.HasWave(_remoteWaveOwner));
+                || !LocalCanDrawEncounter() || PeerShadows.HasWave(_remoteWaveOwner)
+                || (net.Role == NetworkRole.Host && AnyEligibleRemote(net)));
         }
 
         private static void Postfix(Controller __instance)
         {
             if (!NetGuard.ConnectedHost(out LanNetworkManager net) || !IsDarkDay(__instance)
-                || __instance.CurrentTime <= 50 || !Core.worldGenFinished() || LocalCanDrawEncounter()
+                || __instance.CurrentTime <= 50 || !Core.worldGenFinished()
                 || PeerShadows.HasWave(_remoteWaveOwner))
+                return;
+            bool hostEligible = LocalCanDrawEncounter();
+            if (hostEligible && !AnyEligibleRemote(net))
                 return;
 
             CharacterSpawner spawner = Singleton<CharacterSpawner>.Instance;
@@ -63,14 +75,19 @@ namespace DWMPHorde.Patches
                 return;
 
             RemotePlayerProxy target = null;
-            int eligible = 0;
+            int eligible = hostEligible ? 1 : 0;
             foreach (RemotePlayerProxy proxy in net.GetAllProxies())
             {
                 if (IsOverworldPeer(net, proxy) && Random.Range(0, ++eligible) == 0)
                     target = proxy;
             }
-            if (target == null)
+            if (eligible == 0)
                 return;
+            if (target == null)
+            {
+                RunHostEncounter(__instance, spawner);
+                return;
+            }
 
             if (__instance.skipTutorial && Roll(0f, 1f) < 0.045f)
             {
@@ -93,6 +110,59 @@ namespace DWMPHorde.Patches
 
             _remoteWaveOwner = target.PlayerId;
             net.NightHandlers.SpawnDarkDayShadows(target, Random.Range(1, 3));
+        }
+
+        private static void RunHostEncounter(Controller controller, CharacterSpawner spawner)
+        {
+            Player host = Player.Instance;
+            if (host == null)
+                return;
+            if (controller.skipTutorial && Roll(0f, 1f) < 0.045f)
+            {
+                controller.skipTutorial = false;
+                Character banshee = spawner.spawnCharacterAround(host.gameObject, Vector3.zero, 1100f, "Banshee",
+                    nocturnal: false, attackPlayer: true, relentlessPursuit: true, canSpawnInside: true);
+                if (banshee != null)
+                {
+                    banshee.temporarySpawned = false;
+                    banshee.nocturnal = false;
+                    if (host.whereAmI?.location?.charactersList != null && !host.whereAmI.location.charactersList.Contains(banshee))
+                    {
+                        banshee.baseLocation = host.whereAmI.location;
+                        host.whereAmI.location.charactersList.Add(banshee);
+                    }
+                    Singleton<WorldGrid>.Instance?.registerToNode(banshee.gameObject, (WorldGrid.Cullable.Type)200);
+                }
+                return;
+            }
+            if (controller.skipTutorial && Roll(0f, 1f) < 0.05f)
+            {
+                controller.skipTutorial = false;
+                spawner.shadowsRemove = true;
+                spawner.shadowsPaused = false;
+                spawner.spawnedShadows = false;
+                spawner.spawnedShadowsAmount = 0;
+                SpawnForestSpirit(host);
+                return;
+            }
+            spawner.shadowsRemove = false;
+            spawner.shadowsPaused = false;
+            spawner.spawnedShadows = true;
+            spawner.spawnedShadowsAmount = Random.Range(1, 3);
+            for (int m = 0; m < spawner.spawnedShadowsAmount; m++)
+            {
+                controller.Invoke(delegate
+                {
+                    if (!spawner.shadowsRemove && Player.Instance != null)
+                    {
+                        Vector3 pos = Core.randomPosAround(Player.Instance._transform.position, 400f, 700f,
+                            canBeInside: true, mustBeInsideGraph: false);
+                        Core.AddPrefab("characters/fakechars/shadow", pos,
+                            Quaternion.Euler(90f, Random.Range(0, 360), 0f), null);
+                    }
+                }, 9f * m, timeScaleDependent: true);
+            }
+            host.darknessCounter -= Random.Range(0f, 1f) < 0.5f ? 0.3f : 0.3f + Random.Range(0f, 0.12f);
         }
 
         private static void SpawnBanshee(CharacterSpawner spawner, RemotePlayerProxy target)

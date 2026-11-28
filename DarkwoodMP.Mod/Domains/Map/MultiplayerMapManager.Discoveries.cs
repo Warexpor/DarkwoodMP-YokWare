@@ -174,7 +174,8 @@ namespace DWMPHorde.Sync
         private static MapPieceWire DescribeIndexed(MapElement e)
         {
             Vector3 p = e.transform.position;
-            var piece = new MapPieceWire { Name = e.elementName, Anchor = "", X = p.x, Z = p.z };
+            string name = NightmareMapMarkers.IsMarker(e) ? e.nameOverride : e.elementName;
+            var piece = new MapPieceWire { Name = name, Anchor = "", X = p.x, Z = p.z };
             for (Transform t = e.transform; t != null; t = t.parent)
             {
                 if (!_anchorIndex.TryGetValue(t, out string anchor))
@@ -252,6 +253,8 @@ namespace DWMPHorde.Sync
             if (string.IsNullOrEmpty(piece.Name)) return true;
             if (!TryWorldPos(piece, out Vector3 at))
                 return false;
+            if (InstalledGame.IsNightmare && NightmareMapMarkers.IsMarker(piece.Name))
+                return NightmareMapMarkers.Apply(piece, at, persist: false);
 
             MapElement el = FindMapElementByName(piece.Name, at);
             if (el == null)

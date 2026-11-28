@@ -302,6 +302,8 @@ namespace DWMPHorde.Networking
                         ModRuntime.Log?.LogWarning("[FeederSync] makeInactive: " + ex.Message);
                     }
                 }
+                if (_net.Role == NetworkRole.Host && InstalledGame.NightmareCoopEnabled)
+                    Patches.NightmareFeederClickPatch.TryHostAmbush(_net, _net.CurrentReceivePlayerId, feeder);
                 ModRuntime.LegacyInfo($"[FeederSync] applied inactive at {pos}");
             }
         }

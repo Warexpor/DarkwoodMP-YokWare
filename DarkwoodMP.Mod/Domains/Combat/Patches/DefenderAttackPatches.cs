@@ -230,6 +230,9 @@ namespace DWMPHorde.Patches
 
             Vector3 p = __instance.transform.position;
             EnemyAttackSender.ReadClip(__instance, out string clip, out short frame);
+            int damage = __0.damage;
+            if (InstalledGame.IsNightmare && __instance.type == CharacterType.Swamper1 && !__instance.jumping)
+                damage = (int)(damage * 1.5f);
             EnemyAttackSender.Send(net, new EnemyAttackMessage
             {
                 EntityId = id,
@@ -239,7 +242,7 @@ namespace DWMPHorde.Patches
                 PosX = p.x, PosY = p.y, PosZ = p.z,
                 RotY = __instance.transform.eulerAngles.y,
                 // Vanilla MeleeSensor hits the player for damage * attacker strengthModifier.
-                Damage = __0.damage * __instance.strengthModifier,
+                Damage = damage * __instance.strengthModifier,
                 Clip = clip,
                 ClipFrame = frame
             });

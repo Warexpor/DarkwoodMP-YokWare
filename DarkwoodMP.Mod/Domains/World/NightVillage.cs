@@ -298,7 +298,7 @@ namespace DWMPHorde.Sync
         }
 
         /// <summary>Vanilla <c>CharBase.checkGround</c>: an indoor floor under the player.</summary>
-        private static bool Indoors(Vector3 pos, out bool hitGround)
+        internal static bool Indoors(Vector3 pos, out bool hitGround)
         {
             hitGround = false;
             if (!Physics.Raycast(pos + new Vector3(0f, 300f, 0f), Vector3.down, out RaycastHit hit, 1000f, 2))

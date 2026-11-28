@@ -29,6 +29,7 @@ namespace DWMPHorde.Networking
         /// <summary>Flashlight / toggle on.</summary>
         public bool ShouldBeActive;
         public float MountedLightCharge;
+        public NightmareItemExtras NightmareExtras;
         /// <summary>
         /// The container's vanilla save id (0: none). Both games loaded the same save, so a
         /// container from it has the same id everywhere; the receiver finds it by that first. A
@@ -51,6 +52,7 @@ namespace DWMPHorde.Networking
             DWMPHorde.Sync.InvItemUpgradeWire.Write(w, Upgrades);
             w.Put(ShouldBeActive);
             w.Put(MountedLightCharge);
+            NightmareExtras.Write(w);
             w.Put(SaveId);
         }
 
@@ -73,6 +75,7 @@ namespace DWMPHorde.Networking
             msg.Upgrades = DWMPHorde.Sync.InvItemUpgradeWire.Read(r);
             msg.ShouldBeActive = r.GetBool();
             msg.MountedLightCharge = r.GetFloat();
+            msg.NightmareExtras = NightmareItemExtras.Read(r);
             msg.SaveId = r.GetInt();
             return msg;
         }
@@ -84,15 +87,17 @@ namespace DWMPHorde.Networking
         public int TargetEntityHash;
         /// <summary>The container's vanilla save id (0: none), as in <see cref="ContainerItemMessage.SaveId"/>.</summary>
         public int SaveId;
+        public int FirstOpenId;
 
-        public void Serialize(NetWriter w) { w.Put(PosX); w.Put(PosY); w.Put(PosZ); w.Put(TargetEntityHash); w.Put(SaveId); }
+        public void Serialize(NetWriter w) { w.Put(PosX); w.Put(PosY); w.Put(PosZ); w.Put(TargetEntityHash); w.Put(SaveId); w.Put(FirstOpenId); }
         public static ContainerStateRequestMessage Deserialize(NetReader r) => new ContainerStateRequestMessage
         {
             PosX = r.GetFloat(),
             PosY = r.GetFloat(),
             PosZ = r.GetFloat(),
             TargetEntityHash = r.GetInt(),
-            SaveId = r.GetInt()
+            SaveId = r.GetInt(),
+            FirstOpenId = r.GetInt()
         };
     }
 
@@ -119,6 +124,7 @@ namespace DWMPHorde.Networking
         public int Amount;
         /// <summary>0 = take refund (remove from player); 1 = place refund (add to player).</summary>
         public byte Mode;
+        public bool IsRecipe;
         public float Durability;
         public int Ammo;
         /// <summary>Place-refund workbench upgrades.</summary>
@@ -126,6 +132,7 @@ namespace DWMPHorde.Networking
         /// <summary>Place-refund shouldBeActive.</summary>
         public bool ShouldBeActive;
         public float MountedLightCharge;
+        public NightmareItemExtras NightmareExtras;
         /// <summary>The container's vanilla save id (0: none), as in <see cref="ContainerItemMessage.SaveId"/>.</summary>
         public int SaveId;
 
@@ -136,11 +143,13 @@ namespace DWMPHorde.Networking
             w.Put(ItemType ?? "");
             w.Put(Amount);
             w.Put(Mode);
+            w.Put(IsRecipe);
             w.Put(Durability);
             w.Put(Ammo);
             DWMPHorde.Sync.InvItemUpgradeWire.Write(w, Upgrades);
             w.Put(ShouldBeActive);
             w.Put(MountedLightCharge);
+            NightmareExtras.Write(w);
             w.Put(SaveId);
         }
 
@@ -155,12 +164,14 @@ namespace DWMPHorde.Networking
                 ItemType = r.GetString(),
                 Amount = r.GetInt(),
                 Mode = r.GetByte(),
+                IsRecipe = r.GetBool(),
                 Durability = r.GetFloat(),
                 Ammo = r.GetInt()
             };
             msg.Upgrades = DWMPHorde.Sync.InvItemUpgradeWire.Read(r);
             msg.ShouldBeActive = r.GetBool();
             msg.MountedLightCharge = r.GetFloat();
+            msg.NightmareExtras = NightmareItemExtras.Read(r);
             msg.SaveId = r.GetInt();
             return msg;
         }
@@ -180,14 +191,21 @@ namespace DWMPHorde.Networking
         /// <summary>shouldBeActive (flashlight on).</summary>
         public bool ShouldBeActive;
         public float MountedLightCharge;
+        public NightmareItemExtras NightmareExtras;
     }
 
     public struct ContainerStateSyncMessage
     {
+        internal const int MaxCapacity = byte.MaxValue + 1;
         public float PosX, PosY, PosZ;
         public int EntityHash;
         public int SlotCount;
         public SlotStateEntry[] Slots;
+        public bool HasCapacity;
+        public int Capacity;
+        public bool Searched;
+        public int FirstOpenId;
+        public bool FirstOpenAllowed;
         /// <summary>The container's vanilla save id (0: none), as in <see cref="ContainerItemMessage.SaveId"/>.</summary>
         public int SaveId;
 
@@ -196,6 +214,10 @@ namespace DWMPHorde.Networking
             w.Put(PosX); w.Put(PosY); w.Put(PosZ);
             w.Put(EntityHash);
             w.Put(SlotCount);
+            w.Put(HasCapacity ? Capacity : -1);
+            w.Put(Searched);
+            w.Put(FirstOpenId);
+            w.Put(FirstOpenAllowed);
             for (int i = 0; i < SlotCount; i++)
             {
                 w.Put(Slots[i].SlotIndex);
@@ -212,6 +234,8 @@ namespace DWMPHorde.Networking
                 w.Put(i < Slots.Length && Slots[i].ShouldBeActive);
             for (int i = 0; i < SlotCount; i++)
                 w.Put(Slots[i].MountedLightCharge);
+            for (int i = 0; i < SlotCount; i++)
+                Slots[i].NightmareExtras.Write(w);
             w.Put(SaveId);
         }
 
@@ -227,6 +251,14 @@ namespace DWMPHorde.Networking
             };
             if (msg.SlotCount < 0 || msg.SlotCount > 4096)
                 throw new System.IO.InvalidDataException("ContainerStateSync slot count " + msg.SlotCount);
+            int capacity = r.GetInt();
+            if (capacity < -1 || capacity > MaxCapacity || (capacity >= 0 && msg.SlotCount > capacity))
+                throw new System.IO.InvalidDataException("ContainerStateSync capacity " + capacity);
+            msg.HasCapacity = capacity >= 0;
+            msg.Capacity = capacity >= 0 ? capacity : 0;
+            msg.Searched = r.GetBool();
+            msg.FirstOpenId = r.GetInt();
+            msg.FirstOpenAllowed = r.GetBool();
             msg.Slots = new SlotStateEntry[msg.SlotCount];
             for (int i = 0; i < msg.SlotCount; i++)
             {
@@ -247,6 +279,8 @@ namespace DWMPHorde.Networking
                 msg.Slots[i].ShouldBeActive = r.GetBool();
             for (int i = 0; i < msg.SlotCount; i++)
                 msg.Slots[i].MountedLightCharge = r.GetFloat();
+            for (int i = 0; i < msg.SlotCount; i++)
+                msg.Slots[i].NightmareExtras = NightmareItemExtras.Read(r);
             msg.SaveId = r.GetInt();
             return msg;
         }

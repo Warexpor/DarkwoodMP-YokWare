@@ -64,6 +64,8 @@ namespace DWMPHorde.Networking
                 _target = Application.targetFrameRate;
                 int refresh = Screen.currentResolution.refreshRate;
                 int cap = refresh > 0 ? Mathf.Max(refresh, FallbackFps) : FallbackFps;
+                if (InstalledGame.IsNightmare && _target > 0)
+                    cap = Mathf.Min(cap, _target);
                 QualitySettings.vSyncCount = 0;
                 Application.targetFrameRate = cap;
                 _applied = true;

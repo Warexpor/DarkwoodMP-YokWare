@@ -121,16 +121,53 @@ namespace DWMPHorde.Networking
         /// the index is on disk; a failure before that rolls the original files back (and a crash
         /// is rolled back at the next start), so a slot never mixes files from two worlds.
         /// </summary>
-        private bool CommitInflatedPackage(int profileId, List<VerifiedFile> files, out string error)
+        private bool CommitInflatedPackage(int profileId, List<VerifiedFile> files, out string error, bool reuseWorld = false)
         {
             error = null;
             string profDir = GetProfileDir(profileId);
             Directory.CreateDirectory(profDir);
 
-            var set = new List<KeyValuePair<string, byte[]>>(files.Count);
+            var set = new List<KeyValuePair<string, byte[]>>(files.Count + 2);
             foreach (VerifiedFile f in files)
-                set.Add(new KeyValuePair<string, byte[]>(f.Name, f.Raw));
-            var swap = new SlotSwap(profDir, set);
+                if (!reuseWorld || (f.Name != "sav.dat" && f.Name != "savs.dat"))
+                    set.Add(new KeyValuePair<string, byte[]>(f.Name, f.Raw));
+            int? syringeProgress = null;
+            int? shadowHint = null;
+            if (InstalledGame.IsNightmare)
+            {
+                var previous = CoopWorldCopyMeta.TryLoad(profileId);
+                if (!string.IsNullOrEmpty(_pendingBegin.CampaignId)
+                    && string.Equals(previous?.CampaignId, _pendingBegin.CampaignId, StringComparison.OrdinalIgnoreCase))
+                {
+                    if (Patches.ChapterTransitionHelpers.ChapterShareExpected && Core.currentProfile?.id == profileId)
+                    {
+                        syringeProgress = NightmareCampaignPolicy.ValidSyringeProgress(Core.currentProfile.int2);
+                        shadowHint = NightmareCampaign.CaptureShadowHint();
+                    }
+                    else
+                    {
+                        NightmareCheckpoint owned = NightmareCheckpoint.TryRead(profDir);
+                        if (owned?.MatchesCampaign(previous.CampaignId) == true)
+                        {
+                            syringeProgress = owned.SyringeProgress;
+                            shadowHint = owned.ShadowHint;
+                        }
+                    }
+                    if (!syringeProgress.HasValue && previous.OwnCampaign && Core.currentProfile?.id == profileId)
+                        syringeProgress = NightmareCampaignPolicy.ValidSyringeProgress(Core.currentProfile.int2);
+                }
+                set.Add(new KeyValuePair<string, byte[]>(NightmareCheckpoint.FileName, new NightmareCheckpoint
+                {
+                    Difficulty = _pendingBegin.Difficulty,
+                    Campaign = _pendingBegin.NightmareOptions,
+                    SyringeProgress = syringeProgress,
+                    ShadowHint = shadowHint ?? 1,
+                    CampaignId = _pendingBegin.CampaignId
+                }.Serialize()));
+                var metadata = BuildIncomingMetadata(files, previous);
+                set.Add(new KeyValuePair<string, byte[]>(CoopWorldCopyMeta.FileName, metadata.Serialize()));
+            }
+            var swap = new SlotSwap(profDir, set, keepNativeWorld: reuseWorld);
             if (!swap.TryStageAndSwap(out error))
                 return false;
             // The host's world from here on (until a load builds a chapter of its own again).
@@ -156,7 +193,10 @@ namespace DWMPHorde.Networking
                 target.fullRelease = true;
                 target.Active = true;
                 if (InstalledGame.IsNightmare)
+                {
                     NightmareCampaign.ApplyProfile(target, _pendingBegin.NightmareOptions);
+                    target.int2 = syringeProgress ?? 0;
+                }
                 else
                     target.bool1 = true;
 
@@ -194,51 +234,14 @@ namespace DWMPHorde.Networking
                     ModLog.Error(LogCat.Save, "updateFilePaths after permanent copy failed", ex);
                 }
 
-                string hostAddr = "";
-                try
+                if (!InstalledGame.IsNightmare)
                 {
-                    if (ModConfig.ConnectAddress != null)
-                        hostAddr = ModConfig.ConnectAddress.Value ?? "";
+                    CoopWorldCopyMeta existing = CoopWorldCopyMeta.TryLoad(profileId);
+                    CoopWorldCopyMeta.Write(profileId, BuildIncomingMetadata(files, existing));
+                    if (string.IsNullOrEmpty(_pendingBegin.CampaignId)
+                        && (existing == null || string.IsNullOrEmpty(existing.CampaignId)))
+                        CoopWorldCopyMeta.GetOrCreateCampaignId(profileId);
                 }
-                catch (Exception ex) { ModLog.Swallowed(ex); /* ignore */ }
-
-                string diskFp = CoopWorldCopyMeta.FingerprintProfileSlot(profileId);
-                string savPath = Path.Combine(profDir, "sav.dat");
-                string savsPath = Path.Combine(profDir, "savs.dat");
-                var existing = CoopWorldCopyMeta.TryLoad(profileId);
-                string joinedAt = existing != null && !string.IsNullOrEmpty(existing.JoinedAt)
-                    ? existing.JoinedAt
-                    : DateTime.Now.ToString("yyyy-MM-dd HH:mm");
-                CoopWorldCopyMeta.Write(profileId, new CoopWorldCopyMeta
-                {
-                    IsCoopCopy = true,
-                    OwnCampaign = false,
-                    HostProfileId = _hostSourceProfileId,
-                    Chapter = _pendingBegin.ChapterId,
-                    Day = _pendingBegin.DayIndex,
-                    WorldSeed = _pendingBegin.ChapterId * 100000 + _pendingBegin.DayIndex,
-                    HostAddress = hostAddr,
-                    JoinedAt = joinedAt,
-                    LastRefreshedAt = DateTime.Now.ToString("yyyy-MM-dd HH:mm"),
-                    ContentFingerprint = diskFp,
-                    CampaignId = !string.IsNullOrEmpty(_pendingBegin.CampaignId)
-                        ? _pendingBegin.CampaignId
-                        : (existing != null ? existing.CampaignId : null),
-                    SavBytes = File.Exists(savPath) ? new FileInfo(savPath).Length : 0,
-                    SavsBytes = File.Exists(savsPath) ? new FileInfo(savsPath).Length : 0,
-                    NightmarePreferences = _pendingBegin.NightmareOptions.Preferences,
-                    NightmarePreferencePresence = _pendingBegin.NightmareOptions.Present
-                        ? _pendingBegin.NightmareOptions.PreferencePresence : (ushort?)null,
-                    // The same world landing again (chapter share, rejoin) keeps its played dreams:
-                    // a copy promoted to host by migration reads them from here.
-                    CompletedDreams = existing != null && (string.IsNullOrEmpty(_pendingBegin.CampaignId)
-                        || string.Equals(existing.CampaignId, _pendingBegin.CampaignId, StringComparison.OrdinalIgnoreCase))
-                        ? existing.CompletedDreams : null,
-                    Note = "Permanent local copy of co-op world. Updated on every session Save. Delete PLAY profile to remove."
-                });
-                if (string.IsNullOrEmpty(_pendingBegin.CampaignId)
-                    && (existing == null || string.IsNullOrEmpty(existing.CampaignId)))
-                    CoopWorldCopyMeta.GetOrCreateCampaignId(profileId);
             }
             catch (Exception ex)
             {
@@ -269,6 +272,43 @@ namespace DWMPHorde.Networking
                 + " ch" + chapterId + " — waiting for ENTER WORLD");
             return true;
         }
+
+        private CoopWorldCopyMeta BuildIncomingMetadata(List<VerifiedFile> files, CoopWorldCopyMeta existing)
+        {
+                string hostAddr = "";
+                try
+                {
+                    if (ModConfig.ConnectAddress != null)
+                        hostAddr = ModConfig.ConnectAddress.Value ?? "";
+                }
+                catch (Exception ex) { ModLog.Swallowed(ex); /* ignore */ }
+
+                return new CoopWorldCopyMeta
+                {
+                    IsCoopCopy = true,
+                    OwnCampaign = false,
+                    HostProfileId = _hostSourceProfileId,
+                    Chapter = _pendingBegin.ChapterId,
+                    Day = _pendingBegin.DayIndex,
+                    WorldSeed = _pendingBegin.ChapterId * 100000 + _pendingBegin.DayIndex,
+                    HostAddress = hostAddr,
+                    JoinedAt = existing?.JoinedAt ?? DateTime.Now.ToString("yyyy-MM-dd HH:mm"),
+                    LastRefreshedAt = DateTime.Now.ToString("yyyy-MM-dd HH:mm"),
+                    ContentFingerprint = ComputePackageFingerprint(files),
+                    CampaignId = !string.IsNullOrEmpty(_pendingBegin.CampaignId)
+                        ? _pendingBegin.CampaignId
+                        : (existing != null ? existing.CampaignId : null),
+                    SavBytes = files.Find(f => f.Name == "sav.dat")?.Raw.Length ?? 0,
+                    SavsBytes = files.Find(f => f.Name == "savs.dat")?.Raw.Length ?? 0,
+                    // The same world landing again (chapter share, rejoin) keeps its played dreams:
+                    // a copy promoted to host by migration reads them from here.
+                    CompletedDreams = existing != null && (string.IsNullOrEmpty(_pendingBegin.CampaignId)
+                        || string.Equals(existing.CampaignId, _pendingBegin.CampaignId, StringComparison.OrdinalIgnoreCase))
+                        ? existing.CompletedDreams : null,
+                    Note = "Permanent local copy of co-op world. Updated on every session Save. Delete PLAY profile to remove."
+                };
+        }
+
 
         /// <summary>
         /// Chapter share, at the host's go: write the package held since verification into the
@@ -325,6 +365,7 @@ namespace DWMPHorde.Networking
             private string _timeSaved;
             private bool _fullRelease;
             private GameProfile.Difficulty _difficulty;
+            private int _syringeProgress;
             private NightmareProfileOptions _originalOptions;
 
             public static ProfileSnapshot Capture(int profileId)
@@ -345,6 +386,7 @@ namespace DWMPHorde.Networking
                     snap._timeSaved = p.timeSaved;
                     snap._fullRelease = p.fullRelease;
                     snap._difficulty = p.difficulty;
+                    snap._syringeProgress = p.int2;
                     snap._originalOptions = NightmareCampaign.CaptureProfile(p);
                     break;
                 }
@@ -371,6 +413,7 @@ namespace DWMPHorde.Networking
                 _profile.timeSaved = _timeSaved;
                 _profile.fullRelease = _fullRelease;
                 _profile.difficulty = _difficulty;
+                _profile.int2 = _syringeProgress;
                 NightmareCampaign.ApplyProfile(_profile, _originalOptions);
             }
         }

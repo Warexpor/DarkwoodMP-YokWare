@@ -17,7 +17,8 @@ namespace DWMPHorde.Patches
     {
         private static bool Prefix(Transform prefab)
         {
-            if (PoolManager.Pools["FX"] != null && PoolManager.Pools["UI"] != null)
+            var pools = PoolManager.Pools;
+            if (pools != null && pools["FX"] != null && pools["UI"] != null)
                 return true;
             if (prefab != null)
                 Object.Destroy(prefab.gameObject);

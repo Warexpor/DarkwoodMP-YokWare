@@ -192,6 +192,7 @@ namespace DWMPHorde.Networking
             public string Clip;
             public short ClipFrame;
             public bool Animating;
+            public bool PoisonTint;
             public bool Alive;
             public bool Downed;
             public byte HealthPct;

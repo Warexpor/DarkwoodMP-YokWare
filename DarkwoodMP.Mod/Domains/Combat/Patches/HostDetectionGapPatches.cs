@@ -64,7 +64,8 @@ namespace DWMPHorde.Patches
 
             // Let the original Sniffer.Update run when ALL proxies are outside
             // the entity's effective detection range (visual + smell).
-            if (ProxyDistanceHelper.ProxyIsFar(charComponent))
+            bool nightmare = InstalledGame.IsNightmare && Core.currentProfile != null;
+            if (!_sniffTargetPlayerId.ContainsKey(__instance) && !nightmare && ProxyDistanceHelper.ProxyIsFar(charComponent))
                 return true;
 
             var net = ModRuntime.Network;
@@ -93,14 +94,23 @@ namespace DWMPHorde.Patches
 
                 // Every player body inside the smell radius counts alike: the one the creature is
                 // already after, else the nearest (PlayerTargetArbiter).
-                if (!PlayerTargetArbiter.PickSmelled(charComponent, __instance.radius, out int sniffedId))
+                float radius = __instance.radius;
+                if (nightmare)
+                {
+                    if (Core.currentProfile.difficulty == GameProfile.Difficulty.nightmare && charComponent.maxHealth > 30f)
+                        radius += 160f;
+                    if (Core.currentProfile.int4 == 12)
+                        radius *= 0.5f;
+                }
+                if (!PlayerTargetArbiter.PickSmelled(charComponent, radius, out int sniffedId))
                     return false;
 
                 _sniffTargetPlayerId[__instance] = sniffedId; // -1 = host
 
                 __instance.sniffing = true;
                 TimeStartedSniffing(__instance) = Time.time;
-                AudioController.Play(__instance.sniffSound, __instance.transform);
+                if (!nightmare || charComponent.Health > 0f)
+                    AudioController.Play(__instance.sniffSound, __instance.transform);
                 return false;
             }
 
@@ -114,8 +124,10 @@ namespace DWMPHorde.Patches
         {
             __instance.sniffing = false;
             __instance.canSniff = false;
+            bool hadTarget = _sniffTargetPlayerId.TryGetValue(__instance, out int targetPlayerId);
+            _sniffTargetPlayerId.Remove(__instance);
 
-            if (charComponent == null || !charComponent.alive)
+            if (charComponent == null || !charComponent.alive || !hadTarget)
                 return;
 
             if (charComponent.behaviour == Character.Behaviour.escaping)
@@ -126,11 +138,6 @@ namespace DWMPHorde.Patches
                 charComponent.wakeup();
                 charComponent.sleeping = false;
             }
-
-            int targetPlayerId;
-            if (!_sniffTargetPlayerId.TryGetValue(__instance, out targetPlayerId))
-                return; // no target recorded — should not happen
-            _sniffTargetPlayerId.Remove(__instance);
 
             if (targetPlayerId >= 0)
             {

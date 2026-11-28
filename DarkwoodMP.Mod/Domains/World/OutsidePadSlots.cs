@@ -414,6 +414,8 @@ namespace DWMPHorde.Sync
                     ol.actualSpawnedLocationsCount = final;
                 }
             }
+            if (!client && entry != null && RequiresHostPad(name) && ol != null && IsAlive(ol, name))
+                BroadcastEntry(name, entry);
         }
 
         /// <summary>

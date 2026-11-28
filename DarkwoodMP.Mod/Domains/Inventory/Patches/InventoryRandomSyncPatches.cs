@@ -97,6 +97,52 @@ namespace DWMPHorde.Patches
     /// <summary>Host: push one container's whole contents to every peer (ContainerStateSync).</summary>
     internal static class ContainerStateFanout
     {
+        internal static bool TryCapture(Inventory inv, Vector3 pos, out ContainerStateSyncMessage message)
+        {
+            message = default;
+            if (inv == null || inv.slots == null)
+                return false;
+            int capacity = inv.slots.Count;
+            if (capacity > ContainerStateSyncMessage.MaxCapacity)
+            {
+                ModLog.Warn(LogCat.Container, "Container capacity exceeds the supported slot range: " + inv.name);
+                return false;
+            }
+            var entries = new List<SlotStateEntry>();
+            for (int i = 0; i < capacity; i++)
+            {
+                InvItemClass item = inv.slots[i]?.invItem;
+                if (InvItemClass.isNull(item))
+                    continue;
+                entries.Add(new SlotStateEntry
+                {
+                    SlotIndex = (byte)i,
+                    ItemType = item.isRecipe ? item.recipeFor : item.type,
+                    Amount = item.amount,
+                    Durability = item.durability,
+                    Ammo = item.ammo,
+                    IsRecipe = item.isRecipe,
+                    Upgrades = InvItemUpgradeWire.CollectNames(item),
+                    ShouldBeActive = item.shouldBeActive,
+                    MountedLightCharge = InvItemTransferApply.MountedLightCharge(item),
+                    NightmareExtras = InvItemTransferApply.CaptureExtras(item)
+                });
+            }
+            Character owner = inv.GetComponent<Character>();
+            message = new ContainerStateSyncMessage
+            {
+                PosX = pos.x, PosY = pos.y, PosZ = pos.z,
+                EntityHash = owner != null ? CharacterTracker.GetStableId(owner) : 0,
+                SlotCount = entries.Count,
+                Slots = entries.ToArray(),
+                HasCapacity = true,
+                Capacity = capacity,
+                Searched = inv.GetComponent<Item>()?.searched == true,
+                SaveId = WorldQueryHelper.ContainerSaveId(inv)
+            };
+            return true;
+        }
+
         internal static void Broadcast(LanNetworkManager net, Inventory inv, bool evenIfEmpty)
         {
             if (net == null || inv == null || inv.slots == null)
@@ -104,50 +150,13 @@ namespace DWMPHorde.Patches
             // Containers on a personal pad (the host's prologue, a solo dream) are not the world's.
             if (PersonalPads.Contains(inv.transform))
                 return;
-            var slots = new List<SlotStateEntry>();
-            for (int i = 0; i < inv.slots.Count; i++)
-            {
-                InvSlot s = inv.slots[i];
-                if (InvItemClass.isNull(s.invItem))
-                    continue;
-                InvItemClass it = s.invItem;
-                bool isRecipe = it.isRecipe;
-                slots.Add(new SlotStateEntry
-                {
-                    SlotIndex = (byte)i,
-                    ItemType = isRecipe ? it.recipeFor : it.type,
-                    Amount = it.amount,
-                    Durability = it.durability,
-                    Ammo = it.ammo,
-                    IsRecipe = isRecipe,
-                    Upgrades = Sync.InvItemUpgradeWire.CollectNames(it),
-                    ShouldBeActive = it.shouldBeActive,
-                    MountedLightCharge = InvItemTransferApply.MountedLightCharge(it),
-                });
-            }
-            if (slots.Count == 0 && !evenIfEmpty)
-                return;
-
             Vector3 pos = inv.transform.position;
-            int entityHash = 0;
-            Character ownerChar = inv.GetComponent<Character>();
-            if (ownerChar != null)
-                entityHash = CharacterTracker.GetStableId(ownerChar);
+            if (!TryCapture(inv, pos, out ContainerStateSyncMessage sync) || (sync.SlotCount == 0 && !evenIfEmpty))
+                return;
 
             if (ModRuntime.VerboseLogging)
                 ModLog.Event(LogCat.Container,
-                    "[ContainerFanout] host ContainerStateSync slots=" + slots.Count + " at " + pos);
-
-            var sync = new ContainerStateSyncMessage
-            {
-                PosX = pos.x,
-                PosY = pos.y,
-                PosZ = pos.z,
-                EntityHash = entityHash,
-                SlotCount = slots.Count,
-                Slots = slots.ToArray(),
-                SaveId = Sync.WorldQueryHelper.ContainerSaveId(inv)
-            };
+                    "[ContainerFanout] host ContainerStateSync slots=" + sync.SlotCount + " at " + pos);
             // Only to peers playing in the world. A peer on the title waiting for the host's world
             // got every fill of the host's world generation and first location activations (hundreds,
             // none with a container to land in); the world package carries the contents, and

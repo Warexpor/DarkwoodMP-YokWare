@@ -260,8 +260,31 @@ namespace DWMPHorde.Patches
                 return;
             if (__instance.dieOnContactWithTarget)
                 return;
+            if (InstalledGame.NightmareCoopEnabled && __instance is Rabbit && __instance.aggressive
+                && Core.currentProfile?.int3 == 1 && !DeathStateTracker.IsRemoteDown(proxy.PlayerId))
+            {
+                ref float lastBite = ref StalkerRunawayTime(__instance);
+                if (Time.time - lastBite > 0.7f)
+                {
+                    lastBite = Time.time;
+                    Vector3 at = __instance.transform.position;
+                    ModRuntime.Network.SendDamagePlayer(proxy.PlayerId, new DamagePlayerMessage
+                    {
+                        Damage = 4,
+                        AttackerPosX = at.x,
+                        AttackerPosY = at.y,
+                        AttackerPosZ = at.z,
+                        ShowRedScreen = true,
+                        NormalHit = true,
+                        CanInterrupt = Random.Range(0f, 1f) < 0.2f
+                    });
+                }
+            }
             ReactToCharacter(__instance, null, proxy.transform, false);
         }
+
+        private static readonly AccessTools.FieldRef<Character, float> StalkerRunawayTime =
+            AccessTools.FieldRefAccess<Character, float>("stalkerRunawayTime");
 
         private static readonly System.Action<Character, Character, Transform, bool> ReactToCharacter =
             AccessTools.MethodDelegate<System.Action<Character, Character, Transform, bool>>(
