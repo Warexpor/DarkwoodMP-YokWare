@@ -11,7 +11,7 @@ namespace DWMPHorde
         /// <summary>
         /// Product version used by the build, release archives, multiplayer UI and handshake.
         /// </summary>
-        public const string Version = "0.9.6";
+        public const string Version = "0.9.6-RO";
         /// <summary>Numeric version for loader registration and assembly identity.</summary>
         public const string LoaderVersion = "0.9.6";
         /// <summary>Full product label shown in UI banners, the multiplayer menu and log banners (already includes the product name).</summary>
