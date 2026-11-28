@@ -45,6 +45,8 @@ namespace DWMPHorde.Patches
             // the new-game branch with no prologue pad).
             Player.Instance.firstPlay = false;
             InitNewGameSkills(Player.Instance.skills);
+            if (InstalledGame.IsNightmare)
+                NightmareCampaign.InitFreshCharacter(Player.Instance);
             return false;
         }
 

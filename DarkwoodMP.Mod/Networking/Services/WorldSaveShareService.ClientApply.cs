@@ -24,6 +24,13 @@ namespace DWMPHorde.Networking
                 return;
             if (_net.IsHandshakeComplete == false || msg.NightmareOptions.Present != InstalledGame.IsNightmare)
                 return;
+            if (msg.NightmareOptions.Present && (!msg.NightmareOptions.IsValid
+                || !NightmareCheckpoint.IsDifficultyValid(msg.Difficulty)
+                || string.IsNullOrEmpty(msg.CampaignId)))
+            {
+                FailClientApply("host sent an invalid Nightmare campaign record");
+                return;
+            }
 
             // World package start implies host was ready (compat if HostWorldReady missed).
             _net.NoteClientHostWorldReadyFromShareBegin();
@@ -233,9 +240,15 @@ namespace DWMPHorde.Networking
             if (matchSlot >= MinProfileId && matchSlot <= MaxProfileId
                 && !Patches.ChapterTransitionHelpers.ChapterShareExpected)
             {
-                GameProfile target = EnsureProfileSlot(matchSlot, _pendingBegin.DayIndex, _pendingBegin.ChapterId, _pendingBegin.Difficulty);
                 if (InstalledGame.IsNightmare)
-                    NightmareCampaign.ApplyProfile(target, _pendingBegin.NightmareOptions);
+                {
+                    _clientApplying = false;
+                    if (!CommitInflatedPackage(matchSlot, verified, out string error, reuseWorld: true))
+                        FailClientApply(error);
+                    yield break;
+                }
+
+                GameProfile target = EnsureProfileSlot(matchSlot, _pendingBegin.DayIndex, _pendingBegin.ChapterId, _pendingBegin.Difficulty);
                 Core.currentProfile = target;
                 try
                 {
@@ -265,9 +278,6 @@ namespace DWMPHorde.Networking
                 meta.WorldSeed = _pendingBegin.ChapterId * 100000 + _pendingBegin.DayIndex;
                 meta.ContentFingerprint = packageFp;
                 meta.LastRefreshedAt = DateTime.Now.ToString("yyyy-MM-dd HH:mm");
-                meta.NightmarePreferences = _pendingBegin.NightmareOptions.Preferences;
-                meta.NightmarePreferencePresence = _pendingBegin.NightmareOptions.Present
-                    ? _pendingBegin.NightmareOptions.PreferencePresence : (ushort?)null;
                 meta.Note = "Exact match with host package — reused permanent copy (no overwrite).";
                 if (!string.IsNullOrEmpty(_pendingBegin.CampaignId))
                     meta.CampaignId = _pendingBegin.CampaignId;

@@ -84,13 +84,14 @@ namespace DWMPHorde.Patches
         private static Transform SpawnTransform(Player player, GameObject body) => body != null ? body.transform : player.transform;
 
         private static Character SpawnMutator(CharacterSpawner spawner, GameObject body, Vector3 position,
-            float radius, string type, bool nocturnal, bool canSpawnInside, bool relentless, bool attackPlayer)
+            float radius, string type, bool nocturnal, bool attackPlayer, bool relentless, bool canSpawnInside)
         {
+            bool remoteTarget = attackPlayer && body != null && body.TryGetComponent(out RemotePlayerProxy _);
             var character = spawner.spawnCharacterAround(body, position, radius, type, nocturnal,
-                canSpawnInside, relentless, attackPlayer);
+                attackPlayer && !remoteTarget, relentless, canSpawnInside);
             if (character != null && NetGuard.ConnectedHost(out _))
             {
-                if (attackPlayer && body.TryGetComponent(out RemotePlayerProxy _))
+                if (remoteTarget)
                     PlayerTargetArbiter.Commit(character, body.transform, "nightmare daily mutator");
                 ModRuntime.LegacyInfo($"[Nightmare] Daily mutator spawned {type} around {body.name} at {body.transform.position}");
             }
@@ -101,9 +102,9 @@ namespace DWMPHorde.Patches
             => ClientWorldHelper.IsClient ? null : Core.AddPrefab(path, position, rotation, parent, register);
 
         private static Character SpawnTorchVillager(CharacterSpawner spawner, GameObject body, Vector3 position,
-            float radius, string type, bool nocturnal, bool canSpawnInside, bool relentless, bool attackPlayer)
+            float radius, string type, bool nocturnal, bool attackPlayer, bool relentless, bool canSpawnInside)
             => ClientWorldHelper.IsClient ? null : spawner.spawnCharacterAround(body, position, radius, type, nocturnal,
-                canSpawnInside, relentless, attackPlayer);
+                attackPlayer, relentless, canSpawnInside);
 
         private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions, ILGenerator il)
         {
@@ -157,7 +158,27 @@ namespace DWMPHorde.Patches
             code.Insert(start + 1, new CodeInstruction(OpCodes.Ldloca, body));
             ReplaceSpawnAfterPath(code, MushroomPath, addPrefab, nameof(SpawnMushroom));
             ReplaceSpawnAfterPath(code, "villagertorch", spawn, nameof(SpawnTorchVillager));
+            ReplaceAllSpawnsAfterPath(code, "test/light_deadly_01_spawn", addPrefab, nameof(SpawnMushroom));
+            ReplaceAllSpawnsAfterPath(code, "notused/doppelganger", spawn, nameof(SpawnTorchVillager));
+            ReplaceAllSpawnsAfterPath(code, "PlayerVortex", addPrefab, nameof(SpawnMushroom));
+            ReplaceAllSpawnsAfterPath(code, "characters/fakechars/shadow", addPrefab, nameof(SpawnMushroom));
             return code;
+        }
+
+        private static void ReplaceAllSpawnsAfterPath(List<CodeInstruction> code, string path,
+            System.Reflection.MethodInfo original, string replacement)
+        {
+            int pos = 0;
+            while (pos < code.Count)
+            {
+                int pathIndex = code.FindIndex(pos, op => op.opcode == OpCodes.Ldstr && Equals(op.operand, path));
+                if (pathIndex < 0)
+                    break;
+                int call = code.FindIndex(pathIndex + 1, op => op.Calls(original));
+                if (call >= 0 && call <= pathIndex + 20)
+                    ReplaceCall(code[call], replacement);
+                pos = pathIndex + 1;
+            }
         }
 
         private static void ReplaceSpawnAfterPath(List<CodeInstruction> code, string path,

@@ -276,7 +276,10 @@ namespace DWMPHorde.Patches
         {
             if (!WheelOpen() || Core.Paused || !Mathf.Approximately(Time.timeScale, 1f))
                 return;
-            Core.setTimeScale(VanillaSlowMo);
+            GameProfile profile = Core.currentProfile;
+            bool ironman = InstalledGame.IsNightmare && profile != null
+                && NightmareCampaignPolicy.IsIronman((int)profile.difficulty, profile.backerOnlyContent);
+            Core.setTimeScale(ironman ? 0.4f : VanillaSlowMo);
             Logging.ModLog.Event(Logging.LogCat.Session, "[SkillWheel] alone with the wheel open: its slowdown applies");
         }
     }
@@ -286,5 +289,23 @@ namespace DWMPHorde.Patches
     {
         private static bool Prefix(float _timeScale)
             => !(ActiveSkillsMenuNoSlowMoPatch.InCoopShow && _timeScale < 1f);
+    }
+
+    [HarmonyPatch(typeof(Core), nameof(Core.showHidePauseMenu))]
+    internal static class NightmareControllerSessionMenuPatch
+    {
+        private static bool Prepare() => InstalledGame.NightmareCoopEnabled;
+
+        private static bool Prefix()
+        {
+            GameProfile profile = Core.currentProfile;
+            MainMenu menu = Singleton<MainMenu>.Instance;
+            if (!PauseMenuSync.CoopInWorld() || menu == null || menu.gameObject.activeInHierarchy
+                || Singleton<Globals>.Instance?.controllerMode != true || Player.Instance?.InCombat != true
+                || profile == null || !NightmareCampaignPolicy.IsIronman((int)profile.difficulty, profile.backerOnlyContent))
+                return true;
+            MultiplayerScreens.OpenRoot();
+            return false;
+        }
     }
 }

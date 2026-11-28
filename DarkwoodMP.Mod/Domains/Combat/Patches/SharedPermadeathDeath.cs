@@ -181,12 +181,13 @@ namespace DWMPHorde.Patches
             GameProfile profile = Core.currentProfile;
             if (__instance != Player.Instance || profile == null || __instance.lifes > 0
                 || (int)profile.difficulty < 10 || __instance.inEpilogue
-                || SeparateDream.LocalActive || FinalDreamsceneManager.IsActive
-                || !NetGuard.Connected(out LanNetworkManager net))
+                || SeparateDream.LocalActive || FinalDreamsceneManager.IsActive)
                 return true;
 
-            bool shared = net.Role == NetworkRole.Client
-                || (net.Role == NetworkRole.Host && net.RemotePlayerCount > 0);
+            LanNetworkManager net = ModRuntime.Network;
+            bool shared = net?.Role == NetworkRole.Client
+                || (net?.Role == NetworkRole.Host && net.RemotePlayerCount > 0)
+                || DeathStateTracker.LocalNightDeath || DeathStateTracker.PartyWipeDeclared;
             if (shared)
                 ModRuntime.LegacyInfo("[Death] Reoccurring Nightmare keeps the profile active for a shared last-life death");
             return !shared;
@@ -267,9 +268,27 @@ namespace DWMPHorde.Patches
             if (player == null)
                 return false;
             _running = true;
+            MarkNightmareOutcome();
             ModRuntime.LegacyInfo($"[Death] Party wipe outcome ({reason})");
             player.StartCoroutine(Run());
             return true;
+        }
+
+        private static void MarkNightmareOutcome()
+        {
+            GameProfile profile = Core.currentProfile;
+            if (!InstalledGame.IsNightmare || profile == null
+                || profile.difficulty < GameProfile.Difficulty.hard)
+                return;
+            // Native RN offers a chapter checkpoint on Hardcore in Chapter 2 only.
+            bool canRestartChapter = profile.chapter > 1 && profile.difficulty != GameProfile.Difficulty.nightmare;
+            profile.dead = !canRestartChapter;
+            try { Singleton<SaveManager>.Instance?.saveGameProfiles(); }
+            catch (Exception ex)
+            {
+                DWMPHorde.Logging.ModLog.Error(DWMPHorde.Logging.LogCat.Save,
+                    "[Nightmare] could not persist the party wipe", ex);
+            }
         }
 
         private static IEnumerator Run()

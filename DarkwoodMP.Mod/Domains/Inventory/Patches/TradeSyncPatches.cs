@@ -315,10 +315,15 @@ namespace DWMPHorde.Patches
             var durs = new System.Collections.Generic.List<float>(16);
             var ups = new System.Collections.Generic.List<string[]>(16);
             var actives = new System.Collections.Generic.List<bool>(16);
-            var items = npc.inventory.getAllItems();
-            for (int i = 0; i < items.Count; i++)
+            var indices = new System.Collections.Generic.List<int>(16);
+            var charges = new System.Collections.Generic.List<float>(16);
+            var extras = new System.Collections.Generic.List<NightmareItemExtras>(16);
+            var slots = npc.inventory.slots;
+            msg.Capacity = slots?.Count ?? 0;
+            msg.HasCapacity = slots != null && msg.Capacity <= ContainerStateSyncMessage.MaxCapacity;
+            for (int i = 0; i < msg.Capacity; i++)
             {
-                InvItemClass it = items[i];
+                InvItemClass it = slots[i]?.invItem;
                 if (InvItemClass.isNull(it)) continue;
                 bool isRecipe = it.isRecipe;
                 string type = isRecipe ? it.recipeFor : it.type;
@@ -336,6 +341,9 @@ namespace DWMPHorde.Patches
                 durs.Add(it.durability);
                 ups.Add(Sync.InvItemUpgradeWire.CollectNames(it));
                 actives.Add(it.shouldBeActive);
+                indices.Add(i);
+                charges.Add(Sync.InvItemTransferApply.MountedLightCharge(it));
+                extras.Add(Sync.InvItemTransferApply.CaptureExtras(it));
             }
 
             msg.ItemCount = types.Count;
@@ -345,6 +353,9 @@ namespace DWMPHorde.Patches
             msg.Durabilities = durs.ToArray();
             msg.Upgrades = ups.ToArray();
             msg.ShouldBeActive = actives.ToArray();
+            msg.SlotIndices = indices.ToArray();
+            msg.MountedLightCharges = charges.ToArray();
+            msg.NightmareExtras = extras.ToArray();
             msg.InDream = NpcIsOnDreamPad(npc);
             if (npc != null)
             {
@@ -405,7 +416,16 @@ namespace DWMPHorde.Patches
                 return;
             }
 
+            if (inv.slots == null)
+                inv.initSlots();
             inv.clear();
+            if (msg.HasCapacity)
+            {
+                while (inv.slots.Count < msg.Capacity)
+                    inv.addSlot();
+                while (inv.slots.Count > msg.Capacity)
+                    inv.removeSlot();
+            }
 
             if (msg.ItemTypes != null && msg.Amounts != null)
             {
@@ -433,8 +453,10 @@ namespace DWMPHorde.Patches
                             continue;
                     }
 
-                    InvSlot slot = inv.getNextFreeSlot();
-                    if (slot == null) break;
+                    int index = msg.SlotIndices != null && i < msg.SlotIndices.Length ? msg.SlotIndices[i] : -1;
+                    InvSlot slot = !msg.HasCapacity ? inv.getNextFreeSlot()
+                        : index >= 0 && index < inv.slots.Count ? inv.slots[index] : null;
+                    if (slot == null || !InvItemClass.isNull(slot.invItem)) continue;
                     // createItem durability arg is a 0..1 multiplier; set absolute after.
                     // hasAmmo: Amount→ammo (0 stays empty). Non-ammo never reaches here at 0.
                     InvItemClass created = slot.createItem(type, amount, 1f,
@@ -458,6 +480,10 @@ namespace DWMPHorde.Patches
                     string[] upNames = msg.Upgrades != null && i < msg.Upgrades.Length
                         ? msg.Upgrades[i] : null;
                     Sync.InvItemUpgradeWire.Apply(created, upNames);
+                    if (msg.NightmareExtras != null && i < msg.NightmareExtras.Length)
+                        Sync.InvItemTransferApply.ApplyExtras(created, msg.NightmareExtras[i]);
+                    if (msg.MountedLightCharges != null && i < msg.MountedLightCharges.Length)
+                        Sync.InvItemTransferApply.ApplyMountedLightCharge(created, msg.MountedLightCharges[i]);
                 }
             }
 
@@ -485,6 +511,7 @@ namespace DWMPHorde.Patches
 
             ModRuntime.LegacyInfo(
                 $"[TradeSync] applied absolute stock '{msg.NpcName}' types={msg.ItemCount}");
+            NightmareTradeOpenPatch.FinishOpen(npc, msg.OpenRequestId);
         }
 
         /// <summary>

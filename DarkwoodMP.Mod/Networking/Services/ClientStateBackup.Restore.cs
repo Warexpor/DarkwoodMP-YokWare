@@ -52,6 +52,14 @@ namespace DWMPHorde.Networking
                 return false;
             }
 
+            if (InstalledGame.IsNightmare && Core.currentProfile != null)
+            {
+                int? progress = NightmareCampaignPolicy.ValidSyringeProgress(data.NightmareSyringeProgress);
+                if (progress.HasValue)
+                    Core.currentProfile.int2 = progress.Value;
+                NightmareCampaign.RestoreShadowHint(data.NightmareShadowHint);
+            }
+
             player.experience = data.Experience;
             player.currentLevel = data.CurrentLevel;
             // Level-dream slots are this player's own, not the host's from the loaded world.
@@ -81,7 +89,11 @@ namespace DWMPHorde.Networking
             RestoreSkills(data);
             // Vanilla PlayerSkills.SaveState.loadValues sets canActivateSkill AFTER initialize.
             if (player.skills != null)
+            {
                 player.skills.canActivateSkill = data.CanActivateSkill;
+                if (InstalledGame.IsNightmare && data.NightmareNightShadows.HasValue)
+                    player.skills.NightShadows = data.NightmareNightShadows.Value;
+            }
             if (player.health > player.maxHealth) player.health = player.maxHealth;
             if (player.stamina > player.maxStamina) player.stamina = player.maxStamina;
 
@@ -194,6 +206,10 @@ namespace DWMPHorde.Networking
                 // for onDoneSwitchingItem when the slot is later selected.
                 item.shouldBeActive = entry.ShouldBeActive;
                 ApplyItemUpgrades(item, entry.Upgrades);
+                if (InstalledGame.IsNightmare && !isRecipe && !entry.NightmareExtras.Present
+                    && entry.RecipeFor?.Length <= NightmareItemExtras.MaxTagLength)
+                    item.recipeFor = entry.RecipeFor;
+                InvItemTransferApply.ApplyExtras(item, entry.NightmareExtras);
                 // Regen-when-inactive uses timeDeactivated vs Time.time. A wall-clock
                 // from a prior session would block regen. The overhaul stores the
                 // mounted flashlight's battery percentage in the same field.
@@ -565,6 +581,7 @@ namespace DWMPHorde.Networking
                 }
                 ps.manuallyActivatedSkills.Clear();
                 ps.automaticActivatedSkills.Clear();
+                ResetNightmareExtraSkills(ps);
 
                 ps.skills.Clear();
                 if (data.Skills != null)
@@ -573,7 +590,8 @@ namespace DWMPHorde.Networking
                     {
                         SkillEntry entry = data.Skills[i];
                         if (entry == null || string.IsNullOrEmpty(entry.Name)) continue;
-                        PlayerSkill match = FindProgressionSkill(ps, entry.Name);
+                        PlayerSkill match = FindProgressionSkill(ps, entry.Name)
+                            ?? TryLoadNightmareRestoredSkill(ps, entry.Name);
                         if (match == null) continue;
                         match.timesUsed = entry.TimesUsed;
                         ps.skills.Add(match);
@@ -619,6 +637,56 @@ namespace DWMPHorde.Networking
                     return sk;
             }
             return null;
+        }
+
+        private static readonly System.Reflection.PropertyInfo RnEnemyOfTheForestProp =
+            HarmonyLib.AccessTools.Property(typeof(PlayerSkills), "EnemyOfTheForest"); // process-scoped: reflection cache
+        private static readonly System.Reflection.PropertyInfo RnElectricianProp =
+            HarmonyLib.AccessTools.Property(typeof(PlayerSkills), "Electrician"); // process-scoped: reflection cache
+        private static readonly System.Reflection.PropertyInfo RnCookProp =
+            HarmonyLib.AccessTools.Property(typeof(PlayerSkills), "Cook"); // process-scoped: reflection cache
+
+        private static void ResetNightmareExtraSkills(PlayerSkills ps)
+        {
+            if (!InstalledGame.IsNightmare || ps == null)
+                return;
+            RnEnemyOfTheForestProp?.SetValue(ps, false, null);
+            RnElectricianProp?.SetValue(ps, false, null);
+            RnCookProp?.SetValue(ps, false, null);
+        }
+
+        private static PlayerSkill TryLoadNightmareRestoredSkill(PlayerSkills ps, string name)
+        {
+            if (!InstalledGame.IsNightmare || ps == null || string.IsNullOrEmpty(name))
+                return null;
+            string resourcePath;
+            System.Reflection.PropertyInfo prop;
+            switch (name)
+            {
+                case "enemyOfTheForest":
+                    resourcePath = "skills/notused/enemyoftheforest";
+                    prop = RnEnemyOfTheForestProp;
+                    break;
+                case "electrician":
+                    resourcePath = "skills/notused/electrician";
+                    prop = RnElectricianProp;
+                    break;
+                case "cook":
+                    resourcePath = "skills/notused/cook";
+                    prop = RnCookProp;
+                    break;
+                default:
+                    return null;
+            }
+            GameObject prefab = Resources.Load<GameObject>(resourcePath);
+            if (prefab == null)
+                return null;
+            PlayerSkill skill = prefab.GetComponent<PlayerSkill>();
+            if (skill == null)
+                return null;
+            prop?.SetValue(ps, true, null);
+            prefab.SetActive(false);
+            return skill;
         }
     }
 }

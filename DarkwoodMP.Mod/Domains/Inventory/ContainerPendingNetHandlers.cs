@@ -267,6 +267,11 @@ namespace DWMPHorde.Networking
         internal void HandleContainerStateSync(ContainerStateSyncMessage msg)
         {
             if (_net.Role != NetworkRole.Client) return;
+            if (msg.FirstOpenId > 0 && !msg.FirstOpenAllowed)
+            {
+                NightmareContainerOpenPatch.FinishClientOpen(msg.FirstOpenId, null, allowed: false);
+                return;
+            }
             // On the title or mid-load there is no container to fill: the world package carries the
             // contents, and opening one asks the host again.
             if (!LanNetworkManager.ClientCanApplyWorldBulk()) return;
@@ -349,6 +354,16 @@ namespace DWMPHorde.Networking
                     slot.removeItem();
             }
 
+            if (msg.HasCapacity)
+            {
+                while (inv.slots.Count > msg.Capacity)
+                    inv.removeSlot();
+                while (inv.slots.Count < msg.Capacity)
+                    inv.addSlot();
+                if (InstalledGame.IsNightmare && inv.TryGetComponent(out Item inspected))
+                    inspected.searched = msg.Searched;
+            }
+
             // Recreate slots from host data, skipping slots with pending removes
             for (int i = 0; i < msg.SlotCount; i++)
             {
@@ -375,6 +390,7 @@ namespace DWMPHorde.Networking
                         created, entry.Durability, entry.Ammo, entry.ShouldBeActive);
                     Sync.InvItemUpgradeWire.Apply(created, entry.Upgrades);
                     InvItemTransferApply.ApplyMountedLightCharge(created, entry.MountedLightCharge);
+                    InvItemTransferApply.ApplyExtras(created, entry.NightmareExtras);
                 }
             }
 
@@ -389,6 +405,8 @@ namespace DWMPHorde.Networking
             // take here whose deny may still be in flight, keep theirs so the refund stays exact.
             PrunePendingTakes(containerKey + "_", Time.realtimeSinceStartup, PendingTakeInFlightSeconds);
             Sync.DesyncCheck.NoteContainerSynced(inv);
+            if (msg.FirstOpenId > 0)
+                NightmareContainerOpenPatch.FinishClientOpen(msg.FirstOpenId, inv, msg.FirstOpenAllowed);
 
             // Do not play open_drawer here. Local Item.openInventory already
             // played it, and state sync is silent.

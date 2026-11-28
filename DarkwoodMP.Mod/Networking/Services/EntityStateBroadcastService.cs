@@ -574,6 +574,8 @@ namespace DWMPHorde.Networking
                 if (flier.diving) flags2 |= EntitySnapshotNet.Flag2Diving;
             }
             if (DWMPHorde.Sync.CreatureSightState.HostSeen(c)) flags2 |= EntitySnapshotNet.Flag2InSight;
+            if (InstalledGame.IsNightmare && c.poisoned && !c.poisonImmunity)
+                flags2 |= EntitySnapshotNet.Flag2PoisonTint;
             byte loop = Audio.EntityLoopSync.HostSlot(c);
 
             string prevClip = null;
@@ -605,6 +607,8 @@ namespace DWMPHorde.Networking
                 var ppc = c.GetComponent<PrefabPathComponent>();
                 if (ppc != null && ppc.Path != null)
                     prefabPath = ppc.Path;
+                if (prefabPath.Length == 0)
+                    prefabPath = DWMPHorde.Sync.AddPrefabRecordPathPatch.NightmareCreaturePath(entityName) ?? "";
                 // The vanilla save id (Core.addToSaveable / a save load): the same on every peer
                 // for a creature of the shared save. A dream copy is not saved (dontSave) and
                 // carries its original's id, so it sends none.

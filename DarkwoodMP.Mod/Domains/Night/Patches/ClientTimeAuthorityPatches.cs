@@ -132,7 +132,7 @@ namespace DWMPHorde.Patches
                 if (UnityEngine.Time.time - LastTimeUpdatedTime(__instance) < __instance.timeChangeInterval)
                     return;
                 if (PrologueDayOneHoldPatch.Holding || __instance.isAfterNight || Core.loadingGame
-                    || !__instance.DoUpdateTime || !AnyPeerCounts(net))
+                    || NightmareClockHold.HasActiveHold() || !__instance.DoUpdateTime || !AnyPeerCounts(net))
                     return;
                 LastTimeUpdatedTime(__instance) = UnityEngine.Time.time;
                 // The host's own clock shows the dream's hour: the world's is counted aside.
@@ -142,6 +142,15 @@ namespace DWMPHorde.Patches
             // Same interval gate as vanilla; vanilla updates the stamp, the postfix only steps.
             if (UnityEngine.Time.time - LastTimeUpdatedTime(__instance) < __instance.timeChangeInterval)
                 return;
+            if (NightmareClockHold.HasActiveHold())
+            {
+                if (__instance.DoUpdateTime && !ol.playerInOutsideLocation)
+                {
+                    __instance.DoUpdateTime = false;
+                    __state = Held;
+                }
+                return;
+            }
             bool personal = LocalPersonalHold();
             // The morning holds the clock until the first player walks out of the hideout; the
             // morning's own freeze (vanilla timeFreeze, DoUpdateTime off) is then not a hold.

@@ -190,6 +190,8 @@ namespace DWMPHorde.Patches
             if (dreams == null || p == null || dreams.disabled)
                 return;
             byte slot = DreamSession.LvlFlagForLevel(p.currentLevel);
+            if (slot == 0 && InstalledGame.IsNightmare && p.currentLevel == 4)
+                slot = DreamSession.LvlFlagForLevel(5);
             if (slot == 0 || (__state & slot) != 0 || !DreamSession.LevelSlotsPlayed(slot))
                 return;
             // Vanilla's step for this level is skipped (slot already marked), and the slot is not

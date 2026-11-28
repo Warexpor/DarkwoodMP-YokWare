@@ -46,7 +46,9 @@ namespace DWMPHorde.Patches
                     Durability = it.durability,
                     Ammo = it.ammo,
                     Active = it.shouldBeActive,
-                    Upgrades = InvItemUpgradeWire.CollectNames(it)
+                    Upgrades = InvItemUpgradeWire.CollectNames(it),
+                    MountedLightCharge = InvItemTransferApply.MountedLightCharge(it),
+                    NightmareExtras = InvItemTransferApply.CaptureExtras(it)
                 });
             }
             return list.ToArray();
@@ -131,7 +133,28 @@ namespace DWMPHorde.Patches
             }
 
             for (int i = 0; i < msg.Bought.Length; i++)
+            {
                 RemoveFrom(stock, msg.Bought[i]);
+                if (InstalledGame.IsNightmare)
+                {
+                    string boughtType = msg.Bought[i].Type;
+                    if (boughtType == "map_bio3" && string.Equals(msg.NpcName, "piotrek", System.StringComparison.OrdinalIgnoreCase))
+                    {
+                        Character ch = npc.GetComponent<Character>();
+                        if (ch != null)
+                        {
+                            ch.Health = 2f;
+                            ch.maxHealth = 2f;
+                        }
+                    }
+                    else if (boughtType == "key_act1_biom3" || boughtType == "key_village_brother_key_01")
+                    {
+                        Journal j = Singleton<UI>.Instance?.journal;
+                        if (j != null && (j.keysDict == null || !j.keysDict.ContainsKey(boughtType)))
+                            Player.Instance?.Inventory?.addJournalItem(boughtType, showImmediately: false);
+                    }
+                }
+            }
             for (int i = 0; i < msg.Sold.Length; i++)
             {
                 InvSlot slot = stock.getNextFreeSlot();
@@ -175,28 +198,39 @@ namespace DWMPHorde.Patches
 
         private static bool StockHas(Inventory stock, TradeEntry[] wanted)
         {
-            var need = new Dictionary<string, int>();
+            var reserved = new int[stock.slots.Count];
             for (int i = 0; i < wanted.Length; i++)
             {
-                string key = (wanted[i].IsRecipe ? "r:" : "i:") + wanted[i].Type;
-                need.TryGetValue(key, out int n);
-                need[key] = n + wanted[i].Count;
-            }
-            foreach (var kv in need)
-            {
-                bool recipe = kv.Key[0] == 'r';
-                string type = kv.Key.Substring(2);
-                int have = 0;
-                for (int s = 0; s < stock.slots.Count; s++)
+                TradeEntry entry = wanted[i];
+                if (entry.Count <= 0)
+                    return false;
+                int left = entry.Count;
+                for (int pass = 0; pass < 2 && left > 0; pass++)
                 {
-                    InvItemClass it = stock.slots[s].invItem;
-                    if (ContainerSyncHelpers.ItemTypeMatchesWire(it, type, recipe))
-                        have += it.amount > 0 ? it.amount : 1;
+                    for (int s = stock.slots.Count - 1; s >= 0 && left > 0; s--)
+                    {
+                        InvItemClass item = stock.slots[s].invItem;
+                        if (!Matches(item, entry, pass))
+                            continue;
+                        int take = Mathf.Min(Mathf.Max(1, item.amount) - reserved[s], left);
+                        reserved[s] += take;
+                        left -= take;
+                    }
                 }
-                if (have < kv.Value)
+                if (left != 0)
                     return false;
             }
             return true;
+        }
+
+        private static bool Matches(InvItemClass item, TradeEntry entry, int pass)
+        {
+            if (!ContainerSyncHelpers.ItemTypeMatchesWire(item, entry.Type, entry.IsRecipe))
+                return false;
+            bool sameWear = Mathf.Abs(item.durability - entry.Durability) < 0.001f && item.ammo == entry.Ammo;
+            if (!InstalledGame.IsNightmare)
+                return pass == 1 || sameWear;
+            return pass == 0 && sameWear && InvItemTransferApply.IdentityMatches(item, entry.NightmareExtras, entry.Upgrades);
         }
 
         internal static void RemoveFrom(Inventory inv, TradeEntry e)
@@ -208,9 +242,7 @@ namespace DWMPHorde.Patches
                 for (int s = inv.slots.Count - 1; s >= 0 && left > 0; s--)
                 {
                     InvItemClass it = inv.slots[s].invItem;
-                    if (!ContainerSyncHelpers.ItemTypeMatchesWire(it, e.Type, e.IsRecipe))
-                        continue;
-                    if (pass == 0 && !(Mathf.Abs(it.durability - e.Durability) < 0.001f && it.ammo == e.Ammo))
+                    if (!Matches(it, e, pass))
                         continue;
                     int take = Mathf.Min(it.amount > 0 ? it.amount : 1, left);
                     left -= take;
@@ -233,6 +265,8 @@ namespace DWMPHorde.Patches
                 return null;
             InvItemTransferApply.ApplyMeta(created, e.Durability, e.Ammo, e.Active);
             InvItemUpgradeWire.Apply(created, e.Upgrades);
+            InvItemTransferApply.ApplyExtras(created, e.NightmareExtras);
+            InvItemTransferApply.ApplyMountedLightCharge(created, e.MountedLightCharge);
             return created;
         }
 
@@ -266,7 +300,8 @@ namespace DWMPHorde.Patches
             for (int i = 0; i < msg.Bought.Length; i++)
             {
                 TradeEntry e = msg.Bought[i];
-                ContainerSyncHelpers.RemoveGrantedFromPlayer(e.Type, e.IsRecipe, e.Count, e.Durability, e.Ammo);
+                ContainerSyncHelpers.RemoveGrantedFromPlayer(e.Type, e.IsRecipe, e.Count, e.Durability, e.Ammo,
+                    e.NightmareExtras, e.Upgrades);
             }
             var noRoom = new List<TradeEntry>();
             for (int i = 0; i < msg.Sold.Length; i++)

@@ -253,6 +253,7 @@ namespace DWMPHorde
             NetworkResetRegistry.Register(GasolineTrailSpawnPatch.Reset);
             NetworkResetRegistry.Register(FastProjectileSweepPatch.Reset);
             NetworkResetRegistry.Register(TradeSyncAcceptPatch.Reset);
+            NetworkResetRegistry.Register(NightmareTradeOpenPatch.Reset);
             NetworkResetRegistry.Register(ClientSaveBridge.Reset);
             NetworkResetRegistry.Register(DroppedItemIdentifier.ClearRegistry);
             NetworkResetRegistry.Register(DialogOutcomeIndexPatch.ResetCounter);
@@ -280,6 +281,8 @@ namespace DWMPHorde
             NetworkResetRegistry.Register(NightShadowsRateLimit.Reset);
             NetworkResetRegistry.Register(PeerShadows.Reset);
             NetworkResetRegistry.Register(NightmareDarkDayAuthorityPatch.Reset);
+            NetworkResetRegistry.Register(NightmareClockHold.Reset);
+            NetworkResetRegistry.Register(HardNightPartySpawn.Reset);
             NetworkResetRegistry.Register(SessionSettings.ResetToLocal);
             NetworkResetRegistry.Register(PlayerAnimLibraryPatch.Reset);
             NetworkResetRegistry.Register(ClientRandomEventGate.Reset);
@@ -329,6 +332,7 @@ namespace DWMPHorde
             NetworkResetRegistry.Register(ClientOwnTrapTriggers.Reset);
             NetworkResetRegistry.Register(() => (Network as LanNetworkManager)?.WorldFxHandlers?.ClearHeldClaims());
             NetworkResetRegistry.Register(ContainerDropItemPatch.Reset);
+            NetworkResetRegistry.Register(NightmareContainerOpenPatch.Reset);
             NetworkResetRegistry.Register(EpilogueNetHandlers.EpilogueCredits.Reset);
             // A host lost mid-share must not leave the client black and locked.
             NetworkResetRegistry.Register(ChapterWaitScreen.Release);

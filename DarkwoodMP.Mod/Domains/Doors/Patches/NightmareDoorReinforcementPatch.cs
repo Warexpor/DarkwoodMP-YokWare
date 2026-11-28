@@ -30,13 +30,22 @@ namespace DWMPHorde.Patches
 
         private static void Postfix(Door __state)
         {
-            if (__state == null || __state.type != ReinforcedDoor)
+            if (__state == null)
                 return;
-            BarricadeSyncHelpers.SendBarricadeEvent(__state.transform.position, 0, BarricadeAction.Reinforced,
-                __state.barricadeHealth, __state.playerBarricade, __state.health, reinforcedBaseHealth: __state.baseHealth);
+            if (__state.type == ReinforcedDoor)
+            {
+                BarricadeSyncHelpers.SendBarricadeEvent(__state.transform.position, 0, BarricadeAction.Reinforced,
+                    __state.barricadeHealth, __state.playerBarricade, __state.health, reinforcedBaseHealth: __state.baseHealth);
+            }
+            else if (__state.baseHealth >= 101 && __state.baseHealth <= 105)
+            {
+                BarricadeSyncHelpers.SendBarricadeEvent(__state.transform.position, 0, BarricadeAction.Damaged,
+                    __state.barricadeHealth, __state.playerBarricade, __state.health, reinforcedBaseHealth: __state.baseHealth);
+            }
         }
 
         internal static int BaseHealthForWire(Door door)
-            => InstalledGame.IsNightmare && door.type == ReinforcedDoor ? door.baseHealth : 0;
+            => InstalledGame.IsNightmare && (door.type == ReinforcedDoor || (door.baseHealth >= 101 && door.baseHealth <= 105))
+                ? door.baseHealth : 0;
     }
 }

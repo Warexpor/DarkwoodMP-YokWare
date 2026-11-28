@@ -1,6 +1,7 @@
 using System;
 using System.Globalization;
 using DWMPHorde.Logging;
+using HarmonyLib;
 using Steamworks;
 
 namespace DWMPHorde.Networking.Steam
@@ -34,7 +35,10 @@ namespace DWMPHorde.Networking.Steam
             {
                 _owned = SteamUtils.GetAppID().m_AppId == SteamCoopTransport.DarkwoodAppId;
                 if (_owned)
+                {
+                    Core.useSteam = true;
                     ModLog.Event(LogCat.Network, "Reoccurring Nightmare: initialized Steamworks for YokWare.");
+                }
                 return _owned;
             }
             finally
@@ -43,6 +47,8 @@ namespace DWMPHorde.Networking.Steam
                     SteamAPI.Shutdown();
             }
         }
+
+        internal static bool OwnsSteam => _owned;
 
         internal static void PumpCallbacks()
         {
@@ -56,6 +62,18 @@ namespace DWMPHorde.Networking.Steam
                 return;
             _owned = false;
             SteamAPI.Shutdown();
+        }
+    }
+
+    [HarmonyPatch(typeof(SteamManager), "get_Initialized")]
+    internal static class NightmareSteamInitializedPatch
+    {
+        private static bool Prepare() => InstalledGame.NightmareCoopEnabled;
+
+        private static void Postfix(ref bool __result)
+        {
+            if (!__result && NightmareSteamRuntime.OwnsSteam)
+                __result = true;
         }
     }
 }

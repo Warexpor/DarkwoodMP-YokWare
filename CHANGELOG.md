@@ -3,8 +3,100 @@
 ## Versioning
 
 The current product line is `0.9.x`. The product version is
-**0.9.5-RO**. The current Horde wire protocol is **81**. Every install in a session
+**0.9.6**. The current Horde wire protocol is **82**. Every install in a session
 needs the same DLL; the protocol is checked on join.
+
+## 0.9.6 — Reoccurring Nightmare v1.1g native co-op parity
+
+### Three-player Reoccurring Nightmare pilot verification fixes
+
+- Fixed eight Harmony target/transpiler mismatches surfaced on live Reoccurring
+  Nightmare v1.1g startup (`Flame.onCollideWith`, `Door.init`,
+  `WorldGrid.occupyGNodes` 5-parameter overload, `Character.getHit` 9-parameter
+  overload, `Player.isInSight` 3-parameter overload, `CharBase.displayMessage`
+  virtual call in `Item.openInventory`, and property/base-type lookups for
+  `WhereAmI.bigLocation`, `Core.forbidInputs`, and `CharBase.isInside`),
+  bringing live RN v1.1g startup to 699/699 patch classes applied with 0
+  critical and 0 optional failures.
+- Fixed a night-event state desync (`DESYNC Night e3`) where clients receiving
+  `ScenarioSync` after a `TimeSync` nightfall edge did not call
+  `NightScenario.setMe()` to clear prefab-baked `started`/`startedToday` flags
+  (`NightNetHandlers.Scenario`).
+
+### Campaign, saves, and slots
+
+- Reoccurring Nightmare campaign rules (difficulty, modes, daily mutator,
+  workbench variants, Mutator 3 skill-tree shuffle seed, and campaign one-shots)
+  now live in a dedicated scoped checkpoint (`dwmp_nightmare.json`) separated
+  from each player's personal Dark Substance / Syringe B progress (`int2`) and
+  personal shadow hint state (`NightmareCampaign`, `NightmareCheckpoint`,
+  `NightmareCampaignPolicy`).
+- ManualSaves slots save and restore each slot's scoped Reoccurring Nightmare
+  checkpoint atomically before profile rewrite and scene load (`SaveSlots`,
+  `AddOnApi`).
+- Fresh joiners initialize Reoccurring Nightmare starting lives using the
+  overhaul's mode precedence (Hardcore, Nightmare, Supernature, Expanded World,
+  Gung-ho, Ironman, True Ironman, and Mutator 9), while returning characters
+  preserve zero lives and restored skills outside `progressionSkills`
+  (`enemyOfTheForest`, `electrician`, `cook`) (`ClientStateBackup.Restore`).
+- Reoccurring Nightmare's level-4 dream chance now honors the shared party
+  level-5 dream slot so a level-4 player cannot trigger a second level-5 dream
+  after the party has already played it (`SkillsMenuLevelDreamPatch`).
+
+### World, locations, containers, and traders
+
+- First-enter location mutations, actor-scoped `Location.enter` branches (such
+  as table-leg durability drain), 8684 padlock story spawns, Wolfman dropped-item
+  theft, Metal Cabinet lock removal tombstones, distance culling across split
+  players, and outside-pad/Doctor's House return clock jumps (+51 / 800 / 880)
+  are now host-authoritative (`NightmareLocationEnterPatch`,
+  `NightmareLocationCullPatch`, `NightmarePadlockStoryPatch`,
+  `NightmareReturnClockPatch`, `NightmareWolfmanTheftPatch`,
+  `NightmareCabinetUnlock`).
+- Nav Markers and Border Markers (`Items/Meat_marker`) route through map sync
+  instead of generic world-item pickup replication (`NightmareMapMarkers`).
+- Container first-open rolls, capacity changes, trader lazy stock initialization
+  (Cripple and Chapter 2 Doctor), and extra item state (recipe tags, quality,
+  uses, modifiers, and mounted flashlight charge) now travel across container,
+  trade, drop, death-bag, and character-backup paths (`NightmareContainerOpenPatch`,
+  `NightmareTradeOpenPatch`, `NightmareItemExtras`, `InvItemTransferApply`).
+- Door and window hit actor attribution and deduplicated reinforcement options
+  preserve overhaul melee/sprint rules and menu layout
+  (`NightmareWorldHitActorPatch`, `NightmareConstructionOptionsPatch`).
+
+### Combat, night events, clock, and weather
+
+- Intentional Reoccurring Nightmare clock holds (Navigator skill, qualifying
+  mushrooms, and Mutator 8 streak `timeFreeze`) now hold the host shared clock
+  and pause hard-night spawns for the party without affecting personal holds
+  such as the Wolf's trap (`NightmareClockHold`, `HostSharedClockPatch`,
+  `NightSpawnFlagPatch`).
+- Talking Tree burning-villager spawns (`waitToSpawnCharacter`), Sow kill
+  villager ambushes (`Flags.setFlag`), Weak Oven Nights (`HardNightPartySpawn`),
+  `WormsSpawner` night mushrooms and gas, Dark Day encounters when host and
+  clients are both outdoors, and Wolfman night departure visibility now run
+  authoritatively on the host across all eligible players and hideouts
+  (`NightmareWaitToSpawnCharacterPatch`, `NightmareSowKillPatch`,
+  `NightmareWormsSpawnerPatch`, `NightmareDarkDayAuthorityPatch`,
+  `NightmareWolfmanDeparturePatch`).
+- Fixed reversed `attackPlayer` / `canSpawnInside` parameter positions in
+  `NightmareNightPopulation` and `NightmareDailySpawnPatch`, and synchronized
+  profile day, step interval, baseline clock snapshots, Supernature seventh-day
+  hunger, and dawn healing thresholds (`WorldWeatherTimeNetHandlers`).
+- Synchronized poisoned enemy health-bar tint, Swamper non-jumping 1.5x melee
+  damage, Nightmare/Mutator 12 smell ranges, Supernature Rabbit contact bites
+  and client loot suppression, Feeder Swamper ambushes, Lure difficulty/size
+  drain, explosion 0.70x scaling and Mutator 14 speed/durability drain,
+  Third-Eye 451f light exclusion and Hardened Torch 1.6x radius, shotgun
+  per-pellet cut rolls, RN footstep / silenced-firearm AI alert ranges,
+  flaming torch ignition and pitchfork pinning on client melee hits, RN throw
+  distance/velocity/upgraded-knife bonuses, partial door reinforcement
+  (101–105), Dark Day Forest Spirit flee/expiry, peer shadow far-swipe/day-end/
+  dream cleanup, EMP blackout durations, Kamikaze death spores, enemy barks,
+  client Hunter's Cottage / WhereAmI / Door / Window / Padlock / Dream-wake /
+  Ch2 bunker / WorldGrid / Character.init / Flare / ShadowArmor / Flame client
+  RNG guards, Sap Staff Loot Share exclusion, Piotrek/key trade consequences,
+  Chapter 2 Tank chase interaction gates, and Nightmare ChomperBlack chase music.
 
 ## 0.9.5-RO — Reoccurring Nightmare co-op playtest
 

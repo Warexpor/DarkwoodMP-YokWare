@@ -125,6 +125,7 @@ namespace DWMPHorde.Patches
             if (!sc.immortal && spawner != null && spawner.shadowsPaused)
                 return;
             if ((Core.isDay() && !(ctrl.IsDarkDay && NightmareDarkDayAuthorityPatch.AllowsDaytimeShadows()))
+                || (InstalledGame.IsNightmare && Singleton<Dreams>.Instance != null && Singleton<Dreams>.Instance.dreaming)
                 || ctrl.OwnerGone() || (!sc.immortal && spawner != null && spawner.shadowsRemove))
             {
                 Die(sc);
@@ -204,8 +205,16 @@ namespace DWMPHorde.Patches
             }
             sensor.attackerTransform = sc.transform;
             sensor.type = MeleeSensor.MeleeSensorType.character;
-            sensor.damage = sc.damage;
-            sensor.onHit = (meleeSensorDelegate)Delegate.Combine(sensor.onHit, (meleeSensorDelegate)(() => sc.alreadyHitPlayer = true));
+            int dmg = sc.damage;
+            if (InstalledGame.IsNightmare && Core.trueDistance(sc.transform.position, ctrl.TargetProxy.position) > 500f)
+                dmg = 3;
+            sensor.damage = dmg;
+            sensor.onHit = (meleeSensorDelegate)Delegate.Combine(sensor.onHit, (meleeSensorDelegate)(() =>
+            {
+                sc.alreadyHitPlayer = true;
+                if (InstalledGame.IsNightmare && Core.isDay() && UnityEngine.Random.Range(0f, 1f) < 0.25f)
+                    Die(sc);
+            }));
         }
 
         /// <summary>Vanilla die, counting down the owner's wave instead of the host's.</summary>
@@ -351,10 +360,20 @@ namespace DWMPHorde.Patches
             Singleton<Controller>.Instance.Invoke(delegate
             {
                 for (int j = 0; j < lights.Count; j++)
-                    if (lights[j] != null)
-                        lights[j].empDisable(30f);
+                {
+                    if (lights[j] == null)
+                        continue;
+                    float empDur = 30f;
+                    if (InstalledGame.IsNightmare && UnityEngine.Random.Range(0f, 1f) < 0.2f)
+                        empDur = 40f + UnityEngine.Random.Range(0f, 15f);
+                    lights[j].empDisable(empDur);
+                }
                 if (keep != null)
+                {
+                    if (InstalledGame.IsNightmare)
+                        keep.empDisable(4f);
                     keep.enable();
+                }
             }, 8f, timeScaleDependent: true);
             return false;
         }

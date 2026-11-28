@@ -49,6 +49,11 @@ namespace DWMPHorde.Networking
             {
                 // A client's copy of the stock is never the truth (its trades come as TradeCommit).
                 _net.SuppressRelay();
+                if (msg.OpenRequestId > 0)
+                {
+                    NightmareTradeOpenPatch.HandleOpenRequest(_net, msg);
+                    return;
+                }
                 ModRuntime.LegacyInfo(
                     $"[TradeSync] ignored stock copy from p{_net.CurrentReceivePlayerId} for '{msg.NpcName}'");
                 return;
@@ -56,7 +61,14 @@ namespace DWMPHorde.Networking
 
             // Clients apply host-authoritative snapshots (join bulk + live fan-out).
             if (_net.Role == NetworkRole.Client)
+            {
+                if (msg.OpenRequestId < 0)
+                {
+                    NightmareTradeOpenPatch.CancelOpen(-msg.OpenRequestId);
+                    return;
+                }
                 TradeInventorySync.Handle(msg);
+            }
         }
 
         /// <summary>Queue absolute trader stock until the NPC exists in the scene.</summary>

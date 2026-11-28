@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using DWMPHorde.Logging;
+using DWMPHorde.Networking;
 using UnityEngine;
 
 namespace DWMPHorde.Patches
@@ -23,6 +24,8 @@ namespace DWMPHorde.Patches
             /// <summary>The taken copy (vanilla items of one type differ in wear and ammo).</summary>
             public float Durability;
             public int Ammo;
+            public NightmareItemExtras Extras;
+            public string[] Upgrades;
         }
 
         private static readonly Dictionary<Sync.WorldPhysicsSyncService.PosNameKey, Entry> _pending =
@@ -35,7 +38,8 @@ namespace DWMPHorde.Patches
         }
 
         internal static void Record(float x, float y, float z, string objectName,
-            string itemType, int amount, int preCount, string recipeFor = null, float durability = -1f, int ammo = 0)
+            string itemType, int amount, int preCount, string recipeFor = null, float durability = -1f, int ammo = 0,
+            NightmareItemExtras extras = default, string[] upgrades = null)
         {
             if (string.IsNullOrEmpty(objectName) || string.IsNullOrEmpty(itemType) || amount <= 0)
                 return;
@@ -46,39 +50,15 @@ namespace DWMPHorde.Patches
                 Amount = amount,
                 PreCount = preCount,
                 Durability = durability,
-                Ammo = ammo
+                Ammo = ammo,
+                Extras = extras,
+                Upgrades = upgrades
             };
         }
 
         internal static void Clear(float x, float y, float z, string objectName)
         {
             _pending.Remove(Key(x, y, z, objectName));
-        }
-
-        /// <summary>Take pending once; returns false if none.</summary>
-        internal static bool TryTake(float x, float y, float z, string objectName,
-            out string itemType, out int amount, out int preCount, out string recipeFor,
-            out float durability, out int ammo)
-        {
-            var k = Key(x, y, z, objectName);
-            if (_pending.TryGetValue(k, out Entry e))
-            {
-                _pending.Remove(k);
-                itemType = e.ItemType;
-                recipeFor = e.RecipeFor;
-                amount = e.Amount;
-                preCount = e.PreCount;
-                durability = e.Durability;
-                ammo = e.Ammo;
-                return true;
-            }
-            itemType = null;
-            recipeFor = null;
-            amount = 0;
-            preCount = -1;
-            durability = -1f;
-            ammo = 0;
-            return false;
         }
 
         internal static void Reset()
@@ -90,7 +70,8 @@ namespace DWMPHorde.Patches
         // --- GUID drop claim pending (DroppedItemPickup host-auth) ---
 
         internal static void RecordGuid(string guid, string itemType, int amount, int preCount,
-            string recipeFor = null, float durability = -1f, int ammo = 0)
+            string recipeFor = null, float durability = -1f, int ammo = 0,
+            NightmareItemExtras extras = default, string[] upgrades = null)
         {
             if (string.IsNullOrEmpty(guid) || string.IsNullOrEmpty(itemType) || amount <= 0)
                 return;
@@ -101,7 +82,9 @@ namespace DWMPHorde.Patches
                 Amount = amount,
                 PreCount = preCount,
                 Durability = durability,
-                Ammo = ammo
+                Ammo = ammo,
+                Extras = extras,
+                Upgrades = upgrades
             };
         }
 
@@ -111,34 +94,15 @@ namespace DWMPHorde.Patches
             _pendingGuid.Remove(guid);
         }
 
-        internal static bool TryTakeGuid(string guid, out string itemType, out int amount,
-            out int preCount, out string recipeFor, out float durability, out int ammo)
+        internal static bool TryRefundIfPendingGuid(string guid, string reason)
         {
             if (!string.IsNullOrEmpty(guid) && _pendingGuid.TryGetValue(guid, out Entry e))
             {
                 _pendingGuid.Remove(guid);
-                itemType = e.ItemType;
-                recipeFor = e.RecipeFor;
-                amount = e.Amount;
-                preCount = e.PreCount;
-                durability = e.Durability;
-                ammo = e.Ammo;
+                Refund(e.ItemType, e.Amount, e.PreCount, reason, e.RecipeFor, e.Durability, e.Ammo, e.Extras, e.Upgrades);
                 return true;
             }
-            itemType = null;
-            recipeFor = null;
-            amount = 0;
-            preCount = -1;
-            durability = -1f;
-            ammo = 0;
             return false;
-        }
-
-        internal static void TryRefundIfPendingGuid(string guid, string reason)
-        {
-            if (!TryTakeGuid(guid, out string type, out int amt, out int pre, out string recipeFor, out float dur, out int ammo))
-                return;
-            Refund(type, amt, pre, reason, recipeFor, dur, ammo);
         }
 
         /// <summary>
@@ -146,7 +110,8 @@ namespace DWMPHorde.Patches
         /// <paramref name="recipeFor"/> non-empty: the item is that recipe (live type "recipe").
         /// </summary>
         internal static void Refund(string itemType, int amount, int preCount, string reason,
-            string recipeFor = null, float durability = -1f, int ammo = 0)
+            string recipeFor = null, float durability = -1f, int ammo = 0,
+            NightmareItemExtras extras = default, string[] upgrades = null)
         {
             if (string.IsNullOrEmpty(itemType) || amount <= 0)
                 return;
@@ -160,7 +125,7 @@ namespace DWMPHorde.Patches
                 string wireType = isRecipe ? recipeFor : itemType;
                 int totalNow = ContainerSyncHelpers.CountPlayerItem(wireType, isRecipe);
                 int toRemove = preCount >= 0
-                    ? Math.Max(0, totalNow - preCount)
+                    ? Math.Min(amount, Math.Max(0, totalNow - preCount))
                     : amount;
                 if (toRemove <= 0)
                 {
@@ -171,7 +136,7 @@ namespace DWMPHorde.Patches
                 }
 
                 int removed = ContainerSyncHelpers.RemoveGrantedFromPlayer(
-                    wireType, isRecipe, Math.Min(toRemove, totalNow), durability, ammo);
+                    wireType, isRecipe, Math.Min(toRemove, totalNow), durability, ammo, extras, upgrades);
 
                 ModLog.Event(LogCat.World,
                     "[WorldPickup] refunded " + (isRecipe ? "recipe:" : "") + wireType + " x" + removed
@@ -191,11 +156,14 @@ namespace DWMPHorde.Patches
         }
 
         /// <summary>Lost race: consume pending + refund once.</summary>
-        internal static void TryRefundIfPending(float x, float y, float z, string objectName, string reason)
+        internal static bool TryRefundIfPending(float x, float y, float z, string objectName, string reason)
         {
-            if (!TryTake(x, y, z, objectName, out string type, out int amt, out int pre, out string recipeFor, out float dur, out int ammo))
-                return;
-            Refund(type, amt, pre, reason, recipeFor, dur, ammo);
+            var key = Key(x, y, z, objectName);
+            if (!_pending.TryGetValue(key, out Entry e))
+                return false;
+            _pending.Remove(key);
+            Refund(e.ItemType, e.Amount, e.PreCount, reason, e.RecipeFor, e.Durability, e.Ammo, e.Extras, e.Upgrades);
+            return true;
         }
     }
 }

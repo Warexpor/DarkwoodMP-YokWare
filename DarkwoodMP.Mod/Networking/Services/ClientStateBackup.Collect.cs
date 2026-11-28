@@ -66,6 +66,12 @@ namespace DWMPHorde.Networking
             data.HotbarUpgrades = player.hotbarUpgrades;
             data.InventoryUpgrades = player.inventoryUpgrades;
             data.Lives = player.lifes;
+            if (InstalledGame.IsNightmare)
+            {
+                data.NightmareSyringeProgress = NightmareCampaignPolicy.ValidSyringeProgress(Core.currentProfile?.int2);
+                data.NightmareNightShadows = player.skills?.NightShadows;
+                data.NightmareShadowHint = NightmareCampaign.CaptureShadowHint();
+            }
             data.Saturation = player.saturation;
             data.FedToday = player.fedToday;
             data.LastTimeAte = player.lastTimeAte;
@@ -307,6 +313,7 @@ namespace DWMPHorde.Networking
                 Amount = hasAmmo ? item.ammo : item.amount,
                 IsRecipe = item.isRecipe,
                 RecipeFor = item.recipeFor,
+                NightmareExtras = InvItemTransferApply.CaptureExtras(item),
                 ShouldBeActive = item.shouldBeActive,
                 Upgrades = upgrades,
                 TimeDeactivated = item.timeDeactivated

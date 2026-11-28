@@ -12,6 +12,7 @@ namespace DWMPHorde.Patches
     public static class GeneratorSkillPatch
     {
         private const float ElectricianModifier = 0.5f; // vanilla PlayerSkills.Electrician
+        private const float NightmareElectricianModifier = 0.8f;
 
         private static void Prefix(out float __state)
         {
@@ -19,11 +20,12 @@ namespace DWMPHorde.Patches
             Player host = Player.Instance;
             if (host == null || !NetGuard.Host(out LanNetworkManager net))
                 return;
+            float electrician = InstalledGame.IsNightmare ? NightmareElectricianModifier : ElectricianModifier;
             float best = host.electricityModifier;
             foreach (var proxy in net.GetAllProxies())
             {
-                if (proxy != null && proxy.RemoteSkills.Contains("electrician") && ElectricianModifier < best)
-                    best = ElectricianModifier;
+                if (proxy != null && proxy.RemoteSkills.Contains("electrician") && electrician < best)
+                    best = electrician;
             }
             if (best == host.electricityModifier)
                 return;

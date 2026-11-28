@@ -25,6 +25,11 @@ namespace DWMPHorde.Networking
             if (!_net.RemoteProxies.TryGetValue(playerId, out var proxy)) return;
             Transform proxyT = proxy.transform;
             float range = running ? 350f : 150f;
+            if (InstalledGame.IsNightmare)
+            {
+                bool flatFoot = proxy.RemoteSkills.Contains("lessHealth1");
+                range = running ? (flatFoot ? 450f : 350f) : 90f;
+            }
             // Vanilla Player footsteps alert nobody while invisible (chameleon / ninja), and a
             // walking step alerts nobody while aiming (Player FootHitGround: !aiming && !invisible).
             bool aiming = _net.RemotePlayers.TryGetValue(playerId, out RemotePlayerState st) && st.Aiming;

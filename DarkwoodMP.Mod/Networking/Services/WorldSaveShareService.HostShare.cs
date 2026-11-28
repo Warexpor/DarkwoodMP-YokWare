@@ -113,7 +113,20 @@ namespace DWMPHorde.Networking
                 ModLog.Event(LogCat.Save, "World share during the host's dream: the save taken going in, no new save");
             bool forceForConsistency = !waitForGameSave && hasAnyFiles && !midDream
                 && OnDiskSavPairNeedsForceSave(savPath, savsPath);
-            if (((waitForGameSave && !midDream) || forceForConsistency) && Singleton<SaveManager>.Instance != null)
+            bool useIronmanCheckpoint = hasAnyFiles && !Patches.ChapterTransitionHelpers.IsChapterTransitionActive
+                && WorldSaveGuards.GetExtraCheckpointBlockReason() != null;
+            if (useIronmanCheckpoint && (!File.Exists(savPath) || !File.Exists(savsPath)
+                || OnDiskSavPairNeedsForceSave(savPath, savsPath)))
+            {
+                ProgressText = WorldSharePolicy.FormatShareFailure("the Nightmare Ironman checkpoint is incomplete");
+                _net.StatusText = ProgressText;
+                SendShare(target, NetMessageType.WorldSaveEnd,
+                    w => new WorldSaveEndMessage { Success = false }.Serialize(w));
+                FinishHostShare(gen, runAfter: true);
+                yield break;
+            }
+            if (!useIronmanCheckpoint && ((waitForGameSave && !midDream) || forceForConsistency)
+                && Singleton<SaveManager>.Instance != null)
             {
                 ModLog.Event(LogCat.Save, waitForGameSave
                     ? "Post-worldgen/resend share: force-saving once"
@@ -355,8 +368,7 @@ namespace DWMPHorde.Networking
             };
             if (InstalledGame.IsNightmare && Core.currentProfile != null)
             {
-                begin.NightmareOptions = Sync.NightmareCampaign.CaptureProfile(Core.currentProfile);
-                Sync.NightmareCampaign.CapturePreferences(ref begin.NightmareOptions);
+                begin.NightmareOptions = Sync.NightmareCampaign.CaptureForHost(Core.currentProfile, begin.CampaignId);
             }
             int totalChunks = 0;
             for (int i = 0; i < files.Count; i++)

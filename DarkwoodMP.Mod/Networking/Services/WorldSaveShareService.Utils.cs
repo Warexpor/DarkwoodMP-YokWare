@@ -54,10 +54,10 @@ namespace DWMPHorde.Networking
         /// <see cref="FileNames"/>). Opened share-friendly so a reader never trips a sharing
         /// violation against the game's own handle; throws if any present file cannot be read.
         /// </summary>
-        private static List<KeyValuePair<string, byte[]>> ReadSaveSetSnapshot(string profDir)
+        private static List<KeyValuePair<string, byte[]>> ReadSaveSetSnapshot(string profDir, bool includeLocal = false)
         {
             var result = new List<KeyValuePair<string, byte[]>>(FileNames.Length);
-            foreach (string name in FileNames)
+            foreach (string name in includeLocal ? LocalSaveFileNames() : FileNames)
             {
                 string path = Path.Combine(profDir, name);
                 if (!File.Exists(path))

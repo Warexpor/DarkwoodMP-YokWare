@@ -35,8 +35,22 @@ namespace DWMPHorde.Patches
         /// <summary>Client: the host saw a story function happen to this player.</summary>
         internal static void ApplyPlayerSpecial(LanNetworkManager net, PlayerSpecialMessage msg)
         {
+            if (NightmareClockHold.HandleClientMessage(net, msg.Method))
+                return;
             if (net.Role == NetworkRole.Host || Player.Instance == null)
                 return;
+            if (InstalledGame.IsNightmare && net.CurrentReceivePlayerId == net.HostPlayerId
+                && msg.Method?.StartsWith(NightmareContainerOpenPatch.MessagePrefix, System.StringComparison.Ordinal) == true)
+            {
+                Player.Instance.displayMessage(msg.Method.Substring(NightmareContainerOpenPatch.MessagePrefix.Length));
+                return;
+            }
+            if (InstalledGame.IsNightmare && net.CurrentReceivePlayerId == net.HostPlayerId
+                && msg.Method?.StartsWith(NightmareEnemyBarkPatch.PrefixTag, System.StringComparison.Ordinal) == true)
+            {
+                NightmareEnemyBarkPatch.ApplyClientBark(msg.Method);
+                return;
+            }
             if (msg.Method != null && msg.Method.StartsWith(AuraShakePrefix, System.StringComparison.Ordinal))
             {
                 string[] parts = msg.Method.Substring(AuraShakePrefix.Length).Split(':');
@@ -53,6 +67,18 @@ namespace DWMPHorde.Patches
             }
             switch (msg.Method)
             {
+                case NightmareLocationEnterPatch.DrainTableLegs:
+                    if (InstalledGame.IsNightmare && net.CurrentReceivePlayerId == net.HostPlayerId)
+                        Player.Instance.special_drainAllTableLegDurability();
+                    break;
+                case HardNightPartySpawn.WeakOvenWarningMethod:
+                    if (InstalledGame.IsNightmare && net.CurrentReceivePlayerId == net.HostPlayerId)
+                        HardNightPartySpawn.ShowLocalWeakOvenWarning();
+                    break;
+                case ExplosionFriendlyFirePatch.NightmareBlastMutator14Method:
+                    if (InstalledGame.IsNightmare && net.CurrentReceivePlayerId == net.HostPlayerId)
+                        ExplosionFriendlyFirePatch.ApplyLocalMutator14BlastDrain();
+                    break;
                 case CombatMusicSync.On:
                 case CombatMusicSync.Off:
                     // Vanilla's combat music follows the creatures chasing this player; those run

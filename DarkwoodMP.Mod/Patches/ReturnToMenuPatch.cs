@@ -22,6 +22,11 @@ namespace DWMPHorde.Patches
             LanNetworkManager net = ModRuntime.Network;
             if (net == null || net.Role == NetworkRole.Offline)
                 return;
+            if (InstalledGame.IsNightmare && Core.currentProfile?.dead == true)
+            {
+                net.StopNetwork();
+                return;
+            }
 
             if (net.Role == NetworkRole.Host)
             {

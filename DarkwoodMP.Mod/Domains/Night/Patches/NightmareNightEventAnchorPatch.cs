@@ -110,4 +110,52 @@ namespace DWMPHorde.Patches
                 throw new InvalidOperationException($"Reoccurring Nightmare night event hook {replacement} matched {count}, expected {expected}.");
         }
     }
+
+    /// <summary>
+    /// NIGHT-25: Wolfman night departure checks whether any living player in the hideout
+    /// has line of sight to him, not only the host.
+    /// </summary>
+    [HarmonyPatch(typeof(NightScenario), nameof(NightScenario.fireEvent))]
+    internal static class NightmareWolfmanDeparturePatch
+    {
+        private static bool Prepare() => InstalledGame.NightmareCoopEnabled;
+
+        private static bool AnyPlayerSeesWolf(Player host, Transform wolf, bool canBeFarAway, int radius)
+        {
+            if (host != null && host.isInSight(wolf, canBeFarAway, radius))
+                return true;
+            if (wolf == null || !NetGuard.ConnectedHost(out LanNetworkManager net))
+                return false;
+            float maxDist = radius > 0 ? radius : (canBeFarAway ? 1200f : 600f);
+            foreach (RemotePlayerProxy proxy in net.GetAllProxies())
+            {
+                if (proxy == null || !net.IsPeerReadyForGameplay(proxy.PlayerId)
+                    || proxy.CachedCharBase?.alive != true || DeathStateTracker.IsRemoteNightDead(proxy.PlayerId))
+                    continue;
+                if (Core.trueDistance(proxy.transform.position, wolf.position) <= maxDist)
+                    return true;
+            }
+            return false;
+        }
+
+        private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
+        {
+            var code = new List<CodeInstruction>(instructions);
+            MethodInfo isInSight = AccessTools.Method(typeof(Player), nameof(Player.isInSight),
+                new[] { typeof(Transform), typeof(bool), typeof(int) });
+            MethodInfo replacement = AccessTools.Method(typeof(NightmareWolfmanDeparturePatch), nameof(AnyPlayerSeesWolf));
+            int matches = 0;
+            for (int i = 0; i < code.Count; i++)
+            {
+                if (!code[i].Calls(isInSight))
+                    continue;
+                code[i].opcode = OpCodes.Call;
+                code[i].operand = replacement;
+                matches++;
+            }
+            if (matches != 1)
+                throw new InvalidOperationException("Nightmare NightScenario.fireEvent expected 1 isInSight, found " + matches);
+            return code;
+        }
+    }
 }

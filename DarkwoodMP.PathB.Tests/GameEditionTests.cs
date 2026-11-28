@@ -93,31 +93,68 @@ public class GameEditionTests
     {
         var expected = new NightmareProfileOptions
         {
-            Present = true,
+            Version = NightmareProfileOptions.CurrentVersion,
             Flags = 0b101101,
-            Int1 = -4,
-            Int2 = 3,
-            Int3 = 1,
-            Int4 = 14,
-            Float1 = 1.25f,
-            Float2 = -0.5f,
-            Float3 = 2f,
-            Float4 = 7.5f,
-            PreferencePresence = 0b1_0011_0000_1101,
-            Preferences = Enumerable.Range(-3, NightmareProfileOptions.PreferenceCount).ToArray(),
+            Supernature = 1,
+            Mutator = 14,
+            SkillSeed = 451f,
+            PreferencePresence = (1 << 0) | (1 << 2) | (1 << 13) | (1 << 14),
+            Preferences = new int[NightmareProfileOptions.PreferenceCount],
         };
+        expected.Preferences[2] = 2;
+        expected.Preferences[13] = 1;
         var writer = new NetWriter();
         new WorldSaveBeginMessage { NightmareOptions = expected }.Serialize(writer);
         var reader = new NetReader(writer.CopyData());
         var actual = WorldSaveBeginMessage.Deserialize(reader).NightmareOptions;
-        Assert.True(actual.Present);
+        Assert.True(actual.IsValid);
         Assert.Equal(expected.Flags, actual.Flags);
-        Assert.Equal((expected.Int1, expected.Int2, expected.Int3, expected.Int4),
-            (actual.Int1, actual.Int2, actual.Int3, actual.Int4));
-        Assert.Equal((expected.Float1, expected.Float2, expected.Float3, expected.Float4),
-            (actual.Float1, actual.Float2, actual.Float3, actual.Float4));
+        Assert.Equal((expected.Supernature, expected.Mutator, expected.SkillSeed),
+            (actual.Supernature, actual.Mutator, actual.SkillSeed));
         Assert.Equal(expected.Preferences, actual.Preferences);
         Assert.Equal(expected.PreferencePresence, actual.PreferencePresence);
+        Assert.Equal(0, reader.AvailableBytes);
+    }
+
+    [Theory]
+    [InlineData(2, 3, .5f)]
+    [InlineData(1, 15, .5f)]
+    [InlineData(1, 3, float.NaN)]
+    public void InvalidNightmareCampaignIsRejected(byte version, int mutator, float seed)
+    {
+        var state = new NightmareProfileOptions
+        {
+            Version = version,
+            Mutator = mutator,
+            SkillSeed = seed,
+            Preferences = new int[NightmareProfileOptions.PreferenceCount]
+        };
+        Assert.False(state.IsValid);
+    }
+
+    [Fact]
+    public void SessionSettingsKeepCampaignIdentityForAReconnect()
+    {
+        var writer = new NetWriter();
+        new SessionSettingsMessage
+        {
+            NightmareOptions = new NightmareProfileOptions
+            {
+                Version = 1,
+                Mutator = 3,
+                SkillSeed = .625f,
+                Preferences = new int[NightmareProfileOptions.PreferenceCount]
+            },
+            NightmareCampaignId = "campaign-a",
+            NightmareChapter = 2
+        }.Serialize(writer);
+
+        var reader = new NetReader(writer.CopyData());
+        var actual = SessionSettingsMessage.Deserialize(reader);
+        Assert.True(actual.NightmareOptions.IsValid);
+        Assert.Equal(.625f, actual.NightmareOptions.SkillSeed);
+        Assert.Equal("campaign-a", actual.NightmareCampaignId);
+        Assert.Equal(2, actual.NightmareChapter);
         Assert.Equal(0, reader.AvailableBytes);
     }
 }

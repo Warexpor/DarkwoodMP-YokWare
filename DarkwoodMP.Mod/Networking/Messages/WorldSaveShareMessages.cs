@@ -1,30 +1,36 @@
 namespace DWMPHorde.Networking
 {
-    /// <summary>Reoccurring Nightmare stores run options in the game's generic profile fields.</summary>
+    /// <summary>Versioned shared Nightmare state. The local character's syringe progress lives separately.</summary>
     internal struct NightmareProfileOptions
     {
-        internal const int PreferenceCount = 13;
-        internal bool Present;
-        internal byte Flags;
-        internal int Int1, Int2, Int3, Int4;
-        internal float Float1, Float2, Float3, Float4;
-        internal int[] Preferences;
-        internal ushort PreferencePresence;
+        internal const byte CurrentVersion = 1;
+        internal const int LegacyPreferenceCount = 13;
+        internal const int PreferenceCount = 15;
+        public byte Version;
+        public byte Flags;
+        public int Supernature;
+        public int Mutator;
+        public float SkillSeed;
+        public int[] Preferences;
+        public ushort PreferencePresence;
+
+        internal bool Present => Version != 0;
+
+        internal bool IsValid => Version == CurrentVersion && (Flags & ~63) == 0
+            && (Supernature == 0 || Supernature == 1) && Mutator >= 0 && Mutator <= 14
+            && (SkillSeed == 451f || (SkillSeed >= 0f && SkillSeed <= 1f))
+            && Preferences != null && Preferences.Length == PreferenceCount
+            && (PreferencePresence & ~((1 << PreferenceCount) - 1)) == 0;
 
         internal void Write(NetWriter w)
         {
-            w.Put(Present);
+            w.Put(Version);
             if (!Present)
                 return;
             w.Put(Flags);
-            w.Put(Int1);
-            w.Put(Int2);
-            w.Put(Int3);
-            w.Put(Int4);
-            w.Put(Float1);
-            w.Put(Float2);
-            w.Put(Float3);
-            w.Put(Float4);
+            w.Put(Supernature);
+            w.Put(Mutator);
+            w.Put(SkillSeed);
             w.Put((short)PreferencePresence);
             for (int i = 0; i < PreferenceCount; i++)
                 w.Put(Preferences != null && i < Preferences.Length ? Preferences[i] : 0);
@@ -32,20 +38,16 @@ namespace DWMPHorde.Networking
 
         internal static NightmareProfileOptions Read(NetReader r)
         {
-            if (!r.GetBool())
+            byte version = r.GetByte();
+            if (version == 0)
                 return default;
             var options = new NightmareProfileOptions
             {
-                Present = true,
+                Version = version,
                 Flags = r.GetByte(),
-                Int1 = r.GetInt(),
-                Int2 = r.GetInt(),
-                Int3 = r.GetInt(),
-                Int4 = r.GetInt(),
-                Float1 = r.GetFloat(),
-                Float2 = r.GetFloat(),
-                Float3 = r.GetFloat(),
-                Float4 = r.GetFloat(),
+                Supernature = r.GetInt(),
+                Mutator = r.GetInt(),
+                SkillSeed = r.GetFloat(),
                 PreferencePresence = (ushort)r.GetShort(),
                 Preferences = new int[PreferenceCount],
             };

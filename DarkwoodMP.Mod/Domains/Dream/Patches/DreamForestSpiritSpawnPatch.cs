@@ -83,9 +83,38 @@ namespace DWMPHorde.Patches
                 PlayerTargetArbiter.Commit(component, sticky, "dreamSpiritSpawn");
             else
                 component.attackPlayer();
+            if (InstalledGame.IsNightmare && Singleton<Dreams>.Instance?.dreaming != true
+                && Core.randomGeneration && Singleton<Controller>.Instance != null
+                && Singleton<Controller>.Instance.day % 6 == 0)
+            {
+                component.speedModifier = 0.6f;
+                WaitAndDie wad = go.AddComponent<WaitAndDie>();
+                wad.longevity = 45f;
+                wad.fadeTime = 2f;
+                Vector3 fleeFrom = anchor;
+                Singleton<Controller>.Instance.waitFramesAndRun(() =>
+                {
+                    if (component == null || !component.alive)
+                        return;
+                    SpiritFov(component) = 0f;
+                    component.aggressiveness = Aggressiveness.flee;
+                    component.cowardiness = Cowardiness.always;
+                    component.runAway(fleeFrom);
+                    Singleton<Controller>.Instance?.waitFramesAndRun(() =>
+                    {
+                        if (component == null || !component.alive)
+                            return;
+                        component.speedModifier = 2f;
+                        component.runAway(fleeFrom);
+                    }, 600);
+                }, 1800);
+            }
             ModRuntime.LegacyInfo(
                 $"[DreamSpirit] spawned forestSpirit_bunkerDream near {who} stickyOwner={ownerId} at {position}");
             return false;
         }
+
+        private static readonly AccessTools.FieldRef<Character, float> SpiritFov =
+            AccessTools.FieldRefAccess<Character, float>("FOV");
     }
 }

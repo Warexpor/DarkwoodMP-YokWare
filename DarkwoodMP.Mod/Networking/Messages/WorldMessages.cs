@@ -152,6 +152,7 @@ namespace DWMPHorde.Networking
         /// descriptor (first sends and the 1 s resync); the client keeps each id's last clip.
         /// </summary>
         public const byte Flag2ClipSame = 64;
+        public const byte Flag2PoisonTint = 128;
         public bool ClipSame => (Flags2 & Flag2ClipSame) != 0;
 
         public bool Sleeping => (Flags & FlagSleeping) != 0;
@@ -164,6 +165,7 @@ namespace DWMPHorde.Networking
         public bool HasPrevClip => (Flags2 & Flag2PrevClip) != 0;
         public bool InSight => (Flags2 & Flag2InSight) != 0;
         public bool LeftRange => (Flags2 & Flag2LeftRange) != 0;
+        public bool PoisonTint => (Flags2 & Flag2PoisonTint) != 0;
 
         public Character.Behaviour PackedBehaviour
         {
@@ -978,14 +980,36 @@ namespace DWMPHorde.Networking
     public struct LockedUnlockMessage
     {
         public float PosX, PosY, PosZ;
+        public bool RemovedCabinetLock;
+        public int SaveId;
+        public string CabinetName;
+        public string Pad;
 
-        public void Serialize(NetWriter w) { w.Put(PosX); w.Put(PosY); w.Put(PosZ); }
-        public static LockedUnlockMessage Deserialize(NetReader r) => new LockedUnlockMessage
+        public void Serialize(NetWriter w)
         {
-            PosX = r.GetFloat(),
-            PosY = r.GetFloat(),
-            PosZ = r.GetFloat()
-        };
+            w.Put(PosX); w.Put(PosY); w.Put(PosZ);
+            w.Put(RemovedCabinetLock);
+            if (RemovedCabinetLock)
+            {
+                w.Put(SaveId); w.Put(CabinetName ?? ""); w.Put(Pad ?? "");
+            }
+        }
+
+        public static LockedUnlockMessage Deserialize(NetReader r)
+        {
+            var msg = new LockedUnlockMessage
+            {
+                PosX = r.GetFloat(), PosY = r.GetFloat(), PosZ = r.GetFloat(),
+                RemovedCabinetLock = r.GetBool()
+            };
+            if (msg.RemovedCabinetLock)
+            {
+                msg.SaveId = r.GetInt();
+                msg.CabinetName = r.GetString();
+                msg.Pad = r.GetString();
+            }
+            return msg;
+        }
     }
 
     public struct GameEventsFiredMessage
@@ -1142,6 +1166,7 @@ namespace DWMPHorde.Networking
         public float VelX, VelY, VelZ;
         /// <summary>Reoccurring Nightmare mounted flashlight charge, or -1 for other items.</summary>
         public float MountedLightCharge;
+        public NightmareItemExtras NightmareExtras;
 
         public void Serialize(NetWriter w)
         {
@@ -1158,6 +1183,7 @@ namespace DWMPHorde.Networking
             w.Put(ShouldBeActive);
             w.Put(VelX); w.Put(VelY); w.Put(VelZ);
             w.Put(MountedLightCharge);
+            NightmareExtras.Write(w);
         }
 
         public static DroppedItemSpawnMessage Deserialize(NetReader r)
@@ -1184,6 +1210,7 @@ namespace DWMPHorde.Networking
             msg.VelY = r.GetFloat();
             msg.VelZ = r.GetFloat();
             msg.MountedLightCharge = r.GetFloat();
+            msg.NightmareExtras = NightmareItemExtras.Read(r);
             return msg;
         }
     }
@@ -1249,6 +1276,8 @@ namespace DWMPHorde.Networking
         public string[][] ItemUpgrades;
         /// <summary>Per-entry shouldBeActive (flashlight on).</summary>
         public bool[] ShouldBeActive;
+        public float[] MountedLightCharges;
+        public NightmareItemExtras[] NightmareExtras;
         /// <summary>Died inside a location: vanilla's map marker at the location's entrance (deathDrop_marker).</summary>
         public bool HasMarker;
         public float MarkerX, MarkerY, MarkerZ;
@@ -1275,6 +1304,11 @@ namespace DWMPHorde.Networking
                 w.Put(ShouldBeActive != null && i < ShouldBeActive.Length && ShouldBeActive[i]);
             w.Put(HasMarker);
             w.Put(MarkerX); w.Put(MarkerY); w.Put(MarkerZ);
+            for (int i = 0; i < count; i++)
+            {
+                w.Put(MountedLightCharges != null && i < MountedLightCharges.Length ? MountedLightCharges[i] : -1f);
+                (NightmareExtras != null && i < NightmareExtras.Length ? NightmareExtras[i] : default).Write(w);
+            }
         }
 
         public static DeathBagSpawnMessage Deserialize(NetReader r)
@@ -1314,6 +1348,13 @@ namespace DWMPHorde.Networking
             msg.MarkerX = r.GetFloat();
             msg.MarkerY = r.GetFloat();
             msg.MarkerZ = r.GetFloat();
+            msg.MountedLightCharges = new float[count];
+            msg.NightmareExtras = new NightmareItemExtras[count];
+            for (int i = 0; i < count; i++)
+            {
+                msg.MountedLightCharges[i] = r.GetFloat();
+                msg.NightmareExtras[i] = NightmareItemExtras.Read(r);
+            }
             return msg;
         }
     }
@@ -1363,6 +1404,7 @@ namespace DWMPHorde.Networking
         /// <summary>World position after leaving the outside location.</summary>
         public float PosX, PosY, PosZ;
         public int PlayerId;
+        public bool NightmareReturn;
 
         public void Serialize(NetWriter w)
         {
@@ -1370,6 +1412,7 @@ namespace DWMPHorde.Networking
             w.Put(PosY);
             w.Put(PosZ);
             w.Put(PlayerId);
+            w.Put(NightmareReturn);
         }
 
         public static LocationExitMessage Deserialize(NetReader r) => new LocationExitMessage
@@ -1377,7 +1420,8 @@ namespace DWMPHorde.Networking
             PosX = r.GetFloat(),
             PosY = r.GetFloat(),
             PosZ = r.GetFloat(),
-            PlayerId = r.GetInt()
+            PlayerId = r.GetInt(),
+            NightmareReturn = r.GetBool()
         };
     }
 

@@ -148,7 +148,7 @@ namespace DWMPHorde.Sync
                     float landDist = toLand.magnitude;
                     if (landDist > 1f)
                     {
-                        distance = Mathf.Clamp(landDist, 10f, 370f);
+                        distance = InstalledGame.IsNightmare ? Mathf.Clamp(landDist, 50f, 800f) : Mathf.Clamp(landDist, 10f, 370f);
                         dir = toLand / landDist;
                     }
                     else if (vel.sqrMagnitude > 0.01f)
@@ -171,7 +171,24 @@ namespace DWMPHorde.Sync
                 // Always rebuild from distance + land dir so peer arc matches thrower formula.
                 // (Live packet vel can disagree after drag/one-frame capture and looked "weaker".)
                 float initV = ti != null ? ti.initialVelocity : 0f;
-                float expectedSpeed = initV > 0f ? initV : distance * 2.5f;
+                float expectedSpeed;
+                if (InstalledGame.IsNightmare)
+                {
+                    if (initV > 0f)
+                    {
+                        float rnFactor = msg.Recoverable ? 1.5f
+                            : (msg.ItemType == "molotov" || msg.ItemType == "stone") ? 1.2f : 1.05f;
+                        expectedSpeed = initV * rnFactor;
+                    }
+                    else
+                    {
+                        expectedSpeed = distance * 3.5f;
+                    }
+                }
+                else
+                {
+                    expectedSpeed = initV > 0f ? initV : distance * 2.5f;
+                }
                 // Prefer packet speed when close to vanilla expected (thrower authority);
                 // otherwise force exact formula so both sides share the same kick.
                 float pktSpeed = vel.magnitude;
@@ -206,6 +223,20 @@ namespace DWMPHorde.Sync
                     ti.objectThatSpawnedMe = proxyT;
                     // flyTime = distance/150; lands when near landTarget OR time > flyTime.
                     ti.setFallSpeed(distance);
+                    if (InstalledGame.IsNightmare && msg.Recoverable)
+                    {
+                        go.transform.localScale *= 1.6f;
+                        if (!visualOnly && msg.Upgrades != null)
+                        {
+                            for (int ui = 0; ui < msg.Upgrades.Length; ui++)
+                            {
+                                if (msg.Upgrades[ui] == "itemUpgrade_sharper")
+                                    ti.damage += 6;
+                                else if (msg.Upgrades[ui] == "itemUpgrade_shovel_doubleEdge")
+                                    ti.damage += 16;
+                            }
+                        }
+                    }
                 }
 
                 // Drop any free-body interp that already latched onto this GO by name.

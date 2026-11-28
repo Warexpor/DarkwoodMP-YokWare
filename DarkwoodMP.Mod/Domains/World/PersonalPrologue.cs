@@ -452,7 +452,7 @@ namespace DWMPHorde.Sync
         /// is only written once the character has some progress, so a player who finished the
         /// prologue and left at once would otherwise count as new again and replay it.
         /// </summary>
-        private const string KnownSuffix = ".known";
+        internal const string KnownSuffix = ".known";
 
         private static void MarkKnown()
         {

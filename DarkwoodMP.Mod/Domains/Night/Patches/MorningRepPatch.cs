@@ -107,8 +107,14 @@ namespace DWMPHorde.Patches
 
                 NPC trader = HostAwayMorning.MorningTrader;
                 bool traderRep = trader != null && flags != null && !flags.isFlagTrue("talkingTree_burnt");
-                int repGain = traderRep && !fallen ? MorningRewardTable.ReputationFor(loc) : 0;
-                string traderName = traderRep ? trader.name : string.Empty;
+                bool vigilant = InstalledGame.IsNightmare && proxy.RemoteSkills.Contains("vigilant");
+                int repGain = 0;
+                if (traderRep && (!fallen || vigilant))
+                    repGain = MorningRewardTable.ReputationFor(loc);
+                else if (InstalledGame.IsNightmare && day == 1 && !fallen && trader != null
+                    && trader.name.IndexOf("wolf", System.StringComparison.OrdinalIgnoreCase) >= 0)
+                    repGain = Core.currentProfile != null && (int)Core.currentProfile.difficulty > 0 ? 30 : 40;
+                string traderName = traderRep || repGain > 0 ? (trader != null ? trader.name : string.Empty) : string.Empty;
                 var msg = new MorningRewardMessage
                 {
                     Day = day,
@@ -390,6 +396,13 @@ namespace DWMPHorde.Patches
                 return;
             MorningRewardFanOutPatch.ArmForNewMorning();
             DeathStateTracker.HostReleaseNightDeadAtMorning("startDay");
+            if (InstalledGame.NightmareCoopEnabled && NetGuard.ConnectedHost(out _)
+                && Core.currentProfile != null && Core.currentProfile.int4 == 1 && Core.currentProfile.chapter < 2)
+            {
+                Flags flags = Singleton<Flags>.Instance;
+                if (flags != null && flags.isFlagTrue("wolf_killed"))
+                    flags.setFlag("wolf_killed", false);
+            }
         }
     }
 }

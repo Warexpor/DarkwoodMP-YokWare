@@ -180,7 +180,8 @@ namespace DWMPHorde.Networking
                     IsRecipe = isRecipe,
                     Upgrades = Sync.InvItemUpgradeWire.CollectNames(item),
                     ShouldBeActive = item.shouldBeActive,
-                    MountedLightCharge = Sync.InvItemTransferApply.MountedLightCharge(item)
+                    MountedLightCharge = Sync.InvItemTransferApply.MountedLightCharge(item),
+                    NightmareExtras = Sync.InvItemTransferApply.CaptureExtras(item)
                 };
                 _net.SendToPlayer(targetPlayerId, NetMessageType.DroppedItemSpawn,
                     w => msg.Serialize(w), DeliveryMethod.ReliableOrdered);

@@ -28,6 +28,9 @@ namespace DWMPHorde.Networking
             _net.RemoteOutsideLocation.Remove(playerId);
             _pendingPlaceOnLocationResolve.Remove(playerId);
 
+            if (msg.NightmareReturn && _net.Role == NetworkRole.Host)
+                NightmareReturnClockPatch.CommitRemoteReturn(_net, playerId, leftLoc);
+
             MovePeerOutOfLocation(playerId, msg, leftLoc);
 
             // Last one out: leave the pad so its exit events fire and its AI stops. After the

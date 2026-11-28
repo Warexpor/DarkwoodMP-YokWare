@@ -212,7 +212,8 @@ namespace DWMPHorde.Networking
             int barrItems = _net.BarricadeHandlers.SendBarricadeItemsTo(targetPlayerId);
             int opened = SendOpenedDoorStatesNearLocationTo(targetPlayerId, loc);
             int padlocks = SendUnlockedPadlocksNearLocationTo(targetPlayerId, loc);
-            int lockeds = SendUnlockedLockedsNearLocationTo(targetPlayerId, loc);
+            int lockeds = SendUnlockedLockedsNearLocationTo(targetPlayerId, loc)
+                + _net.LockHandlers.SendRemovedCabinetsTo(targetPlayerId, loc);
             int firedGe = _net.GameEventHandlers.SendFiredGameEventsNearLocationTo(
                 targetPlayerId, loc);
             int interactives = _net.LockHandlers.SendInteractivesNearLocationTo(

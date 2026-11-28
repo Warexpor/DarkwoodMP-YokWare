@@ -105,7 +105,7 @@ namespace DWMPHorde.Sync
                 return false;
             // A pin on an item (the Navigator skill's meat marker) is that player's own and does
             // not exist on other machines; broadcasting it left each peer rescanning for 5 minutes.
-            if (element.GetComponent<Item>() != null)
+            if (element.GetComponent<Item>() != null && !NightmareMapMarkers.IsMarker(element))
                 return false;
             // A piece of a personal pad (the host's prologue, a solo dream) is not the others' map.
             if (PersonalPads.Contains(element.transform))

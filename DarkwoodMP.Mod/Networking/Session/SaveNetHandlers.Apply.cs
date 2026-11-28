@@ -117,6 +117,8 @@ namespace DWMPHorde.Networking
                 }
 
                 CoopWorldCopyMeta.RefreshAfterLocalSave();
+                if (InstalledGame.IsNightmare && (_net.Role != NetworkRole.Client || !ClientPlacementPending))
+                    NightmareCheckpoint.WriteCurrent();
                 return true;
             }
             catch (Exception ex)
@@ -370,6 +372,9 @@ namespace DWMPHorde.Networking
                         return;
                     }
 
+                    if (InstalledGame.IsNightmare && !data.NightmareSyringeProgress.HasValue
+                        && ClientStateBackup.MatchesCurrentCampaign(local))
+                        data.NightmareSyringeProgress = local.NightmareSyringeProgress;
                     string chosenJson = ClientStateBackup.SerializeToJson(data);
                     ClientStateBackup.SaveLocalSelfBackupFile(chosenJson);
                     if (Player.Instance != null)

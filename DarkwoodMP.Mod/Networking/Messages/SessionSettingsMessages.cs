@@ -14,6 +14,9 @@ namespace DWMPHorde.Networking
         public int PartyMultiplier;
         /// <summary>The home dream is played alone by every player.</summary>
         public bool SoloHomeDream;
+        internal NightmareProfileOptions NightmareOptions;
+        internal string NightmareCampaignId;
+        internal int NightmareChapter;
 
         public void Serialize(NetWriter w)
         {
@@ -22,15 +25,31 @@ namespace DWMPHorde.Networking
             w.Put(DoubleItemsEnabled);
             w.Put(PartyMultiplier);
             w.Put(SoloHomeDream);
+            NightmareOptions.Write(w);
+            if (NightmareOptions.Present)
+            {
+                w.Put(NightmareCampaignId ?? "");
+                w.Put(NightmareChapter);
+            }
         }
 
-        public static SessionSettingsMessage Deserialize(NetReader r) => new SessionSettingsMessage
+        public static SessionSettingsMessage Deserialize(NetReader r)
         {
-            FriendlyFireEnabled = r.GetBool(),
-            LootShare = r.GetByte(),
-            DoubleItemsEnabled = r.GetBool(),
-            PartyMultiplier = r.GetInt(),
-            SoloHomeDream = r.GetBool()
-        };
+            var msg = new SessionSettingsMessage
+            {
+                FriendlyFireEnabled = r.GetBool(),
+                LootShare = r.GetByte(),
+                DoubleItemsEnabled = r.GetBool(),
+                PartyMultiplier = r.GetInt(),
+                SoloHomeDream = r.GetBool(),
+                NightmareOptions = NightmareProfileOptions.Read(r)
+            };
+            if (msg.NightmareOptions.Present)
+            {
+                msg.NightmareCampaignId = r.GetString();
+                msg.NightmareChapter = r.GetInt();
+            }
+            return msg;
+        }
     }
 }

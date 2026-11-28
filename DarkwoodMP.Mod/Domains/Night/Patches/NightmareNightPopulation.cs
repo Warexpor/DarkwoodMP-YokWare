@@ -133,16 +133,18 @@ namespace DWMPHorde.Patches
         }
 
         private static Character SpawnAround(CharacterSpawner spawner, GameObject body, Vector3 position,
-            float radius, string type, bool nocturnal, bool canSpawnInside, bool relentless, bool attackPlayer, Slot entry)
+            float radius, string type, bool nocturnal, bool attackPlayer, bool relentless, bool canSpawnInside, Slot entry)
         {
             bool previous = _insideSpawnAround;
             _insideSpawnAround = _body != null;
             try
             {
                 Character character = spawner.spawnCharacterAround(body, position, radius, type,
-                    nocturnal, canSpawnInside, relentless, attackPlayer);
+                    nocturnal, attackPlayer && !_insideSpawnAround, relentless, canSpawnInside);
                 if (_insideSpawnAround && character != null)
                 {
+                    if (attackPlayer)
+                        PlayerTargetArbiter.Commit(character, body.transform, "nightmare night roster spawn");
                     Creatures[character.GetInstanceID()] = entry;
                     _spawned = true;
                     ModRuntime.LegacyInfo($"[NightSpawn] RN {type} at {_home.name}");

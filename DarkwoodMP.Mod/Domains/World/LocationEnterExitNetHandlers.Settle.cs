@@ -106,7 +106,7 @@ namespace DWMPHorde.Networking
         /// a pad never announced it. The host kept the leaver in the pad: the pad never left (its
         /// AI kept running), its exit events never fired, and a re-entry was not a fresh enter.
         /// </summary>
-        public void OnLocalReturnedToWorld(bool forceExit)
+        public void OnLocalReturnedToWorld(bool forceExit, bool nightmareReturn = false)
         {
             if (!_net.IsConnected) return;
             bool wasIn = _net.PreviousInOutsideLocation || !string.IsNullOrEmpty(_net.PreviousLocationName);
@@ -130,7 +130,7 @@ namespace DWMPHorde.Networking
                 ModRuntime.LegacyInfo("[LocationSync] local returned to world — proxy snap from last known");
 
                 Vector3 here = Player.Instance != null ? Player.Instance.transform.position : Vector3.zero;
-                if (wasIn || (forceExit && here != Vector3.zero))
+                if (wasIn || ((forceExit || nightmareReturn) && here != Vector3.zero))
                 {
                     _net.Broadcast(NetMessageType.LocationExit,
                         w => new LocationExitMessage
@@ -138,7 +138,8 @@ namespace DWMPHorde.Networking
                             PosX = here.x,
                             PosY = here.y,
                             PosZ = here.z,
-                            PlayerId = _net.LocalPlayerId
+                            PlayerId = _net.LocalPlayerId,
+                            NightmareReturn = nightmareReturn
                         }.Serialize(w),
                         DeliveryMethod.ReliableOrdered);
                     ModRuntime.LegacyInfo($"[LocationSync] LocationExit pid={_net.LocalPlayerId} at {here}");

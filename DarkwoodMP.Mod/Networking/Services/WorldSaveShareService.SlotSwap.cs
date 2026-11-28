@@ -28,7 +28,15 @@ namespace DWMPHorde.Networking
         }
 
         /// <summary>Read a directory's save set in one step (see <see cref="ReadSaveSetSnapshot"/>).</summary>
-        internal static List<KeyValuePair<string, byte[]>> ReadSaveSet(string dir) => ReadSaveSetSnapshot(dir);
+        internal static List<KeyValuePair<string, byte[]>> ReadLocalSaveSet(string dir)
+            => ReadSaveSetSnapshot(dir, includeLocal: InstalledGame.IsNightmare);
+
+        private static IEnumerable<string> LocalSaveFileNames()
+        {
+            foreach (string name in FileNames)
+                yield return name;
+            yield return NightmareCheckpoint.FileName;
+        }
 
         /// <summary>
         /// Startup: finish every swap a crash interrupted under <c>&lt;root&gt;/1_4Save</c>. An
@@ -74,18 +82,32 @@ namespace DWMPHorde.Networking
             internal const string TmpExt = ".dwmp_tmp";
             internal const string BakExt = ".dwmp_bak";
             internal const string JournalName = "dwmp_swap.journal";
+            private const string ManualSlotMetadata = "meta.json";
 
             private readonly string _dir;
             private readonly List<KeyValuePair<string, byte[]>> _files;
+            private readonly bool _keepNativeWorld;
             private readonly List<string> _staged = new List<string>(3);
             private readonly List<string> _installed = new List<string>(3);
             private readonly List<KeyValuePair<string, string>> _aside = new List<KeyValuePair<string, string>>(3);
             private bool _journalWritten;
 
-            public SlotSwap(string dir, List<KeyValuePair<string, byte[]>> files)
+            public SlotSwap(string dir, List<KeyValuePair<string, byte[]>> files, bool keepNativeWorld = false)
             {
                 _dir = dir;
                 _files = files;
+                _keepNativeWorld = keepNativeWorld;
+            }
+
+            private IEnumerable<string> ReplacedNames()
+            {
+                foreach (string name in LocalSaveFileNames())
+                    if (!_keepNativeWorld || (name != "sav.dat" && name != "savs.dat"))
+                        yield return name;
+                if (_files.Exists(file => file.Key == ManualSlotMetadata))
+                    yield return ManualSlotMetadata;
+                if (_files.Exists(file => file.Key == CoopWorldCopyMeta.FileName))
+                    yield return CoopWorldCopyMeta.FileName;
             }
 
             private string JournalPath => Path.Combine(_dir, JournalName);
@@ -108,7 +130,7 @@ namespace DWMPHorde.Networking
 
                     // The whole save set moves aside, including names this package does not carry:
                     // a stale savch.dat from another chapter must not survive next to the new files.
-                    foreach (string name in FileNames)
+                    foreach (string name in ReplacedNames())
                     {
                         string dest = Path.Combine(_dir, name);
                         if (!File.Exists(dest))
@@ -142,7 +164,7 @@ namespace DWMPHorde.Networking
             {
                 var sb = new System.Text.StringBuilder();
                 sb.Append("owner\t").Append(OwnerTag()).Append('\n');
-                foreach (string name in FileNames)
+                foreach (string name in ReplacedNames())
                     sb.Append(name).Append('\t').Append(File.Exists(Path.Combine(_dir, name)) ? '1' : '0').Append('\n');
                 string tmp = JournalPath + TmpExt;
                 File.WriteAllText(tmp, sb.ToString());
@@ -216,7 +238,9 @@ namespace DWMPHorde.Networking
                     foreach (string line in lines)
                     {
                         string[] parts = line.Split('\t');
-                        if (parts.Length != 2 || Array.IndexOf(FileNames, parts[0]) < 0)
+                        if (parts.Length != 2 || (Array.IndexOf(FileNames, parts[0]) < 0
+                            && parts[0] != NightmareCheckpoint.FileName && parts[0] != ManualSlotMetadata
+                            && parts[0] != CoopWorldCopyMeta.FileName))
                             continue;
                         string dest = Path.Combine(dir, parts[0]);
                         string bak = dest + BakExt;
@@ -245,7 +269,7 @@ namespace DWMPHorde.Networking
                 // otherwise the backups are the only complete set, so restore all of them.
                 bool liveWhole = File.Exists(Path.Combine(dir, "sav.dat"))
                     && File.Exists(Path.Combine(dir, "savs.dat"));
-                foreach (string name in FileNames)
+                foreach (string name in LocalSaveFileNames())
                 {
                     string dest = Path.Combine(dir, name);
                     string bak = dest + BakExt;

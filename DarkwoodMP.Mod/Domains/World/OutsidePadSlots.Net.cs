@@ -25,6 +25,9 @@ namespace DWMPHorde.Sync
             var net = ModRuntime.Network;
             if (net == null || net.Role != NetworkRole.Host || !net.IsConnected)
                 return;
+            OutsideLocations outside = Singleton<OutsideLocations>.Instance;
+            if (RequiresHostPad(name) && (outside == null || !IsAlive(outside, name)))
+                return;
             var msg = new LocationPadSlotSyncMessage
             {
                 NextSlot = Logic.HighWater,
@@ -58,7 +61,17 @@ namespace DWMPHorde.Sync
                     + " to use vanilla placement for '" + msg.LocationName + "'", 10f);
                 return;
             }
+            bool hostFirst = RequiresHostPad(msg.LocationName);
+            if (hostFirst && (!net.IsPeerReadyForGameplay(playerId)
+                || !Application.CanStreamedLevelBeLoaded(msg.LocationName)))
+                return;
             OutsidePadSlotLogic.Entry e = AllocateAuthoritative(ol, msg.LocationName, out bool isNew);
+            if (hostFirst && e != null && !IsAlive(ol, msg.LocationName))
+            {
+                if (!Core.loadingGame && !Core.EnteringDream && !ol.loading && !IsSpawning(ol, msg.LocationName))
+                    RemotePadSpawn.Spawn(ol, msg.LocationName);
+                return;
+            }
             var reply = new LocationPadSlotSyncMessage
             {
                 NextSlot = Logic.HighWater,
@@ -72,6 +85,10 @@ namespace DWMPHorde.Sync
                     DeliveryMethod.ReliableOrdered);
             }
         }
+
+        private static bool RequiresHostPad(string name)
+            => InstalledGame.IsNightmare && name.StartsWith("outside_", StringComparison.Ordinal)
+                && !DreamSyncManager.IsDreamPadName(name);
 
         /// <summary>Client: host assignments (reply, broadcast, or join snapshot).</summary>
         internal static void HandleSync(LanNetworkManager net, LocationPadSlotSyncMessage msg)
@@ -105,6 +122,8 @@ namespace DWMPHorde.Sync
         {
             if (net == null || net.Role != NetworkRole.Host || playerId <= 0
                 || string.IsNullOrEmpty(msg.LocationName) || string.IsNullOrEmpty(msg.Pick))
+                return;
+            if (RequiresHostPad(msg.LocationName))
                 return;
             var ol = Singleton<OutsideLocations>.Instance;
             if (ol != null && !Logic.TryGet(msg.LocationName, out _))
@@ -150,6 +169,8 @@ namespace DWMPHorde.Sync
             {
                 // Stale entries (pad gone) are skipped: a fresh spawn will ask again.
                 if (!Logic.ShouldSnapshot(kv.Key, kv.Value, n => IsAlive(ol, n)))
+                    continue;
+                if (RequiresHostPad(kv.Key) && !IsAlive(ol, kv.Key))
                     continue;
                 // A join can land between reserving the slot and loading the scene.
                 ReserveWellLayout(ol, kv.Key, kv.Value);

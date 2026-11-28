@@ -184,12 +184,20 @@ namespace DWMPHorde.Sync
     {
         private static void Postfix(Locked __instance)
         {
+            Item cabinet = InstalledGame.IsNightmare ? __instance.GetComponent<Item>() : null;
+            if (NightmareCabinetUnlock.IsCabinet(cabinet))
+                NightmareCabinetUnlock.Record(cabinet, new Locked.SaveState(__instance));
             if (ModRuntime.Network == null || !ModRuntime.Network.IsConnected)
                 return;
             if (LanNetworkManager.IsApplyingRemoteState)
                 return;
             if (PersonalPads.Contains(__instance.transform))
                 return;
+            if (NightmareCabinetUnlock.IsCabinet(cabinet))
+            {
+                ModRuntime.Network.SendLockedUnlock(cabinet.GetComponent<NightmareCabinetUnlock>().Describe());
+                return;
+            }
 
             Vector3 p = __instance.transform.position;
             Vector3 key = WorldPos.Key(p);

@@ -19,6 +19,7 @@ namespace DWMPHorde.Patches
         public string[] Upgrades;
         public bool ShouldBeActive;
         public float MountedLightCharge;
+        public NightmareItemExtras NightmareExtras;
     }
 
     /// <summary>
@@ -46,6 +47,7 @@ namespace DWMPHorde.Patches
                         Upgrades = Sync.InvItemUpgradeWire.CollectNames(slot.invItem),
                         ShouldBeActive = slot.invItem.shouldBeActive,
                         MountedLightCharge = InvItemTransferApply.MountedLightCharge(slot.invItem),
+                        NightmareExtras = InvItemTransferApply.CaptureExtras(slot.invItem),
                     };
                 }
             }
@@ -68,11 +70,13 @@ namespace DWMPHorde.Patches
                 if (before.TryGetValue(kv.Key, out var prev))
                 {
                     if (kv.Value.Type == prev.Type && kv.Value.Amount > prev.Amount)
-                        ContainerSyncHelpers.SendContainerAction(ContainerAction.PlaceItem, pos, kv.Key, kv.Value.Type, kv.Value.Amount - prev.Amount, kv.Value.Durability, kv.Value.Ammo, isPlayerPlaced: true, isRecipe: kv.Value.IsRecipe, upgrades: kv.Value.Upgrades, shouldBeActive: kv.Value.ShouldBeActive);
+                        ContainerSyncHelpers.SendContainerAction(ContainerAction.PlaceItem, pos, kv.Key, kv.Value.Type, kv.Value.Amount - prev.Amount, kv.Value.Durability, kv.Value.Ammo, isPlayerPlaced: true, isRecipe: kv.Value.IsRecipe, upgrades: kv.Value.Upgrades, shouldBeActive: kv.Value.ShouldBeActive,
+                            mountedLightCharge: kv.Value.MountedLightCharge, nightmareExtras: kv.Value.NightmareExtras);
                 }
                 else
                 {
-                    ContainerSyncHelpers.SendContainerAction(ContainerAction.PlaceItem, pos, kv.Key, kv.Value.Type, kv.Value.Amount, kv.Value.Durability, kv.Value.Ammo, isPlayerPlaced: true, isRecipe: kv.Value.IsRecipe, upgrades: kv.Value.Upgrades, shouldBeActive: kv.Value.ShouldBeActive);
+                    ContainerSyncHelpers.SendContainerAction(ContainerAction.PlaceItem, pos, kv.Key, kv.Value.Type, kv.Value.Amount, kv.Value.Durability, kv.Value.Ammo, isPlayerPlaced: true, isRecipe: kv.Value.IsRecipe, upgrades: kv.Value.Upgrades, shouldBeActive: kv.Value.ShouldBeActive,
+                        mountedLightCharge: kv.Value.MountedLightCharge, nightmareExtras: kv.Value.NightmareExtras);
                 }
             }
         }
@@ -95,7 +99,8 @@ namespace DWMPHorde.Patches
                     ContainerSyncHelpers.SendContainerAction(
                         ContainerAction.RemoveItem, pos, kv.Key, kv.Value.Type, kv.Value.Amount,
                         kv.Value.Durability, kv.Value.Ammo, isRecipe: kv.Value.IsRecipe,
-                        upgrades: kv.Value.Upgrades, shouldBeActive: kv.Value.ShouldBeActive);
+                        upgrades: kv.Value.Upgrades, shouldBeActive: kv.Value.ShouldBeActive,
+                        mountedLightCharge: kv.Value.MountedLightCharge, nightmareExtras: kv.Value.NightmareExtras);
                     continue;
                 }
 
@@ -104,11 +109,13 @@ namespace DWMPHorde.Patches
                     ContainerSyncHelpers.SendContainerAction(
                         ContainerAction.RemoveItem, pos, kv.Key, kv.Value.Type, kv.Value.Amount,
                         kv.Value.Durability, kv.Value.Ammo, isRecipe: kv.Value.IsRecipe,
-                        upgrades: kv.Value.Upgrades, shouldBeActive: kv.Value.ShouldBeActive);
+                        upgrades: kv.Value.Upgrades, shouldBeActive: kv.Value.ShouldBeActive,
+                        mountedLightCharge: kv.Value.MountedLightCharge, nightmareExtras: kv.Value.NightmareExtras);
                     ContainerSyncHelpers.SendContainerAction(
                         ContainerAction.PlaceItem, pos, kv.Key, now.Type, now.Amount,
                         now.Durability, now.Ammo, isPlayerPlaced: true, isRecipe: now.IsRecipe,
-                        upgrades: now.Upgrades, shouldBeActive: now.ShouldBeActive);
+                        upgrades: now.Upgrades, shouldBeActive: now.ShouldBeActive,
+                        mountedLightCharge: now.MountedLightCharge, nightmareExtras: now.NightmareExtras);
                     continue;
                 }
 
@@ -118,7 +125,8 @@ namespace DWMPHorde.Patches
                         ContainerAction.RemoveItem, pos, kv.Key, kv.Value.Type,
                         kv.Value.Amount - now.Amount, kv.Value.Durability, kv.Value.Ammo,
                         isRecipe: kv.Value.IsRecipe, upgrades: kv.Value.Upgrades,
-                        shouldBeActive: kv.Value.ShouldBeActive);
+                        shouldBeActive: kv.Value.ShouldBeActive,
+                        mountedLightCharge: kv.Value.MountedLightCharge, nightmareExtras: kv.Value.NightmareExtras);
                 }
                 else if (now.Amount == kv.Value.Amount
                     && now.MountedLightCharge == 100f && kv.Value.MountedLightCharge >= 0f
@@ -136,11 +144,13 @@ namespace DWMPHorde.Patches
                     ContainerSyncHelpers.SendContainerAction(
                         ContainerAction.RemoveItem, pos, kv.Key, kv.Value.Type, kv.Value.Amount,
                         kv.Value.Durability, kv.Value.Ammo, isRecipe: kv.Value.IsRecipe,
-                        upgrades: kv.Value.Upgrades, shouldBeActive: kv.Value.ShouldBeActive);
+                        upgrades: kv.Value.Upgrades, shouldBeActive: kv.Value.ShouldBeActive,
+                        mountedLightCharge: kv.Value.MountedLightCharge, nightmareExtras: kv.Value.NightmareExtras);
                     ContainerSyncHelpers.SendContainerAction(
                         ContainerAction.PlaceItem, pos, kv.Key, now.Type, now.Amount,
                         now.Durability, now.Ammo, isPlayerPlaced: true, isRecipe: now.IsRecipe,
-                        upgrades: now.Upgrades, shouldBeActive: now.ShouldBeActive);
+                        upgrades: now.Upgrades, shouldBeActive: now.ShouldBeActive,
+                        mountedLightCharge: now.MountedLightCharge, nightmareExtras: now.NightmareExtras);
                 }
             }
 

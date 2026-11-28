@@ -26,6 +26,8 @@ namespace DWMPHorde.Patches
 
             if (string.IsNullOrEmpty(path))
                 return;
+            if (NightmareMapMarkers.CreatingMarker && path == "Items/Meat_marker")
+                return;
 
             // Skip Characters — entity state broadcast + pending match handles them
             if (path.StartsWith("Characters/", StringComparison.Ordinal))

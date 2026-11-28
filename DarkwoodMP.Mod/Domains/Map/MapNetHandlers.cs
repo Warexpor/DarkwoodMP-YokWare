@@ -43,6 +43,13 @@ namespace DWMPHorde.Networking
         internal void HandleMapElementDiscovered(MapElementDiscoveredMessage msg)
         {
             if (string.IsNullOrEmpty(msg.Piece.Name)) return;
+            if (_net.Role == NetworkRole.Host && _net.CurrentReceivePlayerId > 0
+                && InstalledGame.IsNightmare && NightmareMapMarkers.IsMarker(msg.Piece.Name))
+            {
+                _net.SuppressRelay();
+                NightmareMapMarkers.TryCommit(_net, msg.Piece);
+                return;
+            }
             MultiplayerMapManager.OnRemoteElementDiscovered(msg.Piece);
         }
     }

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Text;
 using DWMPHorde;
 using Newtonsoft.Json;
 using UnityEngine;
@@ -143,13 +144,6 @@ namespace YokWare.ManualSaves
                     return "Save did not write — try again in a moment";
                 }
 
-                // Whole set in one read, then an atomic swap into the slot: a stale savch.dat
-                // from an older save in this slot is removed with the rest.
-                if (!CopySaveSet(profDir, slotDir, out string copyError))
-                    return "Save error: " + copyError;
-                // Every player's character and the co-op records belong to this save, not the profile.
-                AddOnApi.SaveCoopFilesInto(Core.currentProfile.id, slotDir);
-
                 var meta = new ManualSaveSlotMeta
                 {
                     day = Core.currentProfile.day,
@@ -159,7 +153,10 @@ namespace YokWare.ManualSaves
                     minorVersion = Core.minorVersion,
                     hasData = true
                 };
-                AddOnApi.WriteTextAtomic(slotDir + "/meta.json", JsonConvert.SerializeObject(meta, Formatting.Indented));
+                // The world files, Nightmare checkpoint and slot index change together.
+                if (!CopySaveSet(profDir, slotDir, out string copyError, meta))
+                    return "Save error: " + copyError;
+                AddOnApi.SaveCoopFilesInto(Core.currentProfile.id, slotDir);
 
                 Refresh();
                 Log.Info("[ManualSave] saved profile " + Core.currentProfile.id + " to slot " + (idx + 1));
@@ -192,9 +189,6 @@ namespace YokWare.ManualSaves
                 if (!CopySaveSet(slotDir, profDir, out string copyError))
                     return "Load error: " + copyError;
 
-                // A slot is a different save instance: a new campaign id, so a co-op backup of
-                // another copy cannot apply to it, and the co-op mod's world state is dropped.
-                AddOnApi.BeforeOfflineLoad(Core.currentProfile.id);
                 // The characters and co-op records of the slot's own save, under that new id.
                 AddOnApi.RestoreCoopFilesFrom(Core.currentProfile.id, slotDir);
 
@@ -233,7 +227,7 @@ namespace YokWare.ManualSaves
         }
 
         /// <summary>Copy a whole save set from one folder to another through the crash-safe swap.</summary>
-        private static bool CopySaveSet(string srcDir, string dstDir, out string error)
+        private static bool CopySaveSet(string srcDir, string dstDir, out string error, ManualSaveSlotMeta slotMeta = null)
         {
             List<KeyValuePair<string, byte[]>> set;
             try { set = AddOnApi.ReadSaveSet(srcDir); }
@@ -250,7 +244,15 @@ namespace YokWare.ManualSaves
                 error = "no sav.dat in " + srcDir;
                 return false;
             }
-            return AddOnApi.TryReplaceSaveSet(dstDir, set, out error);
+            if (slotMeta != null)
+            {
+                AddOnApi.CaptureNightmareCheckpoint(set);
+                set.Add(new KeyValuePair<string, byte[]>("meta.json",
+                    Encoding.UTF8.GetBytes(JsonConvert.SerializeObject(slotMeta, Formatting.Indented))));
+            }
+            return slotMeta != null
+                ? AddOnApi.TryReplaceSaveSet(dstDir, set, out error)
+                : AddOnApi.TryRestoreManualSaveSet(dstDir, set, out error);
         }
     }
 }

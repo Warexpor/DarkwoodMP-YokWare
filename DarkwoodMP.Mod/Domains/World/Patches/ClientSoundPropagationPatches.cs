@@ -30,9 +30,14 @@ namespace DWMPHorde.Patches
             if (item == null || item.baseClass == null)
                 return;
 
+            float range = item.baseClass.attackSoundRange;
+            if (InstalledGame.IsNightmare && (item.baseClass.projectileAmount >= 8 || item.baseClass.clipSize == 1)
+                && item.upgrades != null && item.upgrades.Exists(u => u != null && u.name == "itemUpgrade_axe_doubleEdge"))
+                range *= 0.6f;
+
             var msg = new PlayerSoundMessage
             {
-                Range = item.baseClass.attackSoundRange,
+                Range = range,
                 DangerousSound = true,
                 Volume = 1f,
                 Gunshot = true
@@ -68,9 +73,15 @@ namespace DWMPHorde.Patches
             if (!run && __instance.aiming)
                 return;
 
+            float range = run ? 350f : 150f;
+            if (InstalledGame.IsNightmare)
+            {
+                bool flatFoot = __instance.skills != null && __instance.skills.LessHealth1;
+                range = run ? (flatFoot ? 450f : 350f) : 90f;
+            }
             var msg = new PlayerSoundMessage
             {
-                Range = run ? 350f : 150f,
+                Range = range,
                 DangerousSound = false,
                 Volume = 1f,
                 Gunshot = false

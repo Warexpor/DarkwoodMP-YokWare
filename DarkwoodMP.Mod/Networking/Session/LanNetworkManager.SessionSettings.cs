@@ -1,5 +1,6 @@
 using DWMPHorde.Config;
 using DWMPHorde.Logging;
+using DWMPHorde.Sync;
 using LiteNetLib;
 
 namespace DWMPHorde.Networking
@@ -25,12 +26,26 @@ namespace DWMPHorde.Networking
             };
         }
 
+        private static void AttachNightmareCampaign(ref SessionSettingsMessage msg)
+        {
+            GameProfile profile = Core.currentProfile;
+            if (!InstalledGame.IsNightmare || profile == null || GameScreen.AtTitle || Core.loadingGame)
+                return;
+            string campaign = CoopWorldCopyMeta.TryGetCampaignIdForCurrentProfile();
+            if (string.IsNullOrEmpty(campaign))
+                return;
+            msg.NightmareOptions = NightmareCampaign.CaptureForHost(profile, campaign);
+            msg.NightmareCampaignId = campaign;
+            msg.NightmareChapter = profile.chapter;
+        }
+
         /// <summary>Host: send the current settings to one peer (right after its handshake is accepted).</summary>
         private void SendSessionSettingsTo(int playerId)
         {
             if (_role != NetworkRole.Host || playerId <= 0)
                 return;
             SessionSettingsMessage msg = BuildSessionSettingsMessage();
+            AttachNightmareCampaign(ref msg);
             SendToPlayer(playerId, NetMessageType.SessionSettings, w => msg.Serialize(w),
                 DeliveryMethod.ReliableOrdered);
             ModLog.Event(LogCat.Session,
@@ -47,6 +62,7 @@ namespace DWMPHorde.Networking
             SessionSettingsMessage msg = BuildSessionSettingsMessage();
             _lastBroadcastSessionSettings = msg;
             _sessionSettingsBroadcastOnce = true;
+            AttachNightmareCampaign(ref msg);
             Broadcast(NetMessageType.SessionSettings, w => msg.Serialize(w), DeliveryMethod.ReliableOrdered);
             ModLog.Event(LogCat.Session,
                 "SessionSettings broadcast ff=" + msg.FriendlyFireEnabled
@@ -86,6 +102,16 @@ namespace DWMPHorde.Networking
             }
             SessionSettings.ApplyFromHost(msg.FriendlyFireEnabled, (LootShareMode)msg.LootShare,
                 msg.DoubleItemsEnabled, msg.PartyMultiplier, msg.SoloHomeDream);
+            GameProfile profile = Core.currentProfile;
+            if (InstalledGame.IsNightmare && !GameScreen.AtTitle && !Core.loadingGame
+                && profile?.chapter == msg.NightmareChapter && msg.NightmareOptions.IsValid
+                && !string.IsNullOrEmpty(msg.NightmareCampaignId)
+                && string.Equals(CoopWorldCopyMeta.TryGetCampaignIdForCurrentProfile(), msg.NightmareCampaignId,
+                    System.StringComparison.OrdinalIgnoreCase))
+            {
+                NightmareCampaign.ApplyProfile(profile, msg.NightmareOptions);
+                NightmareCampaign.SetPreferences(profile, msg.NightmareOptions);
+            }
             ModLog.Event(LogCat.Session,
                 "SessionSettings from host ff=" + msg.FriendlyFireEnabled
                 + " lootShare=" + (LootShareMode)msg.LootShare + " doubleItems=" + msg.DoubleItemsEnabled

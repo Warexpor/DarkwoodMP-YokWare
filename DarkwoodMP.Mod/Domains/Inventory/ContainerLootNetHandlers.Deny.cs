@@ -44,11 +44,13 @@ namespace DWMPHorde.Networking
                     ItemType = msg.ItemType ?? "",
                     Amount = msg.Amount > 0 ? msg.Amount : 1,
                     Mode = mode,
+                    IsRecipe = msg.IsRecipe,
                     Durability = msg.Durability,
                     Ammo = msg.Ammo,
                     Upgrades = msg.Upgrades,
                     ShouldBeActive = msg.ShouldBeActive,
                     MountedLightCharge = msg.MountedLightCharge,
+                    NightmareExtras = msg.NightmareExtras,
                     SaveId = msg.SaveId
                 }.Serialize(w);
             }, LiteNetLib.DeliveryMethod.ReliableOrdered);
@@ -66,37 +68,8 @@ namespace DWMPHorde.Networking
 
         internal void SendContainerStateSnapshotTo(int playerId, Inventory inv, Vector3 pos)
         {
-            if (inv == null || inv.slots == null) return;
-            var slots = new System.Collections.Generic.List<SlotStateEntry>();
-            for (int i = 0; i < inv.slots.Count; i++)
-            {
-                InvSlot s = inv.slots[i];
-                if (InvItemClass.isNull(s.invItem)) continue;
-                InvItemClass it = s.invItem;
-                bool isRecipe = it.isRecipe;
-                slots.Add(new SlotStateEntry
-                {
-                    SlotIndex = (byte)i,
-                    ItemType = isRecipe ? it.recipeFor : it.type,
-                    Amount = it.amount,
-                    Durability = it.durability,
-                    Ammo = it.ammo,
-                    IsRecipe = isRecipe,
-                    Upgrades = Sync.InvItemUpgradeWire.CollectNames(it),
-                    ShouldBeActive = it.shouldBeActive,
-                    MountedLightCharge = InvItemTransferApply.MountedLightCharge(it),
-                });
-            }
-            var sync = new ContainerStateSyncMessage
-            {
-                PosX = pos.x,
-                PosY = pos.y,
-                PosZ = pos.z,
-                EntityHash = 0,
-                SlotCount = slots.Count,
-                Slots = slots.ToArray(),
-                SaveId = WorldQueryHelper.ContainerSaveId(inv)
-            };
+            if (!ContainerStateFanout.TryCapture(inv, pos, out ContainerStateSyncMessage sync))
+                return;
             _net.SendToPlayer(playerId, NetMessageType.ContainerStateSync,
                 w => sync.Serialize(w), LiteNetLib.DeliveryMethod.ReliableOrdered);
         }
@@ -149,7 +122,7 @@ namespace DWMPHorde.Networking
 
                 // The pending record knows what the optimistic take actually granted
                 // (recipe flag, durability, ammo); the wire message only carries the type.
-                bool isRecipe = haveTake && take.IsRecipe;
+                bool isRecipe = haveTake ? take.IsRecipe : msg.IsRecipe;
                 string wireType = haveTake && !string.IsNullOrEmpty(take.ItemType) ? take.ItemType : msg.ItemType;
                 float durability = haveTake ? take.Durability : -1f;
                 int ammo = haveTake ? take.Ammo : 0;
@@ -195,8 +168,8 @@ namespace DWMPHorde.Networking
                 }
 
                 int removed = Math.Min(toRemove, totalNow);
-                ContainerSyncHelpers.RemoveGrantedFromPlayer(
-                    wireType, isRecipe, removed, durability, ammo);
+                removed = ContainerSyncHelpers.RemoveGrantedFromPlayer(
+                    wireType, isRecipe, removed, durability, ammo, msg.NightmareExtras, msg.Upgrades);
                 if (returnToContainer)
                     ReturnToContainer(containerPos, msg, wireType, isRecipe,
                         Math.Min(removed, msg.Amount), durability, ammo);
@@ -238,7 +211,8 @@ namespace DWMPHorde.Networking
                 if (InvItemClass.isNull(it))
                     return;
                 string held = it.isRecipe ? it.recipeFor : it.type;
-                if (held != msg.ItemType)
+                if (held != msg.ItemType || it.isRecipe != msg.IsRecipe
+                    || !InvItemTransferApply.IdentityMatches(it, msg.NightmareExtras, msg.Upgrades))
                     return;
                 if (it.amount > msg.Amount)
                 {
@@ -272,12 +246,17 @@ namespace DWMPHorde.Networking
                 return;
             }
             InvItemClass back = null;
+            bool created = false;
             if (msg.SlotIndex < inv.slots.Count)
             {
                 InvSlot slot = inv.slots[msg.SlotIndex];
                 if (InvItemClass.isNull(slot.invItem))
+                {
                     back = slot.createItem(itemType, amount, 1f, InvItem.ModifierQuality.none, isRecipe);
-                else if (ContainerSyncHelpers.ItemTypeMatchesWire(slot.invItem, itemType, isRecipe))
+                    created = true;
+                }
+                else if (ContainerSyncHelpers.ItemTypeMatchesWire(slot.invItem, itemType, isRecipe)
+                    && InvItemTransferApply.IdentityMatches(slot.invItem, msg.NightmareExtras, msg.Upgrades))
                 {
                     slot.invItem.amount += amount;
                     slot.invItem.refresh();
@@ -289,15 +268,24 @@ namespace DWMPHorde.Networking
             {
                 InvSlot free = inv.getNextFreeSlot();
                 if (free != null)
+                {
                     back = free.createItem(itemType, amount, 1f, InvItem.ModifierQuality.none, isRecipe);
+                    created = true;
+                }
             }
             if (InvItemClass.isNull(back))
             {
                 ModLog.Warn(LogCat.Container, "[Container] return: no room in " + inv.name + " for " + itemType);
                 return;
             }
-            if (durability >= 0f)
-                Sync.InvItemTransferApply.ApplyMeta(back, durability, ammo, false);
+            if (created)
+            {
+                if (durability >= 0f)
+                    InvItemTransferApply.ApplyMeta(back, durability, ammo, msg.ShouldBeActive);
+                InvItemUpgradeWire.Apply(back, msg.Upgrades);
+                InvItemTransferApply.ApplyExtras(back, msg.NightmareExtras);
+                InvItemTransferApply.ApplyMountedLightCharge(back, msg.MountedLightCharge);
+            }
             ModLog.Event(LogCat.Container, "[Container] returned " + itemType + " x" + amount + " to " + inv.name);
         }
 
@@ -322,7 +310,7 @@ namespace DWMPHorde.Networking
 
                 Inventory pinv = Player.Instance.Inventory;
                 // createItem Durability arg is 0..1 multiplier — pass 1f then absolute meta.
-                InvItemClass item = new InvItemClass(msg.ItemType, 1f, msg.Amount);
+                InvItemClass item = new InvItemClass(msg.ItemType, 1f, msg.Amount, InvItem.ModifierQuality.none, msg.IsRecipe);
                 if (item.baseClass == null)
                 {
                     pinv.addItemType(msg.ItemType, msg.Amount);
@@ -333,6 +321,7 @@ namespace DWMPHorde.Networking
                         item, msg.Durability, msg.Ammo, msg.ShouldBeActive);
                     Sync.InvItemUpgradeWire.Apply(item, msg.Upgrades);
                     InvItemTransferApply.ApplyMountedLightCharge(item, msg.MountedLightCharge);
+                    InvItemTransferApply.ApplyExtras(item, msg.NightmareExtras);
                     // addItem → free/new slot via createItem(source); preserves ammo/dur/active.
                     InvItemClass created = pinv.addItem(item, addSlotIfNoPlace: true);
                     if (InvItemClass.isNull(created))

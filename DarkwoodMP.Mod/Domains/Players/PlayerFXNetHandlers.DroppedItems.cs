@@ -16,7 +16,7 @@ namespace DWMPHorde.Networking
     internal sealed partial class PlayerFXNetHandlers
     {
         /// <summary>A dropped item with no GUID, of this item and amount, lying at this spot (XZ: drops sit below the ground plane).</summary>
-        private static GameObject FindUntaggedDrop(Vector3 pos, string wireType, bool isRecipe, int amount)
+        private static GameObject FindUntaggedDrop(Vector3 pos, DroppedItemSpawnMessage msg)
         {
             // From the item registry, switched-off ones included: the saved copy usually lies in a
             // chunk culled away from the joiner, where a physics overlap does not see it, and the
@@ -26,7 +26,7 @@ namespace DWMPHorde.Networking
                 Item[] items = SceneRegistry<Item>.Snapshot();
                 for (int i = 0; i < items.Length; i++)
                 {
-                    if (IsUntaggedMatch(items[i], pos, wireType, isRecipe, amount))
+                    if (IsUntaggedMatch(items[i], pos, msg))
                         return items[i].gameObject;
                 }
                 return null;
@@ -39,13 +39,13 @@ namespace DWMPHorde.Networking
                 if (c == null)
                     continue;
                 Item item = c.GetComponentInParent<Item>();
-                if (IsUntaggedMatch(item, pos, wireType, isRecipe, amount))
+                if (IsUntaggedMatch(item, pos, msg))
                     return item.gameObject;
             }
             return null;
         }
 
-        private static bool IsUntaggedMatch(Item item, Vector3 pos, string wireType, bool isRecipe, int amount)
+        private static bool IsUntaggedMatch(Item item, Vector3 pos, DroppedItemSpawnMessage msg)
         {
             if (item == null || !item.isDroppedItem || item.GetComponent<Players.DroppedItemIdentifier>() != null)
                 return false;
@@ -54,10 +54,10 @@ namespace DWMPHorde.Networking
                 return false;
             Inventory inv = item.GetComponent<Inventory>();
             InvItemClass held = inv != null && inv.slots != null && inv.slots.Count > 0 ? inv.slots[0].invItem : null;
-            if (InvItemClass.isNull(held) || held.isRecipe != isRecipe || held.amount != amount)
+            if (InvItemClass.isNull(held) || held.isRecipe != msg.IsRecipe || held.amount != msg.Amount)
                 return false;
             string type = held.isRecipe ? held.recipeFor : held.type;
-            return type == wireType;
+            return type == msg.ItemType && InvItemTransferApply.TagsMatch(held, msg.NightmareExtras);
         }
 
         internal void HandleDroppedItemSpawn(DroppedItemSpawnMessage msg)
@@ -87,10 +87,13 @@ namespace DWMPHorde.Networking
             // A joiner's world comes from the host's save, which already holds drops that were on
             // the ground when it was written (saved without their GUID). The join snapshot then
             // sends them again: tag the saved copy instead of spawning a second one.
-            GameObject saved = FindUntaggedDrop(pos, msg.ItemType, msg.IsRecipe, msg.Amount);
+            GameObject saved = FindUntaggedDrop(pos, msg);
             if (saved != null)
             {
                 InvItemClass savedItem = saved.GetComponent<Inventory>().slots[0].invItem;
+                InvItemTransferApply.ApplyMeta(savedItem, msg.Durability, msg.Ammo, msg.ShouldBeActive);
+                InvItemUpgradeWire.Apply(savedItem, msg.Upgrades);
+                InvItemTransferApply.ApplyExtras(savedItem, msg.NightmareExtras);
                 Sync.InvItemTransferApply.ApplyMountedLightCharge(savedItem, msg.MountedLightCharge);
                 var adopted = saved.AddComponent<Players.DroppedItemIdentifier>();
                 adopted.Id = msg.Guid;
@@ -120,6 +123,7 @@ namespace DWMPHorde.Networking
 
             Sync.InvItemTransferApply.ApplyMeta(created, msg.Durability, msg.Ammo, msg.ShouldBeActive);
             Sync.InvItemUpgradeWire.Apply(created, msg.Upgrades);
+            InvItemTransferApply.ApplyExtras(created, msg.NightmareExtras);
             Sync.InvItemTransferApply.ApplyMountedLightCharge(created, msg.MountedLightCharge);
 
             Core.addToSaveable(go, isDynamic: true);
@@ -261,12 +265,8 @@ namespace DWMPHorde.Networking
         {
             if (_net.Role != NetworkRole.Client)
                 return;
-            if (Patches.WorldPickupClaimPending.TryTakeGuid(msg.Guid,
-                out string type, out int amt, out int pre, out string recipeFor, out float dur, out int ammo))
-            {
-                Patches.WorldPickupClaimPending.Refund(type, amt, pre, "guid claim deny", recipeFor, dur, ammo);
+            if (Patches.WorldPickupClaimPending.TryRefundIfPendingGuid(msg.Guid, "guid claim deny"))
                 return;
-            }
 
             // No pending entry: the host-won Remove (ClaimedBy != us) already refunded and consumed
             // it, or nothing was granted. A blind Refund(..., preCount -1) here would remove the

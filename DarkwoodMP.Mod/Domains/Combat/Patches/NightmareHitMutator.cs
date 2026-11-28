@@ -52,7 +52,15 @@ namespace DWMPHorde.Patches
             else
                 effect = new InvItemEffect { type = CharacterEffectType.strength, duration = 30f, modifier = 1.25f };
 
-            player.effects.activate(effect);
+            NightmareClockHold.BeginIntentionalScope();
+            try
+            {
+                player.effects.activate(effect);
+            }
+            finally
+            {
+                NightmareClockHold.EndIntentionalScope();
+            }
             if (effect.type == CharacterEffectType.timeFreeze)
             {
                 CamMain camera = Singleton<CamMain>.Instance;

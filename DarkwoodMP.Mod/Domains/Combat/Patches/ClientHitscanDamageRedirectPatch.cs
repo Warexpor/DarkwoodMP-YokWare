@@ -55,7 +55,13 @@ namespace DWMPHorde.Patches
                 bool canCut = false;
                 if (Player.Instance != null && !InvItemClass.isNull(Player.Instance.currentItem)
                     && Player.Instance.currentItem.baseClass != null)
-                    canCut = Player.Instance.currentItem.baseClass.canCutInHalf;
+                {
+                    InvItem baseClass = Player.Instance.currentItem.baseClass;
+                    canCut = baseClass.canCutInHalf;
+                    if (InstalledGame.IsNightmare && baseClass.projectileAmount >= 8
+                        && UnityEngine.Random.Range(0f, 1f) < 0.75f)
+                        canCut = true;
+                }
 
                 int dmg = Mathf.Max(1, Mathf.RoundToInt(Damage));
                 string entityName = __instance.name;

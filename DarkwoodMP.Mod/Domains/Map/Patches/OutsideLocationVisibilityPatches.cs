@@ -76,13 +76,20 @@ namespace DWMPHorde.Patches
     [HarmonyPatch(typeof(OutsideLocations), nameof(OutsideLocations.returningOnTeleportedPlayer))]
     public static class OutsideLocationReturnToWorldPatch
     {
-        private static void Postfix()
+        private static void Prefix(OutsideLocations __instance, out bool __state)
+        {
+            __state = InstalledGame.IsNightmare && __instance.returningToWorld
+                && __instance.playerInOutsideLocation && !Core.loadingGame
+                && Player.Instance != null && !Player.Instance.inEpilogue;
+        }
+
+        private static void Postfix(bool __state)
         {
             try
             {
                 if (!(ModRuntime.Network is LanNetworkManager net) || !net.IsConnected)
                     return;
-                net.LocationEnterExitHandlers.OnLocalReturnedToWorld();
+                net.LocationEnterExitHandlers.OnLocalReturnedToWorld(forceExit: false, nightmareReturn: __state);
                 WorldPhysicsSyncService.TryFlushPendingLights();
             }
             catch (System.Exception ex)

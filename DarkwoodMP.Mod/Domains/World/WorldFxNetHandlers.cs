@@ -371,12 +371,8 @@ namespace DWMPHorde.Networking
         {
             if (_net.Role != NetworkRole.Client)
                 return;
-            if (Patches.WorldPickupClaimPending.TryTake(msg.PosX, msg.PosY, msg.PosZ, msg.ObjectName,
-                out string type, out int amt, out int pre, out string recipeFor, out float dur, out int ammo))
-            {
-                Patches.WorldPickupClaimPending.Refund(type, amt, pre, "claim deny", recipeFor, dur, ammo);
+            if (Patches.WorldPickupClaimPending.TryRefundIfPending(msg.PosX, msg.PosY, msg.PosZ, msg.ObjectName, "claim deny"))
                 return;
-            }
             // No pending entry: the host-won Remove (ClaimedBy=host) already refunded this claim.
             // A blind refund here removed the amount a second time and ate the client's own stock.
             ModLog.Event(LogCat.World,

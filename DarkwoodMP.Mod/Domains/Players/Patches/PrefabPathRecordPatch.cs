@@ -9,6 +9,26 @@ namespace DWMPHorde.Sync
     /// </summary>
     public static class AddPrefabRecordPathPatch
     {
+        internal static string NightmareCreaturePath(string name)
+        {
+            if (!InstalledGame.IsNightmare)
+                return null;
+            if (string.Equals(name, "Tank", System.StringComparison.OrdinalIgnoreCase))
+                return "Characters/NotUsed/Tank";
+            if (string.Equals(name, "doppelganger", System.StringComparison.OrdinalIgnoreCase))
+                return "Characters/NotUsed/doppelganger";
+            return null;
+        }
+
+        internal static void OnAddPrefabObject(GameObject result, Object prefab)
+        {
+            if (result == null || prefab == null || result.GetComponent<Character>() == null)
+                return;
+            string path = NightmareCreaturePath(prefab.name);
+            if (path != null && prefab == Resources.Load("Prefabs/" + path))
+                OnAddPrefab(result, path);
+        }
+
         internal static void OnAddPrefab(GameObject __result, string prefab)
         {
             if (__result == null || string.IsNullOrEmpty(prefab))
