@@ -469,6 +469,29 @@ public class CoopPolicyTests
     }
 
     [Fact]
+    public void NightDeath_SkipsLocalCharacterBackupPersist()
+    {
+        // A night-dead client's empty-bag, spent-life character stays in host memory only until
+        // morning; quitting or losing the link must not overwrite the local backup file on disk.
+        Assert.False(NightDeathPolicy.ShouldPersistCharacterBackup(localNightDeath: true, nightDeathStarting: false));
+        Assert.False(NightDeathPolicy.ShouldPersistCharacterBackup(localNightDeath: false, nightDeathStarting: true));
+        Assert.True(NightDeathPolicy.ShouldPersistCharacterBackup(localNightDeath: false, nightDeathStarting: false));
+
+        string src = TestPaths.Read("DarkwoodMP.Mod", "Networking", "Session", "SaveNetHandlers.cs");
+        int linkLossIdx = src.IndexOf("internal void PersistOnLinkLoss(", System.StringComparison.Ordinal);
+        int sendBackupIdx = src.IndexOf("internal void SendClientStateBackup(", System.StringComparison.Ordinal);
+        int persistIdx = src.IndexOf("private string PersistClientBackupSnapshot(", System.StringComparison.Ordinal);
+        int saveLocalIdx = src.IndexOf("ClientStateBackup.SaveLocalSelfBackupFile(", persistIdx, System.StringComparison.Ordinal);
+        Assert.True(linkLossIdx > 0 && sendBackupIdx > linkLossIdx && persistIdx > sendBackupIdx && saveLocalIdx > persistIdx);
+
+        string linkLossBody = src.Substring(linkLossIdx, sendBackupIdx - linkLossIdx);
+        string persistPrefix = src.Substring(persistIdx, saveLocalIdx - persistIdx);
+        Assert.Contains("PersistClientBackupSnapshot(sendToHost: false)", linkLossBody);
+        Assert.Contains("NightDeathPolicy.ShouldPersistCharacterBackup(DeathStateTracker.LocalNightDeath,", persistPrefix);
+        Assert.Contains("NightDeathSavePatch.IsLocalNightDeathStarting()", persistPrefix);
+    }
+
+    [Fact]
     public void SnapshotSequence_RejectsDuplicatesAndOlderPackets()
     {
         Assert.True(SnapshotSequencePolicy.IsNewer(10, 0, hasLast: false));

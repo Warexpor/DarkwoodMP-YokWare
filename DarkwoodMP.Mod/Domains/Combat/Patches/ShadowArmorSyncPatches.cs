@@ -108,7 +108,7 @@ namespace DWMPHorde.Sync
     [HarmonyPatch(typeof(ShadowArmor), "Start")]
     internal static class NightmareCreatureArmorStartPatch
     {
-        private static bool Prepare() => InstalledGame.IsNightmare;
+        private static bool Prepare() => InstalledGame.NightmareCoopEnabled;
 
         private static void Postfix(ShadowArmor __instance)
         {

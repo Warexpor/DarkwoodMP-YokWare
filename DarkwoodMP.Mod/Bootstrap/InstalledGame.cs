@@ -13,6 +13,8 @@ namespace DWMPHorde
         internal static GameEdition Edition { get; private set; } // process-scoped: identifies the files loaded at startup
 
         internal static bool IsNightmare => Edition == GameEdition.ReoccurringNightmare11g;
+        internal static bool NightmareCoopEnabled { get; private set; } // process-scoped: selected before Harmony applies patches
+        internal static bool NightmareCoopRequested => ModConfig.EnableNightmarePlaytest?.Value == true;
 
         internal static string SaveDirectory => Edition switch
         {
@@ -24,9 +26,11 @@ namespace DWMPHorde
         internal static string SessionBlockReason => Edition switch
         {
             GameEdition.Vanilla => null,
-            GameEdition.ReoccurringNightmare11g => ModConfig.EnableNightmarePlaytest?.Value == true
+            GameEdition.ReoccurringNightmare11g => NightmareCoopEnabled
                 ? null
-                : "EnableNightmarePlaytest is off. Enable it in the YokWare config and restart to play Reoccurring Nightmare co-op.",
+                : NightmareCoopRequested
+                    ? "Restart Darkwood to enable Nightmare co-op."
+                    : "Open Multiplayer to enable Nightmare co-op.",
             _ => "YokWare could not verify the game files. Reinstall both files from Reoccurring Nightmare v1.1g or restore vanilla Darkwood.",
         };
 
@@ -50,6 +54,8 @@ namespace DWMPHorde
                 ModLog.Warn(LogCat.Core, "Could not verify Darkwood files: " + ex.Message);
             }
 
+            NightmareCoopEnabled = GameEditionPolicy.EnablesNightmareCoop(
+                Edition, NightmareCoopRequested);
             ModLog.Event(LogCat.Core, "Game edition: " + GameEditionPolicy.DisplayName(Edition)
                 + (IsNightmare ? (SessionBlockReason == null ? " (co-op playtest enabled)" : " (co-op playtest disabled)") : ""));
         }

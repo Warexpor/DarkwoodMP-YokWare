@@ -14,6 +14,9 @@ namespace DWMPHorde
         internal const string NightmareAssemblySha256 = "96D50FFA00378F37CC8CDDBABA879404F9D9AB98C0B621CB44027A56F4D0B099";
         internal const string NightmareResourcesSha256 = "C791450C855F0D0F33FE31EB52BD40028EA59652A37EED0CB9F07F15860A112F";
 
+        internal static bool EnablesNightmareCoop(GameEdition edition, bool optedIn)
+            => edition == GameEdition.ReoccurringNightmare11g && optedIn;
+
         internal static GameEdition Identify(string assembly, string resources, bool hasNightmareCode)
         {
             if (string.IsNullOrEmpty(assembly) || string.IsNullOrEmpty(resources))

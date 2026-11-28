@@ -11,7 +11,7 @@ namespace DWMPHorde.Patches
     [HarmonyPatch]
     internal static class NightmareStormWindSpawnPatch
     {
-        private static bool Prepare() => InstalledGame.IsNightmare;
+        private static bool Prepare() => InstalledGame.NightmareCoopEnabled;
 
         private static MethodBase TargetMethod()
             => AccessTools.Method(AccessTools.Inner(typeof(Rain), "<>c__2"), "<fadeInClouds>b__0_0");
@@ -35,7 +35,7 @@ namespace DWMPHorde.Patches
         private static readonly Action<Rain> HideClouds = AccessTools.MethodDelegate<Action<Rain>>(
             AccessTools.Method(typeof(Rain), "fadeOutClouds"));
 
-        private static bool Prepare() => InstalledGame.IsNightmare;
+        private static bool Prepare() => InstalledGame.NightmareCoopEnabled;
 
         // World weather keeps running while an overworld peer is outside and the host is on a pad.
         private static bool IsHiddenHost() => PadWeather.LocalInPad() && NetGuard.ConnectedHost(out _);

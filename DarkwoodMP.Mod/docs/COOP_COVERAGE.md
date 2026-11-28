@@ -99,6 +99,10 @@ The longer Windows pilots exercised these paths in isolated saves:
   named locations and coordinates after reconnecting.
 - LAN refused a vanilla copy joining a Reoccurring Nightmare host before
   sending any world data. Both sides showed the installed editions.
+- With the playtest disabled, a verified install loaded its saved world offline.
+  The chapter reader stayed active, the co-op night spawner was skipped, and
+  LAN and Steam launch invites were refused. With it enabled, two new clients
+  joined a Day 4 dawn save and reconnected without replaying the morning event.
 - A Windows release check ran a MelonLoader host and two BepInEx clients. One
   client quit at 8% of the Chapter 2 transfer, then rejoined its original slot
   from the encrypted chapter file. The other client completed the live handoff.
@@ -109,6 +113,18 @@ The longer Windows pilots exercised these paths in isolated saves:
   upgraded it to level three. Each observer kept the bench open and saw the
   newly unlocked recipes. A second BepInEx client joined at level three and
   saw the same 17 unlocked and four future recipes.
+- A three-copy Windows pilot ran at the Dry Meadow and Silent Forest hideouts.
+  The late joiner received live Mutated Dogs, and the night included door
+  knocking at both hideouts. The first run reached morning early after all
+  three players fell. The repeat protected one survivor and ran the full
+  night on the shared clock. The Silent Forest survivor gained 160 trader
+  reputation, and the two fallen players returned to their own hideouts.
+  One client stalled on the Day 4 reload while an NPC was searching under a
+  roof for a waypoint. After the fix, all three copies reopened the same
+  morning with their own day, life counts, and trader reputation intact.
+- The Windows overhaul build initialized Steamworks with an authenticated
+  Steam client and received confirmation of a private lobby. A two-account
+  invite and join still needs a live check.
 - The host and client reinforced different doors. Each observer saw type 200
   and 100/102 health, including the late-joining MelonLoader peer. Both host
   and client threw a Nail Bomb that reached the other side. A client who held
@@ -589,8 +605,7 @@ and join a different host; host migration followed by a reconnect.
   `WorldGenerator.playerRespawnPoints` when `isRandomRespawn`; `PossibleRespawnLocation`
   Awake registers into `possibleRespawnLocations`; `PlayerSpawnPoint` is a
   Storage example (`PlayerLocator`) unused by campaign co-op paths. Host owns
-  respawn picks; per-peer list registration is local scene bookkeeping. Protocol
-  **25** unchanged.
+  respawn picks; per-peer list registration is local scene bookkeeping.
 - **`WaitAndDie` — parked (FX / timer; onTime → GE host-auth).** Decompile
   `WaitAndDie.die2`: optional `fireTrigger` → `Core.sendTriggerInfo(..., onTime)`
   else `RemovePooledPrefab`. CharacterMessage / epilogue UI paths are local.

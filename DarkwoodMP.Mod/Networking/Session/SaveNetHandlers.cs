@@ -120,7 +120,6 @@ namespace DWMPHorde.Networking
             _saveSyncBroadcastPending = false;
             bool showIndicator = _saveSyncShowIndicator;
             _saveSyncShowIndicator = false;
-            _lastSaveSyncBroadcastAt = Time.unscaledTime;
 
             if (_saveSyncHostNeedsApply)
             {
@@ -133,8 +132,10 @@ namespace DWMPHorde.Networking
                     ModLog.Event(LogCat.Save, "SaveSync request declined — " + blocked);
                     return;
                 }
-                ApplySaveSyncLocalSave("host debounced client request", showIndicator);
+                if (!ApplySaveSyncLocalSave("host debounced client request", showIndicator))
+                    return;
             }
+            _lastSaveSyncBroadcastAt = Time.unscaledTime;
 
             // The host's character lives in the world save, which a client taking the host over
             // does not load it from: the snapshot is what brings it back when this player joins
@@ -173,8 +174,9 @@ namespace DWMPHorde.Networking
         /// so the last save's character was older than that world: a rejoin got back what it had
         /// dropped or handed over since (and lost what it picked up). The rejoin's restore takes
         /// the newer of this file and the host's copy, as it already did. Not while the body is
-        /// not yet this player's own (a join still placing it, a world loading) or is in a scene
-        /// that owns it (the host's prologue).
+        /// not yet this player's own (a join still placing it, a world loading), is in a scene
+        /// that owns it (the host's prologue), or is night-dead (kept in host memory only until
+        /// morning, never written to disk).
         /// </summary>
         internal void PersistOnLinkLoss(string why)
         {
@@ -215,8 +217,8 @@ namespace DWMPHorde.Networking
             }
             try
             {
-                PersistClientBackupSnapshot(sendToHost: true);
-                Sync.QuestItemHandoff.OnSaveTimeBackupSent(_net);
+                if (PersistClientBackupSnapshot(sendToHost: true) != null)
+                    Sync.QuestItemHandoff.OnSaveTimeBackupSent(_net);
             }
             catch (Exception ex)
             {
@@ -254,6 +256,12 @@ namespace DWMPHorde.Networking
         /// <summary>Collect → local self file; optionally push to host. Returns the stored JSON (null when skipped).</summary>
         private string PersistClientBackupSnapshot(bool sendToHost)
         {
+            if (!NightDeathPolicy.ShouldPersistCharacterBackup(DeathStateTracker.LocalNightDeath,
+                    Patches.NightDeathSavePatch.IsLocalNightDeathStarting()))
+            {
+                ModLog.Event(LogCat.Save, "[ClientBackup] skip persist — local night death active");
+                return null;
+            }
             var data = ClientStateBackup.CollectBackupData();
             // Mid-dream omission leaves 0,0,0; keep the prior exit pose from the existing self file.
             if (data != null && data.PosX == 0f && data.PosY == 0f && data.PosZ == 0f)

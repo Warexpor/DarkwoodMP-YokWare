@@ -23,7 +23,7 @@ Path B vs Path A is a load-path choice, not a ranking of people.
 ## Contributing
 
 Pull requests welcome under **GPLv3**. The supported product line is Path B
-`0.8.x`; the current version and Horde protocol are in the README.
+`0.9.x`; the current version and Horde protocol are in the README.
 
 Before opening a pull request against `dev`:
 

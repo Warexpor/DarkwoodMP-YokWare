@@ -61,23 +61,23 @@ namespace DWMPHorde.Networking
             ApplySaveSyncLocalSave("host broadcast", msg.ShowIndicator);
         }
 
-        private void ApplySaveSyncLocalSave(string reason, bool showIndicator)
+        private bool ApplySaveSyncLocalSave(string reason, bool showIndicator)
         {
             if (LanNetworkManager.RemoteSaveInProgress)
-                return;
+                return false;
 
             SaveManager sm = Singleton<SaveManager>.Instance;
             if (sm == null)
             {
                 ModLog.Warn(LogCat.Save, "SaveSync: SaveManager missing");
-                return;
+                return false;
             }
 
             if (GameScreen.AtTitle || Core.loadingGame || Player.Instance == null)
             {
                 ModLog.Event(LogCat.Save,
                     "SaveSync ignored — not in playable world (menu/loading/no player)");
-                return;
+                return false;
             }
 
             // Inside a dream a save strands this player on the pad at the next load; vanilla
@@ -85,7 +85,7 @@ namespace DWMPHorde.Networking
             if (Sync.DreamSyncManager.IsLocalMidDream)
             {
                 ModLog.Event(LogCat.Save, "SaveSync ignored — in a dream (saved on waking)");
-                return;
+                return false;
             }
 
             LanNetworkManager.RemoteSaveInProgress = true;
@@ -95,12 +95,19 @@ namespace DWMPHorde.Networking
                     "SaveSync " + reason + " → local coordinated Save (force, indicator=" + showIndicator + ") role="
                     + _net.Role);
 
+                DateTime previousSave = sm.lastTimeSaved;
                 sm.Save(
                     doJson: true,
                     doSaveProfile: true,
                     force: true,
                     forceSaveStatic: false,
                     showSavingIndicator: showIndicator);
+
+                if (sm.lastTimeSaved == previousSave)
+                {
+                    ModLog.Event(LogCat.Save, "SaveSync skipped — the game did not write a checkpoint");
+                    return false;
+                }
 
                 if (_net.Role == NetworkRole.Client)
                 {
@@ -110,10 +117,12 @@ namespace DWMPHorde.Networking
                 }
 
                 CoopWorldCopyMeta.RefreshAfterLocalSave();
+                return true;
             }
             catch (Exception ex)
             {
                 ModLog.Error(LogCat.Save, "SaveSync coordinated Save failed", ex);
+                return false;
             }
             finally
             {

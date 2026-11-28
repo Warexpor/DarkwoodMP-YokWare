@@ -19,7 +19,8 @@ test, so every bound key must be listed here.
 In game:
 
 - **Multiplayer > Settings** edits `PlayerName`, `ShowPlayerNames`, `ShowPlayerHealth`, `ChatEnabled`,
-  `PeerMovementVolume` and `StuckRecoveryButton` ("Stuck button").
+  `PeerMovementVolume`, `StuckRecoveryButton` ("Stuck button"), and on verified Reoccurring Nightmare installs
+  `EnableNightmarePlaytest` ("Nightmare co-op").
 - **Settings > Voice** edits `VoiceEnabled` / `VoiceMode`, `VoicePttKey`, `VoicePadTalkButton`,
   `VoiceRadioTalkKey`, `VoiceRadioPowerKey`, `VoiceRadioWorldSounds`, `VoiceMicDevice`,
   `VoiceMicVolume`, `VoiceNoiseSuppression`, `VoiceNoiseSuppressionStrength`, `VoiceVolume` and `VoiceRadioVolume`; **Voice > Players** edits `VoicePlayerVolumes`.
@@ -61,7 +62,7 @@ changes are kept without asking.
 
 | Key | Default | Meaning |
 |-----|---------|---------|
-| `EnableNightmarePlaytest` | `false` | Enables co-op with the verified Reoccurring Nightmare v1.1g files. Restart after changing it. |
+| `EnableNightmarePlaytest` | `false` | Enables the co-op hooks, hosting and joining with verified Reoccurring Nightmare v1.1g files. Set it from the Multiplayer setup screen or Multiplayer → Settings → Nightmare co-op, then restart. Nightmare keeps its own save folder with either value. |
 
 ## Saves
 

@@ -2,6 +2,7 @@ using System.Linq;
 using DWMPHorde;
 using DWMPHorde.Networking;
 using DWMPHorde.Spectator;
+using DWMPHorde.Sync;
 using HarmonyLib;
 using LiteNetLib;
 using UnityEngine;
@@ -107,6 +108,14 @@ namespace DWMPHorde.Patches
     [HarmonyPatch(typeof(SaveManager), "Save")]
     public static class NightDeathSavePatch
     {
+        internal static bool IsLocalNightDeathStarting()
+        {
+            Player player = Player.Instance;
+            return player != null && player.health <= 0f && (player.alive || player.dying)
+                && !player.inEpilogue && !SeparateDream.LocalActive && !FinalDreamsceneManager.IsActive
+                && DeathStateTracker.IsNightDeathWindow();
+        }
+
         /// <summary>
         /// True while a connected peer's Save must not persist (first night death, party wipe,
         /// night-dead client). <see cref="SaveSyncPatch"/> reads the same answer: a Prefix
@@ -118,7 +127,7 @@ namespace DWMPHorde.Patches
             if (ModRuntime.Network == null || !ModRuntime.Network.IsConnected)
                 return false;
             if (!DeathStateTracker.LocalNightDeath)
-                return false;
+                return IsLocalNightDeathStarting();
             if (ModRuntime.Network.Role != NetworkRole.Host)
                 return true;
             return DeathStateTracker.PartyWipeDeclared || !DeathStateTracker.AllDeadAtNight;
@@ -127,38 +136,10 @@ namespace DWMPHorde.Patches
         [HarmonyPriority(Priority.Last)]
         private static bool Prefix()
         {
-            if (ModRuntime.Network == null || !ModRuntime.Network.IsConnected)
+            if (!IsHeld())
                 return true;
 
-            // Night-dead clients skip Save. Other connected-client Saves are blocked by
-            // ClientConnectedWorldSaveBlockPatch (host owns Flags); host-coordinated
-            // SaveSync still writes when RemoteSaveInProgress.
-            if (ModRuntime.Network.Role != NetworkRole.Host)
-            {
-                if (DeathStateTracker.LocalNightDeath)
-                {
-                    ModRuntime.LegacyInfo("[Death] Client suppressing Save (only host persists)");
-                    return false;
-                }
-                return true;
-            }
-
-            if (!DeathStateTracker.LocalNightDeath)
-                return true;
-
-            if (DeathStateTracker.PartyWipeDeclared)
-            {
-                ModRuntime.LegacyInfo("[Death] Party wipe — host suppressing Save");
-                return false;
-            }
-
-            if (DeathStateTracker.AllDeadAtNight)
-            {
-                ModRuntime.LegacyInfo("[Death] All dead — host allowing Save");
-                return true;
-            }
-
-            ModRuntime.LegacyInfo("[Death] First night death — host suppressing Save");
+            ModRuntime.LegacyInfo("[Death] Save held for a local night death");
             return false;
         }
     }

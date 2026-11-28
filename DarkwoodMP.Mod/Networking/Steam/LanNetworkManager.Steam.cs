@@ -205,6 +205,8 @@ namespace DWMPHorde.Networking
 
         public void ConnectSteamLobby(CSteamID lobbyId)
         {
+            // Overlay invites, launch arguments and reconnects enter directly here.
+            if (!ModRuntime.CanStartSession(out string patchBlock)) { StatusText = patchBlock; return; }
             if (Sync.PersonalPrologue.BlocksManualJoin(out string prologueBlock)) { StatusText = prologueBlock; return; }
             JoinRefusedText = null;
             LastClientSteamLobbyId = lobbyId.m_SteamID;
@@ -264,6 +266,7 @@ namespace DWMPHorde.Networking
         }
 
         private bool _inviteWhenLobbyReady; // reset-in: StartHostSteam
+        private bool _steamInviteBlockedByCompatibility; // reset-in: ConsumeSteamInviteBlockedByCompatibility
 
         /// <summary>
         /// Host pressed "Steam" in the menu: open Steam's invite dialog as soon as the lobby
@@ -279,12 +282,26 @@ namespace DWMPHorde.Networking
                 _inviteWhenLobbyReady = true;
         }
 
-        /// <summary>Register Steam lobby/SNS callbacks early (overlay invites before HOST/JOIN).</summary>
+        /// <summary>Listen for overlay invites before the player opens Host or Join.</summary>
         public void EnsureSteamCallbacks()
         {
-            if (!SteamCoopTransport.IsSteamReady(out _))
-                return;
-            Steam.EnsureCallbacks();
+            if (_steam?.IsListeningForInvites != true && SteamCoopTransport.CanListenForInvites())
+                Steam.EnsureInviteCallback();
+        }
+
+        internal void JoinSteamInvite(CSteamID lobbyId)
+        {
+            _steamInviteBlockedByCompatibility = ModRuntime.SessionStartBlockReason != null;
+            ConnectSteamLobby(lobbyId);
+        }
+
+        internal bool HasSteamInviteBlockedByCompatibility => _steamInviteBlockedByCompatibility;
+
+        internal bool ConsumeSteamInviteBlockedByCompatibility()
+        {
+            bool blocked = _steamInviteBlockedByCompatibility;
+            _steamInviteBlockedByCompatibility = false;
+            return blocked;
         }
 
         /// <summary>One-shot: join lobby from Steam `+connect_lobby` launch arg while offline on title.</summary>
@@ -292,12 +309,11 @@ namespace DWMPHorde.Networking
         {
             if (_role != NetworkRole.Offline)
                 return false;
-            Steam.EnsureCallbacks();
             ulong lobby = Steam.ConsumePendingLaunchLobby();
             if (lobby == 0)
                 return false;
             ModLog.Event(LogCat.Session, "Steam +connect_lobby → join " + lobby);
-            ConnectSteamLobby(new CSteamID(lobby));
+            JoinSteamInvite(new CSteamID(lobby));
             return true;
         }
 

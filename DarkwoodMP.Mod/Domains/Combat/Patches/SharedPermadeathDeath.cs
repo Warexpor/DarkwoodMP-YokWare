@@ -174,7 +174,7 @@ namespace DWMPHorde.Patches
     [HarmonyPatch(typeof(Player), "<die>b__0_3")]
     internal static class NightmareSharedDeathSavePatch
     {
-        private static bool Prepare() => InstalledGame.IsNightmare;
+        private static bool Prepare() => InstalledGame.NightmareCoopEnabled;
 
         private static bool Prefix(Player __instance)
         {
@@ -196,7 +196,7 @@ namespace DWMPHorde.Patches
     [HarmonyPatch]
     internal static class NightmareSharedDeathPatch
     {
-        private static bool Prepare() => InstalledGame.IsNightmare;
+        private static bool Prepare() => InstalledGame.NightmareCoopEnabled;
 
         private static MethodBase TargetMethod()
             => AccessTools.EnumeratorMoveNext(AccessTools.Method(typeof(Player), "onDeath"));

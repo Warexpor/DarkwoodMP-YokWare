@@ -44,8 +44,8 @@ namespace DWMPHorde.Harmony
                 bool optional = patchClass && type.IsDefined(typeof(OptionalPatchAttribute), false);
                 try
                 {
-                    harmony.CreateClassProcessor(type).Patch();
-                    if (patchClass)
+                    var patched = harmony.CreateClassProcessor(type).Patch();
+                    if (patchClass && patched != null && patched.Count > 0)
                         applied++;
                 }
                 catch (Exception ex)

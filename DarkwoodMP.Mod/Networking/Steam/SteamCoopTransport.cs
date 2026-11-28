@@ -95,6 +95,7 @@ namespace DWMPHorde.Networking.Steam
         private DateTime _migrationAllowUntilUtc = DateTime.MinValue;
 
         public bool IsActive => _active;
+        internal bool IsListeningForInvites => _cbLobbyJoinRequested != null;
         public bool IsHosting => _hosting;
         public CSteamID LobbyId => _lobbyId;
         public CSteamID HostSteamId => _hostSteamId;
@@ -105,6 +106,7 @@ namespace DWMPHorde.Networking.Steam
         public SteamCoopTransport(LanNetworkManager owner)
         {
             _owner = owner;
+            ParseLaunchArgs();
         }
 
         public struct FriendLobby
@@ -152,12 +154,25 @@ namespace DWMPHorde.Networking.Steam
 
         public static bool IsSteamReady(out string failReason)
         {
-            failReason = null;
-            if (InstalledGame.IsNightmare && InstalledGame.SessionBlockReason is string block)
+            if (InstalledGame.SessionBlockReason is string block)
             {
                 failReason = block;
                 return false;
             }
+            return IsSteamApiReady(out failReason);
+        }
+
+        internal static bool CanListenForInvites()
+        {
+            // A verified Steam install can receive the invitation before it has enabled co-op.
+            return InstalledGame.IsNightmare && !InstalledGame.NightmareCoopEnabled
+                ? NightmareSteamRuntime.IsSteamLaunch && IsSteamApiReady(out _)
+                : IsSteamReady(out _);
+        }
+
+        private static bool IsSteamApiReady(out string failReason)
+        {
+            failReason = null;
             try
             {
                 if (!SteamManager.Initialized && !NightmareSteamRuntime.TryInitialize())
@@ -182,7 +197,13 @@ namespace DWMPHorde.Networking.Steam
 
         public static CSteamID LocalSteamId()
         {
-            try { return SteamUser.GetSteamID(); }
+            try
+            {
+                // LAN character backups also ask for an identity on GOG or before Steam is ready.
+                if (SteamAPI.GetHSteamUser().m_HSteamUser == 0)
+                    return CSteamID.Nil;
+                return SteamUser.GetSteamID();
+            }
             catch (Exception ex) { ModLog.Swallowed(ex); return CSteamID.Nil; }
         }
 
@@ -195,14 +216,17 @@ namespace DWMPHorde.Networking.Steam
 
         public void EnsureCallbacks()
         {
-            if (_cbLobbyJoinRequested != null)
-                return;
-            _cbLobbyJoinRequested = Callback<GameLobbyJoinRequested_t>.Create(OnGameLobbyJoinRequested);
-            _cbLobbyChatUpdate = Callback<LobbyChatUpdate_t>.Create(OnLobbyChatUpdate);
-            _cbConnStatus = Callback<SteamNetConnectionStatusChangedCallback_t>.Create(OnConnectionStatusChanged);
-            _crLobbyCreated = CallResult<LobbyCreated_t>.Create(OnLobbyCreated);
-            _crLobbyEnter = CallResult<LobbyEnter_t>.Create(OnLobbyEnter);
-            ParseLaunchArgs();
+            EnsureInviteCallback();
+            _cbLobbyChatUpdate ??= Callback<LobbyChatUpdate_t>.Create(OnLobbyChatUpdate);
+            _cbConnStatus ??= Callback<SteamNetConnectionStatusChangedCallback_t>.Create(OnConnectionStatusChanged);
+            _crLobbyCreated ??= CallResult<LobbyCreated_t>.Create(OnLobbyCreated);
+            _crLobbyEnter ??= CallResult<LobbyEnter_t>.Create(OnLobbyEnter);
+        }
+
+        internal void EnsureInviteCallback()
+        {
+            if (_cbLobbyJoinRequested == null)
+                _cbLobbyJoinRequested = Callback<GameLobbyJoinRequested_t>.Create(OnGameLobbyJoinRequested);
         }
 
         private void ParseLaunchArgs()

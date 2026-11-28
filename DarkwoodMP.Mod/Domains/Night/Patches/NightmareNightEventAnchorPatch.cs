@@ -25,7 +25,7 @@ namespace DWMPHorde.Patches
         private static Anchor _anchor; // process-scoped: restored by the finalizer
         private static readonly List<KeyValuePair<Location, int>> Anchors = new List<KeyValuePair<Location, int>>(4); // process-scoped: cleared in Prefix
 
-        private static bool Prepare() => InstalledGame.IsNightmare;
+        private static bool Prepare() => InstalledGame.NightmareCoopEnabled;
 
         private static void Prefix(out Anchor __state)
         {

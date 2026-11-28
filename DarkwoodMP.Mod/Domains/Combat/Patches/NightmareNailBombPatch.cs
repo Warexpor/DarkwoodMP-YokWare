@@ -20,7 +20,7 @@ namespace DWMPHorde.Patches
         private static readonly AccessTools.FieldRef<WaitAndDie, float> StartedAt =
             AccessTools.FieldRefAccess<WaitAndDie, float>("timeStarted");
 
-        private static bool Prepare() => InstalledGame.IsNightmare;
+        private static bool Prepare() => InstalledGame.NightmareCoopEnabled;
 
         internal static bool IsBomb(string itemType) => InstalledGame.IsNightmare && itemType == ItemType;
 

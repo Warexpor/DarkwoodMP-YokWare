@@ -255,7 +255,7 @@ namespace DWMPHorde.Config
             SteamLobbyType = config.Bind("Network", "SteamLobbyType", "friends",
                 "Steam host lobby visibility: friends | public | private.");
             EnableNightmarePlaytest = config.Bind("Compatibility", "EnableNightmarePlaytest", false,
-                "Enable experimental co-op for Reoccurring Nightmare v1.1g. Restart after changing this.");
+                "Enable experimental co-op hooks, hosting and joining on verified Reoccurring Nightmare v1.1g. Restart after changing this.");
             SaveRootOverride = config.Bind("Saves", "SaveRootOverride", "",
                 "Optional absolute path for save data (1_4Save/profs). Empty = Unity default. "
                 + "SecondDarkwood install auto-isolates to LocalLow/.../Darkwood_Second when empty (ThirdDarkwood to Darkwood_Third). "

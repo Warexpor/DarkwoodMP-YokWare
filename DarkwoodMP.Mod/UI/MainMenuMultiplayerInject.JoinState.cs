@@ -96,6 +96,8 @@ namespace DWMPHorde
         {
             if (string.IsNullOrEmpty(status))
                 return fallback;
+            if (status == ModRuntime.SessionStartBlockReason)
+                return status;
             if (status.StartsWith(VersionMismatch.Prefix, StringComparison.Ordinal))
                 return status;
             if (status.IndexOf("bind", StringComparison.OrdinalIgnoreCase) >= 0)

@@ -45,8 +45,7 @@ behaves), see [HOW_COOP_WORKS.md](HOW_COOP_WORKS.md).
   metadata use `PluginInfo.LoaderVersion`. The `-RO` suffix marks the first
   Reoccurring Nightmare compatibility build.
 - Both ends compare the game edition in the handshake. The host waits for a
-  matching edition before sending world data. The Reoccurring Nightmare
-  playtest identifies v1.1g by the hashes of its game DLL and resources file.
+  matching protocol and edition before sending world data.
 - Reoccurring Nightmare world packages include the host's profile options and
   campaign preferences. The profile options are copied into the received slot.
   The preference values are read from that slot's co-op metadata when playing
@@ -69,6 +68,32 @@ behaves), see [HOW_COOP_WORKS.md](HOW_COOP_WORKS.md).
     know which player it came from.
   - `[HostOnly]`: only the host sends it; the host drops it unread from clients.
     A type is never both host-only and forwardable (a test checks this).
+
+## Reoccurring Nightmare integration
+
+At startup, YokWare identifies v1.1g by matching the SHA-256 hashes of the
+loaded `Assembly-CSharp.dll` and `resources.assets`. One matching file, or an
+overhaul code marker with a different pair, blocks multiplayer. Installs with
+neither marker nor matching file follow the vanilla path. This detection is
+specific to Reoccurring Nightmare.
+
+On a verified install, `EnableNightmarePlaytest` selects the multiplayer
+patches at startup and is required on the host and every client. The
+Multiplayer setup screen and the Nightmare co-op settings screen write the
+same preference for the next launch. A verified Steam install can receive
+invites before enabling co-op and uses them to open setup. With co-op disabled,
+the overhaul still gets its own save root,
+shared campaign preferences and chapter reader. The bounded waypoint search
+and creature sight cleanup also apply to solo play.
+
+The Harmony patch classes name the game methods they modify. Their `Prepare`
+checks select the code for the installed edition. Transpilers with specific
+call sites check that the expected instructions are present. A critical patch
+failure blocks LAN and Steam sessions, including invite and reconnect paths.
+For example, the night spawner reads the native scenario's species and spawn
+rules on the host. YokWare runs those rules around each occupied hideout and
+sends the resulting creatures and effects through its existing entity and
+night-event messages.
 
 ## Inbound dispatch (`Networking/Dispatch/`)
 

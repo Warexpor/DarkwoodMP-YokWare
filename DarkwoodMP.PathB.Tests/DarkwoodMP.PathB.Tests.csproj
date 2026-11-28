@@ -8,6 +8,8 @@
     <RootNamespace>DarkwoodMP.PathB.Tests</RootNamespace>
     <!-- As the mod builds ThirdParty/Concentus. -->
     <DefineConstants>$(DefineConstants);PARITY</DefineConstants>
+    <!-- ThirdParty/Concentus defines lowercase type names (mlp) that trigger CS8981 on newer C#. -->
+    <NoWarn>$(NoWarn);CS8981</NoWarn>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="LiteNetLib" Version="1.3.5" />
@@ -29,6 +31,8 @@
     <Compile Include="..\DarkwoodMP.Mod\Domains\Players\RemotePoseTimeline.cs" Link="Shipped\RemotePoseTimeline.cs" />
     <Compile Include="..\DarkwoodMP.Mod\Core\CosmeticKey.cs" Link="Shipped\CosmeticKey.cs" />
     <Compile Include="..\DarkwoodMP.Mod\Core\GameEdition.cs" Link="Shipped\GameEdition.cs" />
+    <Compile Include="..\DarkwoodMP.Mod\Config\ModConfigStore.cs" Link="Shipped\ModConfigStore.cs" />
+    <Compile Include="..\DarkwoodMP.Mod\Config\ModSetting.cs" Link="Shipped\ModSetting.cs" />
     <Compile Include="..\DarkwoodMP.Mod\Core\Loc.cs" Link="Shipped\Loc.cs" />
     <Compile Include="..\DarkwoodMP.Mod\Core\Loc.Ru.cs" Link="Shipped\Loc.Ru.cs" />
     <Compile Include="..\DarkwoodMP.Mod\Domains\Dialogue\DialogTreeWireCodec.cs" Link="Shipped\DialogTreeWireCodec.cs" />
