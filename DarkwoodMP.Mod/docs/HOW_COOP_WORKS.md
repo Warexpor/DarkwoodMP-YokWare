@@ -825,7 +825,7 @@ goods laid out to sell go back to the player and the talk ends.
 ### Crafting, upgrades and the workbench
 
 - The **workbench level** is shared and only goes up. Two players upgrading at once
-  both count.
+  both count. A teammate's upgrade refreshes the recipes shown at an open bench.
 - The **materials pile** on the workbench is shared. Crafting, repairing,
   upgrading, building and barricading take materials from it through the host, and a
   craft that finishes after a teammate took the ingredients is undone.

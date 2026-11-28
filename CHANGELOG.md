@@ -15,6 +15,9 @@ needs the same DLL; the protocol is checked on join.
   to discard that player as empty, so loading the shared chapter could give
   them the host's life count. A party chapter restart still discards pre-wipe
   characters (`ClientStateBackup`, `ChapterTransitionHelpers`).
+- When another player upgrades the shared workbench, an open bench rebuilds its
+  recipe list for the new level. Newly unlocked recipes show up without
+  closing the bench (`JournalNetHandlers`).
 - YokWare recognizes the Reoccurring Nightmare v1.1g code and resource files.
   Enable `EnableNightmarePlaytest` and restart to host or join. Reoccurring
   Nightmare uses a separate save folder even when the playtest option is off.
