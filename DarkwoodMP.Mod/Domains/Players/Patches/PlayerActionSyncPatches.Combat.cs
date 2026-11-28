@@ -42,7 +42,24 @@ namespace DWMPHorde.Patches
                 if (!InvItemClass.isNull(__instance.currentItem))
                     capture.ItemType = __instance.currentItem.type;
                 capture.AimY = __instance.transform.eulerAngles.y;
-                capture.Distance = Mathf.Clamp(__instance.distanceToCursor(), 10f, 370f);
+                float rawDist = __instance.distanceToCursor();
+                if (InstalledGame.IsNightmare && !InvItemClass.isNull(__instance.currentItem)
+                    && __instance.currentItem.baseClass != null)
+                {
+                    InvItem bc = __instance.currentItem.baseClass;
+                    if (capture.ItemType == "molotov")
+                        capture.Distance = Mathf.Clamp(rawDist, 50f, 550f) * 1.1f;
+                    else
+                    {
+                        float d = Mathf.Clamp(rawDist, 50f, 800f);
+                        if (bc.recoverableAfterThrown) d = Mathf.Min(d * 1.7f, 800f);
+                        capture.Distance = d;
+                    }
+                }
+                else
+                {
+                    capture.Distance = Mathf.Clamp(rawDist, 10f, 370f);
+                }
                 capture.HeldItem = __instance.heldItem;
             }
             catch (System.Exception ex)
@@ -105,7 +122,7 @@ namespace DWMPHorde.Patches
                         new Vector3(pos.x, 0f, pos.z),
                         new Vector3(landX, 0f, landZ));
                     if (td > 1f)
-                        distance = Mathf.Clamp(td, 10f, 370f);
+                        distance = InstalledGame.IsNightmare ? Mathf.Clamp(td, 50f, 800f) : Mathf.Clamp(td, 10f, 370f);
                 }
             }
 
@@ -124,7 +141,8 @@ namespace DWMPHorde.Patches
                     ThrownItem ti0 = capture.HeldItem.GetComponent<ThrownItem>();
                     if (ti0 != null) initV = ti0.initialVelocity;
                 }
-                Vector3 rebuilt = initV > 0f ? dir * initV : dir * distance * 2.5f;
+                float mult = InstalledGame.IsNightmare ? 3.5f : 2.5f;
+                Vector3 rebuilt = initV > 0f ? dir * initV : dir * distance * mult;
                 vx = rebuilt.x; vy = rebuilt.y; vz = rebuilt.z;
             }
             bool isFlare = !string.IsNullOrEmpty(capture.ItemType)

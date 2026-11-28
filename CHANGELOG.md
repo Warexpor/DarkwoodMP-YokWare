@@ -73,7 +73,15 @@ needs the same DLL; the protocol is checked on join.
   and client loot suppression, Feeder Swamper ambushes, Lure difficulty/size
   drain, explosion 0.70x scaling and Mutator 14 speed/durability drain,
   Third-Eye 451f light exclusion and Hardened Torch 1.6x radius, shotgun
-  per-pellet cut rolls, and RN footstep / silenced-firearm AI alert ranges.
+  per-pellet cut rolls, RN footstep / silenced-firearm AI alert ranges,
+  flaming torch ignition and pitchfork pinning on client melee hits, RN throw
+  distance/velocity/upgraded-knife bonuses, partial door reinforcement
+  (101–105), Dark Day Forest Spirit flee/expiry, peer shadow far-swipe/day-end/
+  dream cleanup, EMP blackout durations, Kamikaze death spores, enemy barks,
+  client Hunter's Cottage / WhereAmI / Door / Window / Padlock / Dream-wake /
+  Ch2 bunker / WorldGrid / Character.init / Flare / ShadowArmor / Flame client
+  RNG guards, Sap Staff Loot Share exclusion, Piotrek/key trade consequences,
+  Chapter 2 Tank chase interaction gates, and Nightmare ChomperBlack chase music.
 
 ## 0.9.5-RO — Reoccurring Nightmare co-op playtest
 

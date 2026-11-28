@@ -51,6 +51,7 @@ namespace DWMPHorde.Networking
         public string PoolName;
         public float PosX, PosY, PosZ;
         public float RotX, RotY, RotZ;
+        public float Scale;
 
         public void Serialize(NetWriter w)
         {
@@ -58,6 +59,7 @@ namespace DWMPHorde.Networking
             w.Put(PoolName ?? "");
             w.Put(PosX); w.Put(PosY); w.Put(PosZ);
             w.Put(RotX); w.Put(RotY); w.Put(RotZ);
+            w.Put(Scale);
         }
 
         public static BulletImpactMessage Deserialize(NetReader r) => new BulletImpactMessage
@@ -69,7 +71,8 @@ namespace DWMPHorde.Networking
             PosZ = r.GetFloat(),
             RotX = r.GetFloat(),
             RotY = r.GetFloat(),
-            RotZ = r.GetFloat()
+            RotZ = r.GetFloat(),
+            Scale = r.GetFloat()
         };
     }
 

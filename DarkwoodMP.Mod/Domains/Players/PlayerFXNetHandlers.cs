@@ -240,13 +240,19 @@ namespace DWMPHorde.Networking
             TraverseHack.SetExplicitFlag(true);
             try
             {
+                GameObject fx = null;
                 if (string.IsNullOrEmpty(msg.PoolName))
                 {
                     // worldSpace: true; blood must sit at the absolute world position (parent null).
-                    Core.AddPrefab(msg.PrefabName, pos, rot, null, worldSpace: true);
+                    fx = Core.AddPrefab(msg.PrefabName, pos, rot, null, worldSpace: true);
                 }
                 else
-                    Core.AddPooledPrefab(msg.PoolName, msg.PrefabName, pos, rot);
+                {
+                    Transform pooled = Core.AddPooledPrefab(msg.PoolName, msg.PrefabName, pos, rot);
+                    fx = pooled != null ? pooled.gameObject : null;
+                }
+                if (fx != null && msg.Scale > 0.25f && msg.Scale <= 3f && Mathf.Abs(msg.Scale - 1f) > 0.01f)
+                    fx.transform.localScale *= msg.Scale;
             }
             finally
             {

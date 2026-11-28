@@ -170,7 +170,7 @@ namespace DWMPHorde.Networking
         {
             if (_net.Role != NetworkRole.Host || inv == null) return;
             if (inv.invType != Inventory.InvType.deathDrop) return;
-            if (!inv.removeWhenEmpty) return;
+            if (!inv.removeWhenEmpty && !InstalledGame.IsNightmare) return;
             if (inv.getAllItems() == null || inv.getAllItems().Count != 0) return;
 
             DeathDrop drop = inv.GetComponent<DeathDrop>();

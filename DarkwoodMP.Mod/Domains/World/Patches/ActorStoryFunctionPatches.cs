@@ -45,6 +45,12 @@ namespace DWMPHorde.Patches
                 Player.Instance.displayMessage(msg.Method.Substring(NightmareContainerOpenPatch.MessagePrefix.Length));
                 return;
             }
+            if (InstalledGame.IsNightmare && net.CurrentReceivePlayerId == net.HostPlayerId
+                && msg.Method?.StartsWith(NightmareEnemyBarkPatch.PrefixTag, System.StringComparison.Ordinal) == true)
+            {
+                NightmareEnemyBarkPatch.ApplyClientBark(msg.Method);
+                return;
+            }
             if (msg.Method != null && msg.Method.StartsWith(AuraShakePrefix, System.StringComparison.Ordinal))
             {
                 string[] parts = msg.Method.Substring(AuraShakePrefix.Length).Split(':');

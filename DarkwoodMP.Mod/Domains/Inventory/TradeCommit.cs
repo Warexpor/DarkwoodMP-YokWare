@@ -133,7 +133,28 @@ namespace DWMPHorde.Patches
             }
 
             for (int i = 0; i < msg.Bought.Length; i++)
+            {
                 RemoveFrom(stock, msg.Bought[i]);
+                if (InstalledGame.IsNightmare)
+                {
+                    string boughtType = msg.Bought[i].Type;
+                    if (boughtType == "map_bio3" && string.Equals(msg.NpcName, "piotrek", System.StringComparison.OrdinalIgnoreCase))
+                    {
+                        Character ch = npc.GetComponent<Character>();
+                        if (ch != null)
+                        {
+                            ch.Health = 2f;
+                            ch.maxHealth = 2f;
+                        }
+                    }
+                    else if (boughtType == "key_act1_biom3" || boughtType == "key_village_brother_key_01")
+                    {
+                        Journal j = Singleton<UI>.Instance?.journal;
+                        if (j != null && (j.keysDict == null || !j.keysDict.ContainsKey(boughtType)))
+                            Player.Instance?.Inventory?.addJournalItem(boughtType, showImmediately: false);
+                    }
+                }
+            }
             for (int i = 0; i < msg.Sold.Length; i++)
             {
                 InvSlot slot = stock.getNextFreeSlot();

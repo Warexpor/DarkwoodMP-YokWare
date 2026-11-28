@@ -86,4 +86,19 @@ public class NightmareCampaignPolicyTests
     [InlineData(1, 20, 100f, true, 21)]
     public void LureDrainMatchesNativeDifficultyAndSizeRules(int amount, int difficulty, float maxHealth, bool isDog, int expected)
         => Assert.Equal(expected, NightmareCampaignPolicy.LureDrain(amount, difficulty, maxHealth, isDog));
+
+    [Fact]
+    public void AllNightmarePatchFilesGateWithPrepare()
+    {
+        string modRoot = TestPaths.ModDir;
+        string[] files = Directory.GetFiles(modRoot, "Nightmare*.cs", SearchOption.AllDirectories);
+        Assert.NotEmpty(files);
+        foreach (string file in files)
+        {
+            string text = File.ReadAllText(file);
+            if (!text.Contains("[HarmonyPatch"))
+                continue;
+            Assert.True(text.Contains("Prepare()"), $"Missing Prepare() gate in {Path.GetFileName(file)}");
+        }
+    }
 }

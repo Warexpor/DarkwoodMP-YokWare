@@ -115,7 +115,12 @@ namespace DWMPHorde
 
         public static bool IsUpgradeItemType(string type)
         {
-            return !string.IsNullOrEmpty(type) && UpgradeItemTypes.Contains(type);
+            if (string.IsNullOrEmpty(type))
+                return false;
+            // RN turns exp_bio2_nightMushroom_01 into the unique Sap Staff weapon.
+            if (InstalledGame.IsNightmare && string.Equals(type, "exp_bio2_nightMushroom_01", StringComparison.OrdinalIgnoreCase))
+                return false;
+            return UpgradeItemTypes.Contains(type);
         }
 
         /// <summary>True if type is an allowlisted hideout fuel (loot-share by type name).</summary>

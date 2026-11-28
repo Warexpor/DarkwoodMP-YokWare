@@ -159,6 +159,7 @@ namespace DWMPHorde.Networking
                 HealthBarRefresh.IfShowing(target.gameObject);
                 // Vanilla MeleeSensor: after getHit, each weapon effect goes to character.effects.activate.
                 SensorEffectCodec.Apply(target.effects, msg.Effects, "HandlePlayerAttack");
+                ApplyNightmareMeleeFollowups(target, attackerT, msg);
             });
 
             EntitySyncLog.Damage(
@@ -167,6 +168,56 @@ namespace DWMPHorde.Networking
                 + " hp " + hpBefore.ToString("F0") + "→" + target.Health.ToString("F0")
                 + " alive=" + target.alive
                 + " clip=" + (target.clipToPlay ?? ""));
+        }
+
+        /// <summary>
+        /// COMBAT-02: Host-side replay of RN MeleeSensor flaming torch ignition and pitchfork
+        /// pinning for client melee hits, using host RNG and the attacking proxy's weapon context.
+        /// </summary>
+        private static void ApplyNightmareMeleeFollowups(Character target, Transform attackerT, PlayerAttackMessage msg)
+        {
+            if (!InstalledGame.IsNightmare || !msg.IsMelee || target == null || !target.alive
+                || string.IsNullOrEmpty(msg.WeaponType))
+                return;
+            bool special = (msg.NightmareAttackFlags & 4) != 0;
+            bool hasHardened = false;
+            bool hasDoubleEdge = false;
+            if (msg.WeaponUpgrades != null)
+            {
+                for (int i = 0; i < msg.WeaponUpgrades.Length; i++)
+                {
+                    if (msg.WeaponUpgrades[i] == "itemUpgrade_hardened") hasHardened = true;
+                    else if (msg.WeaponUpgrades[i] == "itemUpgrade_shovel_doubleEdge") hasDoubleEdge = true;
+                }
+            }
+
+            if (msg.WeaponType.IndexOf("torch", System.StringComparison.OrdinalIgnoreCase) >= 0 && target.effects != null)
+            {
+                float chance = 0.10f + (hasHardened ? 0.125f : 0f);
+                if (UnityEngine.Random.Range(0f, 1f) < chance)
+                {
+                    target.effects.activate(new InvItemEffect
+                    {
+                        type = CharacterEffectType.burn,
+                        duration = 10f,
+                        modifier = 0.175f,
+                        interval = 0.1f
+                    });
+                }
+            }
+            else if (msg.WeaponType == "pitchfork" && !special && target.effects != null)
+            {
+                bool stuck = UnityEngine.Random.Range(0f, 1f) < 0.85f;
+                if (stuck && hasDoubleEdge && UnityEngine.Random.Range(0f, 1f) < 0.375f)
+                    stuck = false;
+                if (stuck)
+                {
+                    if (target.diesOnBeartrap)
+                        target.getHit(8f, attackerT, false, byPlayer: true, canInterrupt: false, normalHit: false, dontShowHealthBar: true);
+                    else
+                        target.effects.activate(CharacterEffectType.immobilise, UnityEngine.Random.Range(8.5f, 9.5f), 1f);
+                }
+            }
         }
 
         /// <summary>

@@ -158,7 +158,27 @@ namespace DWMPHorde.Patches
             code.Insert(start + 1, new CodeInstruction(OpCodes.Ldloca, body));
             ReplaceSpawnAfterPath(code, MushroomPath, addPrefab, nameof(SpawnMushroom));
             ReplaceSpawnAfterPath(code, "villagertorch", spawn, nameof(SpawnTorchVillager));
+            ReplaceAllSpawnsAfterPath(code, "test/light_deadly_01_spawn", addPrefab, nameof(SpawnMushroom));
+            ReplaceAllSpawnsAfterPath(code, "notused/doppelganger", spawn, nameof(SpawnTorchVillager));
+            ReplaceAllSpawnsAfterPath(code, "PlayerVortex", addPrefab, nameof(SpawnMushroom));
+            ReplaceAllSpawnsAfterPath(code, "characters/fakechars/shadow", addPrefab, nameof(SpawnMushroom));
             return code;
+        }
+
+        private static void ReplaceAllSpawnsAfterPath(List<CodeInstruction> code, string path,
+            System.Reflection.MethodInfo original, string replacement)
+        {
+            int pos = 0;
+            while (pos < code.Count)
+            {
+                int pathIndex = code.FindIndex(pos, op => op.opcode == OpCodes.Ldstr && Equals(op.operand, path));
+                if (pathIndex < 0)
+                    break;
+                int call = code.FindIndex(pathIndex + 1, op => op.Calls(original));
+                if (call >= 0 && call <= pathIndex + 20)
+                    ReplaceCall(code[call], replacement);
+                pos = pathIndex + 1;
+            }
         }
 
         private static void ReplaceSpawnAfterPath(List<CodeInstruction> code, string path,
