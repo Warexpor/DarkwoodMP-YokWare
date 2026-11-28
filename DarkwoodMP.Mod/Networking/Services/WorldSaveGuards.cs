@@ -35,6 +35,11 @@ namespace DWMPHorde.Networking
             if (IsQuitting)
                 return;
             IsQuitting = true;
+            // Closing the game can bypass the multiplayer menu and StopNetwork.
+            // Save the client's own character while the scene is still available.
+            var net = ModRuntime.Network;
+            if (net != null)
+                net.SaveHandlers?.PersistOnLinkLoss("application quitting");
             ModLog.Event(LogCat.Save, "Application quitting — automatic world saves disabled");
         }
 

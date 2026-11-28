@@ -15,6 +15,9 @@ needs the same DLL; the protocol is checked on join.
   to discard that player as empty, so loading the shared chapter could give
   them the host's life count. A party chapter restart still discards pre-wipe
   characters (`ClientStateBackup`, `ChapterTransitionHelpers`).
+- Closing Darkwood from a co-op world keeps the client's current backpack
+  for their next join, including items acquired since the host last saved.
+  The client writes its character backup during shutdown (`WorldSaveGuards`).
 - When another player upgrades the shared workbench, an open bench rebuilds its
   recipe list for the new level. Newly unlocked recipes show up without
   closing the bench (`JournalNetHandlers`).
