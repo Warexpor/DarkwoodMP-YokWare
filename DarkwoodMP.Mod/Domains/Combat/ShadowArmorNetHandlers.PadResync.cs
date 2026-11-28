@@ -27,7 +27,7 @@ namespace DWMPHorde.Networking
             for (int i = 0; i < all.Length && sent < maxSend; i++)
             {
                 ShadowArmor armor = all[i];
-                if (armor == null || armor.transform == null) continue;
+                if (!ShadowArmorSyncHelpers.IsSharedArmor(armor)) continue;
 
                 float maxHp = armor.maxHealth > 0f ? armor.maxHealth : armor.health;
                 if (!(maxHp > 0f && armor.health < maxHp))

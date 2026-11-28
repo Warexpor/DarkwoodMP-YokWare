@@ -176,7 +176,8 @@ namespace DWMPHorde.Patches
             if (GasSyncPolicy.IsGasolineTrailPrefab(prefab))
                 return;
 
-            string prefabName = prefab.name;
+            string prefabName = NightmareNailBombPatch.IsFragment(ExplosionSpawnFlagTracker.CurrentExplodes, prefab)
+                ? NightmareNailBombPatch.FragmentPath : prefab.name;
             if (string.IsNullOrEmpty(prefabName)) return;
 
             Vector3 euler = quaternion.eulerAngles;

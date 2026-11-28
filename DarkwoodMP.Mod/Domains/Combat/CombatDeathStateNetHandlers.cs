@@ -72,6 +72,8 @@ namespace DWMPHorde.Networking
 
                 if (_net.Role == NetworkRole.Host)
                 {
+                    DeathStateTracker.SetRemoteRespawnSpawn(playerId, msg.HasHome
+                        ? new Vector3(msg.HomeX, msg.HomeY, msg.HomeZ) : (Vector3?)null);
                     if (!DeathStateTracker.TryResolveNightMorning("remote PlayerDied"))
                     {
                         ModRuntime.LegacyInfo(
@@ -264,10 +266,16 @@ namespace DWMPHorde.Networking
                 return;
 
             Player player = Player.Instance;
-            if (player == null || DeathStateTracker.LocalNightDeath)
+            bool nightmare = InstalledGame.IsNightmare;
+            bool settlePittance = nightmare && msg.Saturation == 0f;
+            if (player == null || (!settlePittance && DeathStateTracker.LocalNightDeath))
                 return;
 
-            if (!string.IsNullOrEmpty(msg.TraderName) && msg.Reputation > 0)
+            int reputation = settlePittance ? PlayerPrefs.GetInt("Pittance") : msg.Reputation;
+            if (nightmare)
+                PlayerPrefs.SetInt("Pittance", 0);
+
+            if (!string.IsNullOrEmpty(msg.TraderName) && reputation != 0)
             {
                 Flags flags = Singleton<Flags>.Instance;
                 if (flags != null)
@@ -278,10 +286,10 @@ namespace DWMPHorde.Networking
                         state = new Flags.NPCState { name = msg.TraderName, wantsToTalk = true };
                         flags.npcStates.Add(state);
                     }
-                    state.reputation += msg.Reputation;
+                    state.reputation += reputation;
 
                     string traderName = msg.TraderName;
-                    int repGain = msg.Reputation;
+                    string repText = nightmare ? reputation.ToString("+0;-0") : reputation.ToString();
                     Controller ctrl = Singleton<Controller>.Instance;
                     if (ctrl != null)
                     {
@@ -290,7 +298,7 @@ namespace DWMPHorde.Networking
                             UI ui = Singleton<UI>.Instance;
                             if (ui != null && ui.journal != null)
                                 ui.journal.showJournalInfoPopup("Reputation",
-                                    Language.Get(traderName, "Objects") + ": " + repGain);
+                                    Language.Get(traderName, "Objects") + ": " + repText);
                         }, 3f, timeScaleDependent: true);
                     }
                 }
@@ -308,7 +316,7 @@ namespace DWMPHorde.Networking
             }
 
             ModRuntime.LegacyInfo(
-                $"[MorningRep] client reward: {msg.TraderName} +{msg.Reputation} sat {msg.Saturation}");
+                $"[MorningRep] client reward: {msg.TraderName} {reputation:+0;-0;0} sat {msg.Saturation}, Pittance={settlePittance}");
         }
 
         internal void HandleFinalDreamsceneDeath(FinalDreamsceneDeathMessage msg)

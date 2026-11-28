@@ -143,7 +143,8 @@ namespace DWMPHorde.Networking
                         Ammo = dit.ammo,
                         IsRecipe = isRecipe,
                         Upgrades = Sync.InvItemUpgradeWire.CollectNames(dit),
-                        ShouldBeActive = dit.shouldBeActive
+                        ShouldBeActive = dit.shouldBeActive,
+                        MountedLightCharge = InvItemTransferApply.MountedLightCharge(dit),
                     };
                 }
             }

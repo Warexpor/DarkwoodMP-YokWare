@@ -67,6 +67,55 @@ state without changing existing players' state.
 
 ## Current stabilization coverage
 
+### Reoccurring Nightmare v1.1g
+
+The opt-in build has explicit paths for edition checks, isolated campaign saves,
+world transfer, profile modes, shared permadeath, night events and storms,
+reinforced doors, attack context, mounted lights and Nail Bomb fuses. The
+upstream [feature list](https://www.moddb.com/mods/darkwood-reoccurring-nightmare)
+and [v1.1g notes](https://www.moddb.com/mods/darkwood-reoccurring-nightmare/news/v11g-patch-released)
+set the scope for the overhaul's gameplay checks.
+
+Windows GOG/BepInEx LAN passed the title handshake, Chapter 1 world download,
+post-load reconnect, player proxies and shared clock with each copy as host.
+These smoke runs started fresh profiles with the prologue skipped.
+
+The longer Windows pilots exercised these paths in isolated saves:
+
+- The host and joiner played their separate intro movies and both tutorial
+  scenes. The joiner woke at the hideout, reconnected, and released the Day 1
+  hold. An earlier run timed out during tutorial scene loading.
+- A BepInEx host, BepInEx client and MelonLoader client agreed on the mode
+  fields, unlock preferences, workbench rolls and one-life starting count in a
+  fixture combining Ironman, Supernature, Expanded World and Gung-ho.
+- The host and client both landed sickle hits on the same host-owned enemy.
+  The remote final hit removed the enemy on the host. All three displayed the
+  surviving player's night event state, split-hideout dawn and a fallen
+  player's corpse until shared morning recovery.
+- The host and client entered the bunker dream together. The client opened
+  the corridor through the talking door and the host applied the event.
+- After travelling to Chapter 2, both clients needed the host's world package
+  to replace their initial generated layouts. All three agreed on the same 94
+  named locations and coordinates after reconnecting.
+- LAN refused a vanilla copy joining a Reoccurring Nightmare host before
+  sending any world data. Both sides showed the installed editions.
+- The host and client reinforced different doors. Each observer saw type 200
+  and 100/102 health, including the late-joining MelonLoader peer. Both host
+  and client threw a Nail Bomb that reached the other side. A client who held
+  one until detonation took the host's damage at that player's position. A
+  retest loaded the scorch mark on the receiver. The late joiner picked up a
+  dropped firearm with its original 42% mounted flashlight charge. The gun
+  kept 42% through a shared cabinet transfer and a full client reconnect.
+
+| Area | What still needs verification or implementation |
+|---|---|
+| Night population | `NightmareNightPopulation` runs the v1.1g spawn body per occupied hideout. A three-player BepInEx/MelonLoader pilot spawned Human Spiders at the two occupied hideouts. A client received 100/100 armor for a dynamically spawned Mutated Dog. A separate three-player armor pilot attached armor to a creature already in the world. A client light tick left it at 100, the host tick took it to 97, and a client hit took it below 80. The late joiner received the damaged armor and both clients saw it break. In the reverse direction the host's lethal hit sent just the break, which the client received. A client's own armor took a local light tick and broke locally. Check late join into a full night roster and the spawn and replacement rules for other species. |
+| Daily mutators and dawn | The host's native `xtraSpawn` branch targeted a remote player, and a client could not consume its own ticket. The host reopened the pending ticket and consumed it by spawning a Mutated Dog around the remote player. The native mutator also set and cleared its ticket in a solo Hardcore run. At split-hideout dawn a fallen player received −20 reputation in one run and +20 at their new home in the next. A survivor received +80 and saturation. Check ambient moving lights and the remaining hazards. |
+| Mode persistence and unlocks | Both clients had campaign unlocks absent from their personal preferences. Entering the shared epilogue granted six personal unlocks, including True Ironman, Dense Woods, Expanded World and Gung-ho. A surviving client became host in the epilogue and kept the shared bench rolls, modes and borrowed unlocks. A copied Day 3 slot retained the same settings after relaunch. Returning a client to the title and opening an empty slot let its native difficulty selector switch from Normal to Hardcore to Nightmare. Nightmare exposed six additional toggles. Check each toggle against a clean title profile and its corresponding unlock. |
+| Lives and chapter transitions | Ironman client deaths reached zero lives and recovered at dawn. After fixing the delayed dead-slot marker, the client relaunched and continued the shared slot at zero lives. A life potion restored one life in that copy and granted none in a solo True Ironman fixture, whose defeat still deleted its slot on restart. Hardcore started with seven lives and respawned after death. Plain Nightmare started with five lives. A separate shared death stayed held across a disconnect and rejoin. A host who lost their last life while both clients survived returned at dawn, and the host saved the shared world. A later three-player wipe started the permadeath outcome on all peers. The Expanded World map transfer passed. A BepInEx client rejoined a MelonLoader host in Chapter 2 from the plain JSON chapter file without the Base64 error. Their four bench variant values, level-one recipe slots, and the Three's inventory and quantities at dawn matched. Check the upgraded bench levels and the encrypted handoff in a live pilot. |
+| Combat and shared items | A MelonLoader host confirmed two lethal hits from a BepInEx client with the combat mutator enabled. The first armed the attacker's personal buff and left the host's flag untouched. In Chapter 2 the client switched to burst mode and the host confirmed three hits from one trigger pull, with three rounds used. The host also fired three rounds per trigger pull. The moving target took no damage in the host-fired run. The homemade flamethrower damaged creatures from both roles, with matching damage on the receiving side. Check the later buff's visible effect, rush and chained attacks, stealth bleeding, the military flamethrower, and host-fired burst damage. Check battery and toolbox interactions initiated from a shared container, including a simultaneous take and reconnect. Verify a reinforced door and a cooked Nail Bomb with a third player joining during the action. |
+| Scenes and transports | The BepInEx client triggered the bunker forest spirit. The MelonLoader host spawned it with that client as its target, and a third peer joined the running dream. After the wake fix, both clients, including the late joiner, returned from the church dream to the overworld with dream state cleared. Host migration passed in the epilogue. Two BepInEx peers joined the active road-home epilogue in sequence and reached the same pad as the MelonLoader host. Shared rain and fog reached the client. From the underground bunker the host started scripted rain and ran the scheduled Supernature storm while the client stayed outside. The client received the wind start and end while rain continued. The normal wind effect appeared and cleared. When a short storm ended before its delayed wind effect was due, the effect stayed gone. A Day 6 pilot kept the bunker dark while the outdoor client saw Dark Day lighting. Forced rolls produced the shadow wave, Banshee and forest spirit aboveground. A third peer received the live shadow during late join without taking on the targeted player's curse. In the repeat, the selected client received the two-shadow count and the wave cleared from both machines at the end of the window. A host aboveground still rolled its own native wave, visible to the client. A real Steam invite needs a second Steam account and installation. |
+
 ### Ordered snapshots
 
 `PlayerState`, `EntityState`, and `PhysicsState` carry sequence metadata.

@@ -1,0 +1,208 @@
+using System;
+using System.Collections.Generic;
+using System.Reflection.Emit;
+using DWMPHorde.Networking;
+using DWMPHorde.Players;
+using DWMPHorde.Sync;
+using HarmonyLib;
+using UnityEngine;
+using Random = UnityEngine.Random;
+
+namespace DWMPHorde.Patches
+{
+    [HarmonyPatch(typeof(WhereAmI), nameof(WhereAmI.checkWhereAmI))]
+    internal static class NightmareDailySpawnPatch
+    {
+        internal const string MushroomPath = "biomes/objects/exp_obj/expobj_nightMushroom_01";
+        internal const string SpawnTicketFlag = "yokware_rn_daily_spawn";
+        internal const string NativeSpawnTicket = "xtraSpawn";
+
+        private static bool Prepare() => InstalledGame.IsNightmare;
+
+        internal static void RegisterSpawnTicket(Flags flags, string name)
+        {
+            if (InstalledGame.IsNightmare && name == SpawnTicketFlag && !flags.flagsDict.ContainsKey(name))
+                flags.flagsDict.Add(name, new Flags.Flag { name = name });
+        }
+
+        internal static int PendingTicket(string key)
+        {
+            Flags flags = Singleton<Flags>.Instance;
+            if (flags != null && flags.flagsDict.TryGetValue(SpawnTicketFlag, out Flags.Flag ticket))
+                return ticket.amount;
+            return PlayerPrefs.GetInt(key);
+        }
+
+        internal static void WriteSpawnTicket(string key, int value)
+        {
+            if (ClientWorldHelper.IsClient)
+                return;
+            Flags flags = Singleton<Flags>.Instance;
+            if (flags != null && (NetGuard.Host(out _) || flags.flagsDict.ContainsKey(SpawnTicketFlag)))
+            {
+                RegisterSpawnTicket(flags, SpawnTicketFlag);
+                flags.setFlag(SpawnTicketFlag, value);
+            }
+            else
+                PlayerPrefs.SetInt(key, value);
+        }
+
+        private static int ReadSpawnTicket(string key, out GameObject body)
+        {
+            body = null;
+            if (ClientWorldHelper.IsClient)
+                return 0;
+            int ticket = PendingTicket(key);
+            if (ticket != 1 || !NetGuard.ConnectedHost(out LanNetworkManager net))
+                return ticket;
+
+            // There is one ticket per world. Choose among living players in the overworld
+            // without giving a bigger group more chances to roll the encounter.
+            int count = 0;
+            Player host = Player.Instance;
+            if (host != null && host.alive && !DeathStateTracker.LocalDown
+                && Singleton<Dreams>.Instance?.dreaming != true
+                && Singleton<OutsideLocations>.Instance?.playerInOutsideLocation != true)
+            {
+                count++;
+                body = host.gameObject;
+            }
+            foreach (RemotePlayerProxy proxy in net.GetAllProxies())
+            {
+                if (proxy == null || !net.IsPeerReadyForGameplay(proxy.PlayerId)
+                    || DeathStateTracker.IsRemoteNightDead(proxy.PlayerId)
+                    || proxy.CachedCharBase == null || !proxy.CachedCharBase.alive
+                    || !net.RemotePlayers.TryGetValue(proxy.PlayerId, out RemotePlayerState state) || !state.InOpenWorld)
+                    continue;
+                if (Random.Range(0, ++count) == 0)
+                    body = proxy.gameObject;
+            }
+            return body != null ? ticket : 0;
+        }
+
+        private static GameObject SpawnBody(Player player, GameObject body) => body != null ? body : player.gameObject;
+        private static Transform SpawnTransform(Player player, GameObject body) => body != null ? body.transform : player.transform;
+
+        private static Character SpawnMutator(CharacterSpawner spawner, GameObject body, Vector3 position,
+            float radius, string type, bool nocturnal, bool canSpawnInside, bool relentless, bool attackPlayer)
+        {
+            var character = spawner.spawnCharacterAround(body, position, radius, type, nocturnal,
+                canSpawnInside, relentless, attackPlayer);
+            if (character != null && NetGuard.ConnectedHost(out _))
+            {
+                if (attackPlayer && body.TryGetComponent(out RemotePlayerProxy _))
+                    PlayerTargetArbiter.Commit(character, body.transform, "nightmare daily mutator");
+                ModRuntime.LegacyInfo($"[Nightmare] Daily mutator spawned {type} around {body.name} at {body.transform.position}");
+            }
+            return character;
+        }
+
+        private static GameObject SpawnMushroom(string path, Vector3 position, Quaternion rotation, GameObject parent, bool register)
+            => ClientWorldHelper.IsClient ? null : Core.AddPrefab(path, position, rotation, parent, register);
+
+        private static Character SpawnTorchVillager(CharacterSpawner spawner, GameObject body, Vector3 position,
+            float radius, string type, bool nocturnal, bool canSpawnInside, bool relentless, bool attackPlayer)
+            => ClientWorldHelper.IsClient ? null : spawner.spawnCharacterAround(body, position, radius, type, nocturnal,
+                canSpawnInside, relentless, attackPlayer);
+
+        private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions, ILGenerator il)
+        {
+            var code = new List<CodeInstruction>(instructions);
+            var getInt = AccessTools.Method(typeof(PlayerPrefs), nameof(PlayerPrefs.GetInt), new[] { typeof(string) });
+            var getBody = AccessTools.PropertyGetter(typeof(Component), nameof(Component.gameObject));
+            var getTransform = AccessTools.PropertyGetter(typeof(Component), nameof(Component.transform));
+            var getPlayer = AccessTools.PropertyGetter(typeof(Player), nameof(Player.Instance));
+            var spawn = AccessTools.Method(typeof(CharacterSpawner), nameof(CharacterSpawner.spawnCharacterAround));
+            var addPrefab = AccessTools.Method(typeof(Core), nameof(Core.AddPrefab),
+                new[] { typeof(string), typeof(Vector3), typeof(Quaternion), typeof(GameObject), typeof(bool) });
+            int start = code.FindIndex(IsSpawnTicket);
+            int end = code.FindLastIndex(IsSpawnTicket);
+            int mushroom = code.FindIndex(op => op.opcode == OpCodes.Ldstr && Equals(op.operand, MushroomPath));
+            if (start < 0 || end <= start || mushroom <= end || !code[start + 1].Calls(getInt))
+                throw new InvalidOperationException("Reoccurring Nightmare daily mutator branches changed.");
+
+#if PILOT
+            var randomRange = AccessTools.Method(typeof(Random), nameof(Random.Range), new[] { typeof(float), typeof(float) });
+            int chance = code.FindLastIndex(start - 1,
+                op => op.opcode == OpCodes.Ldc_R4 && op.operand is float value && value == 0.0008f);
+            if (chance < 1 || !code[chance - 1].Calls(randomRange))
+                throw new InvalidOperationException("Reoccurring Nightmare daily pilot roll changed.");
+            ReplaceCall(code[chance - 1], nameof(PilotEncounterRoll));
+#endif
+
+            LocalBuilder body = il.DeclareLocal(typeof(GameObject));
+            ReplaceTicketWrite(code, end);
+            int bodies = 0, transforms = 0, spawns = 0;
+            for (int i = end - 1; i > start + 1; i--)
+            {
+                CodeInstruction op = code[i];
+                if (op.Calls(spawn))
+                {
+                    ReplaceCall(op, nameof(SpawnMutator));
+                    spawns++;
+                }
+                else if (code[i - 1].Calls(getPlayer) && (op.Calls(getBody) || op.Calls(getTransform)))
+                {
+                    bool isBody = op.Calls(getBody);
+                    if (isBody) bodies++;
+                    else transforms++;
+                    ReplaceCall(op, isBody ? nameof(SpawnBody) : nameof(SpawnTransform));
+                    code.Insert(i, new CodeInstruction(OpCodes.Ldloc, body).MoveLabelsFrom(op));
+                }
+            }
+            if (bodies != 1 || transforms != 3 || spawns != 1)
+                throw new InvalidOperationException("Reoccurring Nightmare daily mutator spawn hooks changed.");
+
+            ReplaceCall(code[start + 1], nameof(ReadSpawnTicket));
+            code.Insert(start + 1, new CodeInstruction(OpCodes.Ldloca, body));
+            ReplaceSpawnAfterPath(code, MushroomPath, addPrefab, nameof(SpawnMushroom));
+            ReplaceSpawnAfterPath(code, "villagertorch", spawn, nameof(SpawnTorchVillager));
+            return code;
+        }
+
+        private static void ReplaceSpawnAfterPath(List<CodeInstruction> code, string path,
+            System.Reflection.MethodInfo original, string replacement)
+        {
+            int pathIndex = code.FindIndex(op => op.opcode == OpCodes.Ldstr && Equals(op.operand, path));
+            int call = pathIndex >= 0 ? code.FindIndex(pathIndex + 1, op => op.Calls(original)) : -1;
+            if (call < 0 || call > pathIndex + 15)
+                throw new InvalidOperationException($"Reoccurring Nightmare spawn hook changed for {path}.");
+            ReplaceCall(code[call], replacement);
+        }
+
+        private static bool IsSpawnTicket(CodeInstruction instruction)
+            => instruction.opcode == OpCodes.Ldstr && Equals(instruction.operand, NativeSpawnTicket);
+
+        private static void ReplaceTicketWrite(List<CodeInstruction> code, int index)
+        {
+            var setInt = AccessTools.Method(typeof(PlayerPrefs), nameof(PlayerPrefs.SetInt));
+            if (index < 0 || !code[index + 2].Calls(setInt))
+                throw new InvalidOperationException("Reoccurring Nightmare daily mutator ticket write changed.");
+            ReplaceCall(code[index + 2], nameof(WriteSpawnTicket));
+        }
+
+        private static void ReplaceCall(CodeInstruction instruction, string name)
+        {
+            instruction.opcode = OpCodes.Call;
+            instruction.operand = AccessTools.Method(typeof(NightmareDailySpawnPatch), name);
+        }
+
+#if PILOT
+        private static float PilotEncounterRoll(float min, float max)
+            => TestPilot.ForceNightmareDailyRoll ? 0f : Random.Range(min, max);
+#endif
+
+        [HarmonyPatch(typeof(Controller), "startDay")]
+        private static class QueueAtDawn
+        {
+            private static bool Prepare() => InstalledGame.IsNightmare;
+
+            private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
+            {
+                var code = new List<CodeInstruction>(instructions);
+                ReplaceTicketWrite(code, code.FindIndex(IsSpawnTicket));
+                return code;
+            }
+        }
+    }
+}

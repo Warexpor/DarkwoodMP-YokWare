@@ -85,14 +85,13 @@ namespace DWMPHorde
         /// </summary>
         public static bool CanStartSession(out string reason)
         {
-            if (PatchingHealthy)
-            {
-                reason = null;
+            reason = InstalledGame.SessionBlockReason;
+            if (PatchingHealthy && reason == null)
                 return true;
-            }
-            reason = string.IsNullOrEmpty(PatchStatusText)
-                ? "Multiplayer disabled: game patches were not applied (see log)."
-                : PatchStatusText;
+            if (!PatchingHealthy)
+                reason = string.IsNullOrEmpty(PatchStatusText)
+                    ? "Multiplayer disabled: game patches were not applied (see log)."
+                    : PatchStatusText;
             ModLog.Warn(LogCat.Core, "Session start refused: " + reason);
             return false;
         }
@@ -114,6 +113,7 @@ namespace DWMPHorde
                 PersistentDataPathPatch.ResetCache();
 
                 ModLog.Init(Log);
+                InstalledGame.Identify();
             }
             catch (System.Exception ex)
             {
@@ -277,6 +277,7 @@ namespace DWMPHorde
             NetworkResetRegistry.Register(HostCheckFrequenciesPostfix.Reset);
             NetworkResetRegistry.Register(NightShadowsRateLimit.Reset);
             NetworkResetRegistry.Register(PeerShadows.Reset);
+            NetworkResetRegistry.Register(NightmareDarkDayAuthorityPatch.Reset);
             NetworkResetRegistry.Register(SessionSettings.ResetToLocal);
             NetworkResetRegistry.Register(PlayerAnimLibraryPatch.Reset);
             NetworkResetRegistry.Register(ClientRandomEventGate.Reset);
@@ -388,6 +389,7 @@ namespace DWMPHorde
         public static void Stop()
         {
             Network?.StopNetwork();
+            Networking.Steam.NightmareSteamRuntime.Shutdown();
             UiInputLock.ReleaseAll();
             ModConfig.FlushPendingSave();
             _harmony?.UnpatchSelf();

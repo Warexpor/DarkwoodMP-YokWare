@@ -48,12 +48,17 @@ namespace DWMPHorde.Sync
             return c != null ? CharacterTracker.GetStableId(c) : (short)0;
         }
 
+        internal static bool IsSharedArmor(ShadowArmor armor)
+            => armor != null && armor.GetComponentInParent<Player>() == null
+                && !PersonalPads.Contains(armor.transform);
+
         /// <summary>A connected client's own (not network-applied) armor damage / break.</summary>
-        internal static bool IsClientLocalAction()
+        internal static bool IsClientLocalAction(ShadowArmor armor)
         {
             var net = ModRuntime.Network;
             return net != null && net.IsConnected && net.Role == NetworkRole.Client
-                && !LanNetworkManager.IsApplyingRemoteState && !TraverseHack.ApplyingFromNetwork;
+                && !LanNetworkManager.IsApplyingRemoteState && !TraverseHack.ApplyingFromNetwork
+                && IsSharedArmor(armor);
         }
 
         internal static float ReadDestHealth(ShadowArmor armor)
@@ -62,11 +67,10 @@ namespace DWMPHorde.Sync
         /// <summary>Host only: broadcast the armor's absolute state.</summary>
         internal static void SendState(ShadowArmor armor, bool destroyed, string reason)
         {
-            if (armor == null) return;
             if (ModRuntime.Network == null || !ModRuntime.Network.IsConnected
                 || ModRuntime.Network.Role != NetworkRole.Host)
                 return;
-            if (LanNetworkManager.IsApplyingRemoteState || TraverseHack.ApplyingFromNetwork)
+            if (LanNetworkManager.IsApplyingRemoteState || TraverseHack.ApplyingFromNetwork || !IsSharedArmor(armor))
                 return;
 
             // Character-owned armor: still sync by pos for HP bar; do not touch
@@ -101,17 +105,40 @@ namespace DWMPHorde.Sync
         }
     }
 
+    [HarmonyPatch(typeof(ShadowArmor), "Start")]
+    internal static class NightmareCreatureArmorStartPatch
+    {
+        private static bool Prepare() => InstalledGame.IsNightmare;
+
+        private static void Postfix(ShadowArmor __instance)
+        {
+            Character wearer = __instance.GetComponentInParent<Character>();
+            if (wearer == null)
+                return;
+            // The overhaul can attach armor after Character.init already cached the wearable.
+            if (wearer.shadowArmor == null)
+                wearer.shadowArmor = __instance;
+            if (!Core.loadingGame && Core.worldGenFinished() && NetGuard.ConnectedHost(out _)
+                && CharacterTracker.GetStableId(wearer) > 0)
+                ShadowArmorSyncHelpers.SendState(__instance, destroyed: false, "creature spawn");
+        }
+    }
+
     /// <summary>Melee / light damageMe. Host broadcasts absolute state; a client sends the damage it dealt.</summary>
     [HarmonyPatch(typeof(ShadowArmor), "damageMe")]
     public static class ShadowArmorDamageMeSyncPatch
     {
         // __state: client's destHealth before the hit; -1 when this is not a client-local hit.
-        private static void Prefix(ShadowArmor __instance, out float __state)
+        private static bool Prefix(ShadowArmor __instance, bool __1, out float __state)
         {
             __state = -1f;
-            if (__instance == null || !ShadowArmorSyncHelpers.IsClientLocalAction()) return;
+            if (__instance == null || !ShadowArmorSyncHelpers.IsClientLocalAction(__instance)) return true;
+            // In both game editions, only the light and burn scan calls damageMe without a hit sound.
+            // The host already runs that scan, including logic light from remote flashlights.
+            if (!__1) return false;
             try { __state = Mathf.Max(0f, ShadowArmorSyncHelpers.ReadDestHealth(__instance)); }
             catch (System.Exception ex) { ModLog.Swallowed(ex); __state = -1f; }
+            return true;
         }
 
         private static void Postfix(ShadowArmor __instance, float __state)
@@ -127,7 +154,9 @@ namespace DWMPHorde.Sync
                     ShadowArmorSyncHelpers.SendDamageRequest(__instance, dealt);
                 return;
             }
-            ShadowArmorSyncHelpers.SendState(__instance, destroyed: false, "damageMe");
+            // Nightmare melee can call die inside damageMe. That break already sent the final state.
+            if (__instance.health > 0f)
+                ShadowArmorSyncHelpers.SendState(__instance, destroyed: false, "damageMe");
         }
     }
 
@@ -143,9 +172,10 @@ namespace DWMPHorde.Sync
         {
             __state = default;
             if (__instance == null) return true;
-            if (ShadowArmorSyncHelpers.IsClientLocalAction())
+            if (ShadowArmorSyncHelpers.IsClientLocalAction(__instance))
                 return false;
-            if (LanNetworkManager.IsApplyingRemoteState || TraverseHack.ApplyingFromNetwork)
+            if (LanNetworkManager.IsApplyingRemoteState || TraverseHack.ApplyingFromNetwork
+                || !ShadowArmorSyncHelpers.IsSharedArmor(__instance))
                 return true;
             __state = ShadowArmorSyncHelpers.BuildMessage(__instance, destroyed: true);
             return true;

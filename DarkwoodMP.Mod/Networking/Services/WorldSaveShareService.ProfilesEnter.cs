@@ -95,6 +95,8 @@ namespace DWMPHorde.Networking
             _clientApplying = false;
             yield return null;
 
+            NightmareCampaign.LoadPreferences(profileId);
+
             // Prefer vanilla Continue path (Yokyy): UI.initLoadGame with currentProfile set.
             UI ui = Singleton<UI>.Instance;
             if (ui != null && GameScreen.AtTitle)

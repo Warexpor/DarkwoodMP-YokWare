@@ -5,8 +5,8 @@ join it: the same forest, the same nights, the same story, played together.
 
 | | |
 |--|--|
-| Product | YokWare Branch **0.9.4** |
-| Wire | Horde protocol **78** |
+| Product | YokWare Branch **0.9.5-RO** |
+| Wire | Horde protocol **81** |
 | Players | Up to 8 by default (`MaxPlayers`, host included) |
 | Transport | LAN (LiteNetLib) or Steam lobby (SteamNetworkingSockets) |
 | Loaders | BepInEx 5.x or MelonLoader 0.7.x |
@@ -92,6 +92,19 @@ screen shows `YokWare Branch <version>`, as in the table above.
 ---
 
 ## Playing
+
+### Reoccurring Nightmare playtest
+
+Install [Reoccurring Nightmare v1.1g](https://www.moddb.com/mods/darkwood-reoccurring-nightmare/news/v11g-patch-released)
+separately. In the YokWare config, set `EnableNightmarePlaytest = true` under
+`[Compatibility]` and restart. Everyone needs both matching overhaul files
+and the same YokWare release. GOG players use **Local network**. For Steam
+invites, launch Darkwood through Steam. The host chooses the difficulty and
+unlocked modes. YokWare gives the overhaul its own saves under
+`ReoccurringNightmare-1.1g` inside the configured save root.
+`0.9.5-RO` marks the first co-op playtest of the overhaul. Later releases list
+the supported overhaul version in their changelog. When reporting a bug, include
+the host's difficulty and active modes along with each player's log.
 
 ### Host and join
 
@@ -294,7 +307,7 @@ mod.
 LAN and Steam carry the same messages. The host owns the world simulation and
 validates everything clients send; it relays a client's message to the other
 clients only after applying it, and drops message types only the host may send.
-The highest assigned message ID is 179 (`LocationPadSlotPickReport`). Voice uses message 129.
+The highest assigned message ID is 180 (`NightmareHitMutator`). Voice uses message 129.
 
 ---
 

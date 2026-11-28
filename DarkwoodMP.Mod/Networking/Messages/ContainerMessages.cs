@@ -7,7 +7,9 @@ namespace DWMPHorde.Networking
         RemoveItem = 2,
         Searched = 3,
         /// <summary>Client closed a world container. Host replays onCloseContainer.</summary>
-        CloseContainer = 4
+        CloseContainer = 4,
+        /// <summary>Reoccurring Nightmare: a battery refilled the mounted light on an existing item.</summary>
+        RechargeMountedLight = 5,
     }
 
     public struct ContainerItemMessage
@@ -26,6 +28,7 @@ namespace DWMPHorde.Networking
         public string[] Upgrades;
         /// <summary>Flashlight / toggle on.</summary>
         public bool ShouldBeActive;
+        public float MountedLightCharge;
         /// <summary>
         /// The container's vanilla save id (0: none). Both games loaded the same save, so a
         /// container from it has the same id everywhere; the receiver finds it by that first. A
@@ -47,6 +50,7 @@ namespace DWMPHorde.Networking
             w.Put(IsRecipe);
             DWMPHorde.Sync.InvItemUpgradeWire.Write(w, Upgrades);
             w.Put(ShouldBeActive);
+            w.Put(MountedLightCharge);
             w.Put(SaveId);
         }
 
@@ -68,6 +72,7 @@ namespace DWMPHorde.Networking
             };
             msg.Upgrades = DWMPHorde.Sync.InvItemUpgradeWire.Read(r);
             msg.ShouldBeActive = r.GetBool();
+            msg.MountedLightCharge = r.GetFloat();
             msg.SaveId = r.GetInt();
             return msg;
         }
@@ -120,6 +125,7 @@ namespace DWMPHorde.Networking
         public string[] Upgrades;
         /// <summary>Place-refund shouldBeActive.</summary>
         public bool ShouldBeActive;
+        public float MountedLightCharge;
         /// <summary>The container's vanilla save id (0: none), as in <see cref="ContainerItemMessage.SaveId"/>.</summary>
         public int SaveId;
 
@@ -134,6 +140,7 @@ namespace DWMPHorde.Networking
             w.Put(Ammo);
             DWMPHorde.Sync.InvItemUpgradeWire.Write(w, Upgrades);
             w.Put(ShouldBeActive);
+            w.Put(MountedLightCharge);
             w.Put(SaveId);
         }
 
@@ -153,6 +160,7 @@ namespace DWMPHorde.Networking
             };
             msg.Upgrades = DWMPHorde.Sync.InvItemUpgradeWire.Read(r);
             msg.ShouldBeActive = r.GetBool();
+            msg.MountedLightCharge = r.GetFloat();
             msg.SaveId = r.GetInt();
             return msg;
         }
@@ -171,6 +179,7 @@ namespace DWMPHorde.Networking
         public string[] Upgrades;
         /// <summary>shouldBeActive (flashlight on).</summary>
         public bool ShouldBeActive;
+        public float MountedLightCharge;
     }
 
     public struct ContainerStateSyncMessage
@@ -201,6 +210,8 @@ namespace DWMPHorde.Networking
                 DWMPHorde.Sync.InvItemUpgradeWire.Write(w, i < Slots.Length ? Slots[i].Upgrades : null);
             for (int i = 0; i < SlotCount; i++)
                 w.Put(i < Slots.Length && Slots[i].ShouldBeActive);
+            for (int i = 0; i < SlotCount; i++)
+                w.Put(Slots[i].MountedLightCharge);
             w.Put(SaveId);
         }
 
@@ -234,6 +245,8 @@ namespace DWMPHorde.Networking
                 msg.Slots[i].Upgrades = DWMPHorde.Sync.InvItemUpgradeWire.Read(r);
             for (int i = 0; i < msg.SlotCount; i++)
                 msg.Slots[i].ShouldBeActive = r.GetBool();
+            for (int i = 0; i < msg.SlotCount; i++)
+                msg.Slots[i].MountedLightCharge = r.GetFloat();
             msg.SaveId = r.GetInt();
             return msg;
         }

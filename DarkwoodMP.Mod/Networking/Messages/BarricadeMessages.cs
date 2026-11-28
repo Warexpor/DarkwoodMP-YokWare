@@ -4,7 +4,8 @@ namespace DWMPHorde.Networking
     {
         Built = 0,
         Destroyed = 1,
-        Damaged = 2
+        Damaged = 2,
+        Reinforced = 3
     }
 
     public struct BarricadeEventMessage
@@ -28,6 +29,8 @@ namespace DWMPHorde.Networking
         /// the receiver's copy may not be at the sender's position yet.
         /// </summary>
         public string ItemName;
+        /// <summary>Reoccurring Nightmare's reinforced door maximum health, or zero if absent.</summary>
+        public int ReinforcedBaseHealth;
 
         public void Serialize(NetWriter w)
         {
@@ -39,6 +42,7 @@ namespace DWMPHorde.Networking
             w.Put(MainHealth);
             w.Put(DamageAmount);
             w.Put(ItemName ?? "");
+            w.Put(ReinforcedBaseHealth);
         }
 
         public static BarricadeEventMessage Deserialize(NetReader r) => new BarricadeEventMessage
@@ -52,7 +56,8 @@ namespace DWMPHorde.Networking
             PlayerBarricade = r.GetBool(),
             MainHealth = r.GetInt(),
             DamageAmount = r.GetInt(),
-            ItemName = r.GetString()
+            ItemName = r.GetString(),
+            ReinforcedBaseHealth = r.GetInt(),
         };
     }
 }

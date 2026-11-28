@@ -19,7 +19,8 @@ public class ReleaseConsistencyTests
     [Fact]
     public void PluginInfo_IsWellFormed()
     {
-        Assert.Matches(@"^0\.9\.\d+$", PluginInfo.Version);
+        Assert.Matches(@"^0\.9\.\d+$", PluginInfo.LoaderVersion);
+        Assert.Matches(@"^" + Regex.Escape(PluginInfo.LoaderVersion) + @"(?:-RO)?$", PluginInfo.Version);
         Assert.True(PluginInfo.ProtocolVersion > 0);
         // DisplayVersion already carries the product name; callers must not prefix it again.
         Assert.Equal("YokWare Branch " + PluginInfo.Version + " / Path B", PluginInfo.DisplayVersion);
@@ -44,8 +45,9 @@ public class ReleaseConsistencyTests
     [Fact]
     public void AssemblyInfo_DerivesVersionFromPluginInfo()
     {
-        Assert.Contains(@"AssemblyVersion(DWMPHorde.PluginInfo.Version + "".0"")", AssemblyInfo);
-        Assert.Contains(@"AssemblyFileVersion(DWMPHorde.PluginInfo.Version + "".0"")", AssemblyInfo);
+        Assert.Contains(@"AssemblyVersion(DWMPHorde.PluginInfo.LoaderVersion + "".0"")", AssemblyInfo);
+        Assert.Contains(@"AssemblyFileVersion(DWMPHorde.PluginInfo.LoaderVersion + "".0"")", AssemblyInfo);
+        Assert.Contains("AssemblyInformationalVersion(DWMPHorde.PluginInfo.Version)", AssemblyInfo);
     }
 
     [Fact]
@@ -86,12 +88,12 @@ public class ReleaseConsistencyTests
     {
         string log = Changelog;
 
-        var top = Regex.Match(log, @"^## (0\.9\.\d+)\b", RegexOptions.Multiline);
+        var top = Regex.Match(log, @"^## (0\.9\.\d+(?:-RO)?)\s+—", RegexOptions.Multiline);
         Assert.True(top.Success, "CHANGELOG has no '## 0.9.x' entry");
         Assert.Equal(PluginInfo.Version, top.Groups[1].Value);
 
         var blurb = Regex.Match(log,
-            @"display version are\s+\*\*([^*]+)\*\*\.\s+The current Horde wire protocol is \*\*(\d+)\*\*",
+            @"product version is\s+\*\*([^*]+)\*\*\.\s+The current Horde wire protocol is \*\*(\d+)\*\*",
             RegexOptions.Singleline);
         Assert.True(blurb.Success, "CHANGELOG 'Versioning' blurb not found");
         Assert.Equal(PluginInfo.Version, blurb.Groups[1].Value);

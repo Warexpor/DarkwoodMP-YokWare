@@ -24,6 +24,9 @@ namespace DWMPHorde.Sync
     {
         private static readonly string Mode = (Environment.GetEnvironmentVariable("DWMP_PILOT") ?? "").Trim(); // process-scoped: read once at start
         internal static bool Active => Mode.Length > 0;
+        internal static bool ForceNightmareDailyRoll { get; private set; }
+        private static Queue<float> _darkDayRolls; // process-scoped: set only during rndark and cleared in finally
+        internal static float? NextDarkDayRoll() => _darkDayRolls?.Count > 0 ? _darkDayRolls.Dequeue() : (float?)null;
         /// <summary>"solo..." runs the same menu sequence offline (no StartHost): a game of this machine's own.</summary>
         private static readonly bool Solo = Mode.StartsWith("solo", StringComparison.OrdinalIgnoreCase); // process-scoped: read once at start
         /// <summary>A solo run arms the perf probe offline (role tag Solo), the baseline for co-op frame times.</summary>
@@ -274,6 +277,7 @@ namespace DWMPHorde.Sync
                         menu.displayProfile(profile);
                         // "newgameskip:N" starts with the prologue skipped (the menu's toggle).
                         Singleton<Controller>.Instance.skipTutorial = MenuMode.StartsWith("newgameskip", StringComparison.OrdinalIgnoreCase);
+                        ConfigureNightmareFixture();
                         _menuStep = 3;
                         Out("new game " + (Singleton<Controller>.Instance.skipTutorial ? "skipping" : "with") + " the prologue in profile " + profile);
                         Singleton<UI>.Instance.StartCoroutine(Singleton<UI>.Instance.initNewGame());
@@ -320,6 +324,33 @@ namespace DWMPHorde.Sync
             }
             MainMenuMultiplayerInject.PilotJoinLan();
             Out("join step: role=" + net.Role + " " + net.StatusText);
+        }
+
+        // Fixture only. These are the same profile fields the overhaul's menu sets.
+        private static void ConfigureNightmareFixture()
+        {
+            string mode = Environment.GetEnvironmentVariable("DWMP_PILOT_RN_MODE");
+            if (!InstalledGame.IsNightmare || string.IsNullOrEmpty(mode))
+                return;
+            GameProfile profile = Core.currentProfile;
+            profile.difficulty = (GameProfile.Difficulty)(mode == "hardcore" ? 10 : 20);
+            if (mode == "combined" || mode == "trueironman")
+            {
+                PlayerPrefs.SetInt("Ironman", 1);
+                PlayerPrefs.SetInt("DenseWoods", 1);
+                PlayerPrefs.SetInt("TrueIronman", 1);
+                PlayerPrefs.SetInt("BeatBoth", 1);
+                PlayerPrefs.SetInt("BeatMutator", 1);
+                profile.backerOnlyContent = true;
+                profile.int3 = 1;
+                profile.bool1 = true;
+                profile.bool2 = mode == "trueironman";
+                profile.bool3 = true;
+            }
+            if (int.TryParse(Environment.GetEnvironmentVariable("DWMP_PILOT_RN_MUTATOR"), NumberStyles.Integer,
+                    CultureInfo.InvariantCulture, out int mutator))
+                profile.int4 = mutator;
+            Out("  RN fixture " + mode);
         }
 
         // ------------------------------------------------------------ commands
@@ -401,6 +432,217 @@ namespace DWMPHorde.Sync
                 case "status":
                     Status(net);
                     return;
+                case "profile":
+                {
+                    GameProfile profile = Core.currentProfile;
+                    var fields = new StringBuilder($"  difficulty={(int)profile.difficulty} lives={p.lifes} "
+                        + $"backer={profile.backerOnlyContent} bools={profile.bool1}/{profile.bool2}/{profile.bool3}/{profile.bool4} "
+                        + $"ints={profile.int1}/{profile.int2}/{profile.int3}/{profile.int4}");
+                    foreach (string key in new[] { "Ironman", "DenseWoods", "TrueIronman", "BeatBoth", "bench0", "bench1", "bench2", "bench3" })
+                        fields.Append(' ').Append(key).Append('=').Append(PlayerPrefs.GetInt(key, -1));
+                    Out(fields.ToString());
+                    return;
+                }
+                case "rnpref":
+                {
+                    if (!InstalledGame.IsNightmare) return;
+                    string key = a[1];
+                    if (a.Length > 2 && a[2] == "clear")
+                        PlayerPrefs.DeleteKey(key);
+                    else if (a.Length > 2)
+                        PlayerPrefs.SetInt(key, int.Parse(a[2], CultureInfo.InvariantCulture));
+                    Out($"  {key}={PlayerPrefs.GetInt(key, -1)} personal={NightmareCampaign.HasPersonalPreference(key)}");
+                    return;
+                }
+                case "rnlives":
+                    if (!InstalledGame.IsNightmare) return;
+                    p.lifes = int.Parse(a[1], CultureInfo.InvariantCulture);
+                    Singleton<UI>.Instance.refreshLives();
+                    Out("  lives=" + p.lifes);
+                    return;
+                case "rndark":
+                {
+                    if (!InstalledGame.IsNightmare) return;
+                    Controller controller = Singleton<Controller>.Instance;
+                    if (a.Length > 1 && net.Role == NetworkRole.Host)
+                    {
+                        int minute = int.Parse(a[1], CultureInfo.InvariantCulture);
+                        controller.day = 6;
+                        controller.isAfterNight = false;
+                        controller.skipTutorial = a.Length > 3;
+                        _darkDayRolls = new Queue<float>();
+                        for (int i = 2; i < a.Length; i++)
+                            _darkDayRolls.Enqueue(F(a[i]));
+                        try { controller.CurrentTime = minute; }
+                        finally { _darkDayRolls = null; }
+                        net.SendTimeSyncTo(-1);
+                    }
+                    Color color = Shader.GetGlobalColor("_AmbientColor");
+                    Out($"  Dark Day day={controller.day} time={controller.CurrentTime} "
+                        + $"outside={!Patches.PadWeather.LocalInPad()} ambient={color} shadows={Singleton<CharacterSpawner>.Instance.spawnedShadowsAmount}");
+                    return;
+                }
+                case "rnarmor":
+                {
+                    // "rnarmor <entity id|self> [equip|light|hit <raw damage>]".
+                    if (!InstalledGame.IsNightmare) return;
+                    string target = a[1];
+                    CharBase wearer = target == "self" ? p : CharacterTracker.FindByStableId(
+                        short.Parse(target, CultureInfo.InvariantCulture));
+                    if (wearer == null) { Out($"  armor target={target} missing"); return; }
+                    if (a.Length > 2 && a[2] == "equip" && wearer.shadowArmor == null
+                        && (wearer == p || net.Role == NetworkRole.Host))
+                    {
+                        ShadowArmor created = wearer.gameObject.AddComponent<ShadowArmor>();
+                        if (wearer == p)
+                            wearer.shadowArmor = created;
+                        Out($"  equipped armor target={target}");
+                        return;
+                    }
+                    ShadowArmor armor = wearer.shadowArmor;
+                    if (armor == null) { Out($"  armor target={target} missing"); return; }
+                    if (a.Length > 2 && a[2] == "light")
+                    {
+                        var graph = AstarPath.active;
+                        if (graph == null) { Out("  no world light graph"); return; }
+                        var node = graph.GetNearest(armor.transform.position,
+                            Singleton<Controller>.Instance.pathNoneConstraint).node;
+                        if (node == null) { Out($"  armor target={target} has no light node"); return; }
+                        bool oldLight = node.inLight;
+                        node.inLight = true;
+                        try { AccessTools.Method(typeof(ShadowArmor), "checkIfInLight").Invoke(armor, null); }
+                        finally { node.inLight = oldLight; }
+                    }
+                    else if (a.Length > 2 && a[2] == "hit")
+                        armor.damageMe(F(a[3]), true);
+                    Out($"  armor target={target} hp={armor.health:F1}/{armor.maxHealth:F1} "
+                        + $"target={ShadowArmorSyncHelpers.ReadDestHealth(armor):F1} at {Pos(armor.transform.position)}");
+                    return;
+                }
+                case "rnnight":
+                {
+                    if (!InstalledGame.IsNightmare || net.Role != NetworkRole.Host) return;
+                    var spawner = Singleton<CharacterSpawner>.Instance;
+                    var method = AccessTools.Method(typeof(CharacterSpawner), "spawnNightChar");
+                    int rolls = a.Length > 1 ? Mathf.Clamp(int.Parse(a[1], CultureInfo.InvariantCulture), 1, 64) : 1;
+                    for (int i = 0; i < rolls; i++)
+                        method.Invoke(spawner, null);
+                    Out($"  {rolls} night rolls, nocturnal bodies={spawner.nocturnalCharacters.Count}");
+                    return;
+                }
+                case "rnroll":
+                {
+                    if (!InstalledGame.IsNightmare) return;
+                    // Exercise the native spawn and placement rules without waiting for the
+                    // low-probability world encounter roll.
+                    const string key = Patches.NightmareDailySpawnPatch.NativeSpawnTicket;
+                    if (a.Length > 1)
+                        Patches.NightmareDailySpawnPatch.WriteSpawnTicket(key, int.Parse(a[1], CultureInfo.InvariantCulture));
+                    ForceNightmareDailyRoll = true;
+                    try
+                    {
+                        int attempts = net.Role == NetworkRole.Host ? 64 : 1;
+                        for (int attempt = 0; attempt < attempts && Patches.NightmareDailySpawnPatch.PendingTicket(key) == 1; attempt++)
+                            p.whereAmI.checkWhereAmI();
+                    }
+                    finally { ForceNightmareDailyRoll = false; }
+                    Out("  remaining daily spawn ticket=" + Patches.NightmareDailySpawnPatch.PendingTicket(key));
+                    return;
+                }
+                case "items":
+                {
+                    foreach (var row in Singleton<ItemsDatabase>.Instance.itemsDict)
+                        if (row.Key.IndexOf(a[1], StringComparison.OrdinalIgnoreCase) >= 0
+                            || row.Value.IndexOf(a[1], StringComparison.OrdinalIgnoreCase) >= 0)
+                            Out("  " + row.Key + " " + row.Value);
+                    return;
+                }
+                case "aimitem":
+                {
+                    if (InvItemClass.isNull(p.currentItem) || p.currentItem.type != a[1])
+                    { Out("  hold " + a[1] + " before aiming"); return; }
+                    p.aim();
+                    Out("  aiming=" + p.aiming + " held=" + p.heldItem?.name);
+                    return;
+                }
+                case "equip":
+                {
+                    InvSlot slot = FindSlot(p, a[1]);
+                    if (slot == null) { Out("  no " + a[1] + " carried"); return; }
+                    p.switchToItem(slot.invItem);
+                    return;
+                }
+                case "consume":
+                {
+                    InvSlot slot = FindSlot(p, a[1]);
+                    if (slot == null) { Out("  no " + a[1] + " carried"); return; }
+                    int lives = p.lifes;
+                    slot.invItem.use();
+                    Out($"  consumed {a[1]}, lives {lives} to {p.lifes}");
+                    return;
+                }
+                case "shoot":
+                {
+                    // Fire the held weapon through the native attack, including its
+                    // projectile, ammunition use and selected fire mode.
+                    InvItemClass weapon = p.currentItem;
+                    if (InvItemClass.isNull(weapon) || !weapon.baseClass.isFirearm)
+                    { Out("  no firearm in hand"); return; }
+                    int count = CharacterTracker.CopyAll(out Character[] creatures);
+                    var targets = new List<Character>(count);
+                    for (int i = 0; i < count; i++)
+                    {
+                        Character creature = creatures[i];
+                        if (creature != null && creature.alive && creature.gameObject.activeInHierarchy
+                            && creature.GetComponent<RemotePlayerProxy>() == null
+                            && creature.name.IndexOf(a[1], StringComparison.OrdinalIgnoreCase) >= 0)
+                            targets.Add(creature);
+                    }
+                    Character target = Nearest(targets, 1500f);
+                    if (target == null) { Out("  no " + a[1] + " within 1500"); return; }
+                    Vector3 direction = target.transform.position - p.transform.position;
+                    p.transform.rotation = Quaternion.Euler(90f, Mathf.Atan2(direction.x, direction.z) * Mathf.Rad2Deg, 0f);
+                    p.aim();
+                    int ammo = weapon.ammo;
+                    AccessTools.Method(typeof(Player), "attack").Invoke(p, new object[] { 1f });
+                    Out($"  fired {weapon.type} at {target.name}, ammo {ammo} to {weapon.ammo}, mode {weapon.baseClass.fireMode}");
+                    return;
+                }
+                case "secondary":
+                    p.initiateSpecialAttack();
+                    return;
+                case "padstage":
+                {
+                    OutsideLocations outs = Singleton<OutsideLocations>.Instance;
+                    Dreams dreams = Dreams.Instance;
+                    bool hasPad = outs != null && outs.spawnedLocations.TryGetValue("dream_tutorial_00", out Location pad) && pad != null;
+                    Out("  scenes=" + UnityEngine.SceneManagement.SceneManager.sceneCount
+                        + " spawnInFlight=" + OutsidePadSlots.IsSpawning(outs, "dream_tutorial_00") + " hasPad=" + hasPad
+                        + " loading=" + outs?.loading + " dreamPrepared=" + dreams?.dreamPrepared + " dreaming=" + dreams?.dreaming);
+                    return;
+                }
+                case "throwheld":
+                    if (p.heldItem == null) { Out("  nothing held to throw"); return; }
+                    Out("  throwing " + p.heldItem.name);
+                    AccessTools.Method(typeof(Player), "throwItem").Invoke(p, null);
+                    return;
+                case "upgradeitem":
+                {
+                    InvItemClass item = FindSlot(p, a[1])?.invItem;
+                    if (InvItemClass.isNull(item)) { Out("  no " + a[1] + " carried"); return; }
+                    var upgrades = item.baseClass.upgrades;
+                    foreach (ItemUpgrade upgrade in upgrades)
+                    {
+                        if (upgrade == null) continue;
+                        Out("  upgrade " + upgrade.name);
+                        if (a.Length > 2 && string.Equals(upgrade.name, a[2], StringComparison.OrdinalIgnoreCase))
+                            item.addUpgrade(upgrade);
+                    }
+                    if (a.Length > 3)
+                        item.timeDeactivated = F(a[3]);
+                    Out("  mounted charge=" + InvItemTransferApply.MountedLightCharge(item));
+                    return;
+                }
                 case "wait":
                     _waitUntil = Time.realtimeSinceStartup + F(a[1]);
                     return;
@@ -450,12 +692,13 @@ namespace DWMPHorde.Sync
                     Out("  hp=" + Mathf.RoundToInt(p.health));
                     return;
                 case "time":
-                    if (net.Role != NetworkRole.Host) { Out("  host only"); return; }
+                    if (net.Role != NetworkRole.Host && !Solo) { Out("  host or solo only"); return; }
                     // A jump inside the day only: the per-minute edges in between (dawn, nightfall)
                     // are skipped, as they would be for any clock set by hand.
                     Singleton<Controller>.Instance.CurrentTime = int.Parse(a[1], CultureInfo.InvariantCulture);
                     Singleton<Controller>.Instance.refreshTimeNoLogic();
-                    net.SendTimeSyncTo(-1);
+                    if (net.Role == NetworkRole.Host)
+                        net.SendTimeSyncTo(-1);
                     Out("  time=" + Singleton<Controller>.Instance.CurrentTime);
                     return;
                 case "rain":
@@ -471,8 +714,77 @@ namespace DWMPHorde.Sync
                         else r.Raining = false;
                     }
                     Out("  raining=" + (r.Raining ? 1 : 0) + " fog=" + (r.fogIsActive ? 1 : 0)
+                        + " stormWind=" + (r.Raining && r.preRainLightning && Core.currentProfile?.int3 == 1 ? 1 : 0)
                         + " scenario=" + (Singleton<NightScenarios>.Instance != null ? Singleton<NightScenarios>.Instance.scenarioId : -1)
                         + " day=" + Singleton<Controller>.Instance.day);
+                    return;
+                }
+                case "rnweather":
+                {
+                    // Place a Supernature storm at its native start or wind-ending clock tick.
+                    if (!InstalledGame.IsNightmare || Core.currentProfile == null) return;
+                    Core.currentProfile.int3 = 1;
+                    if (a.Length < 2 || net.Role != NetworkRole.Host) return;
+                    Rain r = Singleton<Rain>.Instance;
+                    var tick = AccessTools.Method(typeof(Rain), "onUpdateTime");
+                    if (a[1] == "start")
+                    {
+                        r.rainToday = true;
+                        r.preRainLightning = true;
+                        r.preRainLightningTime = -1f;
+                        r.timeToStart = Core.time;
+                        r.duration = 100f;
+                        tick.Invoke(r, null);
+                    }
+                    else if (a[1] == "windend")
+                    {
+                        r.timeToStart = Core.time - r.duration * 0.8f;
+                        for (int i = 0; i < 32 && r.Raining && r.preRainLightning; i++)
+                        {
+                            r.lightningTime = Core.time;
+                            tick.Invoke(r, null);
+                        }
+                    }
+                    Out($"  storm raining={r.Raining} wind={r.preRainLightning} lightning={r.lightningTime} time={Core.time}");
+                    return;
+                }
+                case "rnshops":
+                {
+                    if (!InstalledGame.IsNightmare) return;
+                    float radius = a.Length > 1 ? F(a[1]) : 2000f;
+                    var workbenches = new List<Workbench>(UnityEngine.Object.FindObjectsOfType<Workbench>());
+                    Workbench bench = Nearest(workbenches, radius);
+                    if (bench != null && bench.workbenchInventory != null)
+                    {
+                        Inventory inventory = bench.workbenchInventory;
+                        if (!inventory.isWorkbench)
+                        {
+                            inventory.isWorkbench = true;
+                            inventory.workbench = bench;
+                            AccessTools.Method(typeof(Workbench), "setRecipes").Invoke(bench, null);
+                        }
+                        var recipes = new List<string>();
+                        foreach (InvSlot slot in inventory.slots)
+                            if (slot != null && !InvItemClass.isNull(slot.invItem))
+                                recipes.Add($"{slot.invItem.type}={slot.invItem.usedRecipe}");
+                        recipes.Sort(StringComparer.Ordinal);
+                        Out($"  bench {bench.name} lvl={bench.currentLevel} recipes={string.Join(",", recipes)}");
+                    }
+                    else
+                        Out("  no active workbench nearby");
+
+                    foreach (NPC npc in UnityEngine.Object.FindObjectsOfType<NPC>())
+                    {
+                        if (!npc.trader || npc.inventory == null || Flat(npc.transform.position, p.transform.position) > radius)
+                            continue;
+                        TradeInventorySyncMessage stock = Patches.TradeInventorySync.BuildMessage(npc);
+                        var items = new List<string>(stock.ItemCount);
+                        for (int i = 0; i < stock.ItemCount; i++)
+                            items.Add($"{stock.ItemTypes[i]}={stock.Amounts[i].ToString(CultureInfo.InvariantCulture)}"
+                                + (stock.IsRecipe[i] ? " recipe" : ""));
+                        items.Sort(StringComparer.Ordinal);
+                        Out($"  trader {npc.name} stock={string.Join(",", items)}");
+                    }
                     return;
                 }
                 case "prologue":
@@ -626,8 +938,8 @@ namespace DWMPHorde.Sync
                 }
                 case "hit":
                 {
-                    // "hit <name> [damage]": this player's melee hit on the nearest creature of that
-                    // name (switched off ones too, as a story dummy can be), from right beside it.
+                    // "hit <name> [damage] [here]": hit the nearest named creature.
+                    // "here" keeps the attacker in place for the host's range check.
                     CharBase best = null;
                     float bestD = float.MaxValue;
                     foreach (CharBase cb in Resources.FindObjectsOfTypeAll<CharBase>())
@@ -657,7 +969,8 @@ namespace DWMPHorde.Sync
                         Out("  hit object " + hitItem.name + "@" + Pos(hitItem.transform.position));
                         return;
                     }
-                    p.teleportTo(best.transform.position + new Vector3(40f, 0f, 0f), p.transform.rotation);
+                    if (a.Length < 4 || a[3] != "here")
+                        p.teleportTo(best.transform.position + new Vector3(40f, 0f, 0f), p.transform.rotation);
                     best.getHit(a.Length > 2 ? F(a[2]) : 30f, p.transform, false, true, true);
                     Out("  hit " + best.name + "@" + Pos(best.transform.position) + " hp=" + Mathf.RoundToInt(best.health)
                         + " alive=" + best.alive + " active=" + best.gameObject.activeInHierarchy);
@@ -1021,8 +1334,27 @@ namespace DWMPHorde.Sync
                 }
                 case "doors":
                     ListNear(ListTracker<Door>.GetAll(), a.Length > 1 ? F(a[1]) : 20f,
-                        d => "open=" + d.opened + " locked=" + (d.GetComponent<Padlock>() != null && d.GetComponent<Padlock>().locked));
+                        d => "open=" + d.opened + " locked=" + (d.GetComponent<Padlock>() != null && d.GetComponent<Padlock>().locked)
+                            + " type=" + (int)d.type + " hp=" + d.health + "/" + d.baseHealth);
                     return;
+                case "reinforce":
+                {
+                    Door door = Nearest(ListTracker<Door>.GetAll(), a.Length > 1 ? F(a[1]) : 80f);
+                    if (door == null) { Out("  no door near"); return; }
+                    ConstructionMenu menu = Singleton<ConstructionMenu>.Instance;
+                    menu.initialize(door.transform);
+                    ConstructionIcon option = menu.icons.Find(icon => icon != null && icon.requirements.Count > 2);
+                    if (option == null) { menu.close(); Out("  no reinforcement option at " + door.name); return; }
+                    foreach (ConstructionRequirement requirement in option.requirements)
+                        p.Inventory.addItemTypeToPlayer(requirement.type, requirement.amount, dropIfNoRoom: true);
+                    menu.currentConstruction.GetCopyOf(option);
+                    for (int frame = 0; frame < 6 && door.type != Patches.NightmareDoorReinforcementPatch.ReinforcedDoor; frame++)
+                        p.checkFrameTrigger("HammerWork", 0, 0f, default, Vector3.zero, Vector3.zero, null, "", false);
+                    menu.close();
+                    Out("  reinforced " + door.name + "@" + Pos(door.transform.position)
+                        + " type=" + (int)door.type + " hp=" + door.health + "/" + door.baseHealth);
+                    return;
+                }
                 case "door":
                 {
                     Door d = Nearest(ListTracker<Door>.GetAll(), a.Length > 2 ? F(a[2]) : 6f);
@@ -1659,6 +1991,28 @@ namespace DWMPHorde.Sync
                     string what = slot.invItem.type + "x" + slot.invItem.amount;
                     slot.dropItem();
                     Out("  dropped " + what + " at " + Pos(p.transform.position));
+                    return;
+                }
+                case "stash":
+                {
+                    InvSlot slot = FindSlot(p, a[1]);
+                    if (slot == null) { Out("  no " + a[1] + " carried"); return; }
+                    var containers = new List<Item>();
+                    foreach (Item item in UnityEngine.Object.FindObjectsOfType<Item>())
+                        if (item.hasInventory && !item.isDroppedItem
+                            && item.GetComponent<Inventory>()?.invType == Inventory.InvType.itemInv)
+                            containers.Add(item);
+                    Item target = Nearest(containers, a.Length > 2 ? F(a[2]) : 100f);
+                    if (target == null) { Out("  no container near"); return; }
+                    Inventory inventory = target.GetComponent<Inventory>();
+                    Inventory previous = p.openedItemInventory;
+                    try
+                    {
+                        p.openedItemInventory = inventory;
+                        slot.transferItemAllToOpenedInv();
+                    }
+                    finally { p.openedItemInventory = previous; }
+                    Out("  stash at " + target.name + "@" + Pos(target.transform.position) + " [" + Contents(inventory) + "]");
                     return;
                 }
                 case "pickup":

@@ -98,6 +98,9 @@ namespace DWMPHorde.Networking
             TraverseHack.SetExplicitFlag(true);
             try
             {
+                // The overhaul applies direct hits immediately. Periodic light damage keeps its native lerp.
+                if (InstalledGame.IsNightmare)
+                    armor.health = hp;
                 if (hp <= 0f)
                 {
                     state = ShadowArmorSyncHelpers.BuildMessage(armor, destroyed: true);
@@ -134,6 +137,15 @@ namespace DWMPHorde.Networking
         {
             Vector3 pos = new Vector3(msg.PosX, msg.PosY, msg.PosZ);
             ShadowArmor armor = FindShadowArmor(msg);
+            if (armor == null && InstalledGame.IsNightmare && msg.EntityId > 0 && msg.Destroyed == 0)
+            {
+                Character wearer = CharacterTracker.FindByStableId(msg.EntityId);
+                if (wearer != null)
+                {
+                    armor = wearer.gameObject.AddComponent<ShadowArmor>();
+                    wearer.shadowArmor = armor;
+                }
+            }
             if (armor == null)
             {
                 if (queueIfMissing)
@@ -212,7 +224,9 @@ namespace DWMPHorde.Networking
             for (int i = _pending.Count - 1; i >= 0; i--)
             {
                 var msg = _pending[i];
-                if (FindShadowArmor(msg) == null)
+                bool canAttach = InstalledGame.IsNightmare && msg.EntityId > 0
+                    && CharacterTracker.FindByStableId(msg.EntityId) != null;
+                if (!canAttach && FindShadowArmor(msg) == null)
                     continue;
                 _pending.RemoveAt(i);
                 ApplyShadowArmorState(msg, queueIfMissing: false);
@@ -220,7 +234,7 @@ namespace DWMPHorde.Networking
         }
 
         /// <summary>
-        /// Host: push ShadowArmor with health &lt; maxHealth to a joiner (skip pristine).
+        /// Host: push worn armor added at runtime as well as damaged authored armor.
         /// </summary>
         internal void SendShadowArmorStatesTo(int targetPlayerId)
         {
@@ -231,12 +245,11 @@ namespace DWMPHorde.Networking
             for (int i = 0; i < all.Length; i++)
             {
                 ShadowArmor armor = all[i];
-                if (armor == null) continue;
-                // Personal pads (the host's prologue, a solo dream) are not the world.
-                if (PersonalPads.Contains(armor.transform)) continue;
+                if (!ShadowArmorSyncHelpers.IsSharedArmor(armor)) continue;
 
                 float maxHp = armor.maxHealth > 0f ? armor.maxHealth : armor.health;
-                if (!(maxHp > 0f && armor.health < maxHp))
+                bool nightmareCreature = InstalledGame.IsNightmare && armor.GetComponentInParent<Character>() != null;
+                if (!(maxHp > 0f && (nightmareCreature || armor.health < maxHp)))
                     continue;
 
                 var msg = ShadowArmorSyncHelpers.BuildMessage(armor, destroyed: false);
@@ -272,7 +285,7 @@ namespace DWMPHorde.Networking
         private static ShadowArmor FindShadowArmor(Vector3 pos)
         {
             ShadowArmor near = WorldQueryHelper.FindNearest<ShadowArmor>(pos, ArmorMatchRadius);
-            if (near != null)
+            if (ShadowArmorSyncHelpers.IsSharedArmor(near))
                 return near;
 
             Item item = WorldQueryHelper.FindDestructibleItemXz(pos, ArmorMatchRadius);
@@ -281,7 +294,7 @@ namespace DWMPHorde.Networking
                 ShadowArmor onItem = item.shadowArmor;
                 if (onItem == null)
                     onItem = item.GetComponent<ShadowArmor>();
-                if (onItem != null)
+                if (ShadowArmorSyncHelpers.IsSharedArmor(onItem))
                     return onItem;
             }
             return null;

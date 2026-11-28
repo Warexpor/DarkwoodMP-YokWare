@@ -155,8 +155,10 @@ namespace DWMPHorde.Networking
                 target.RCVersion = Core.RCVersion;
                 target.fullRelease = true;
                 target.Active = true;
-                // Mark so PLAY list can tell campaign vs co-op if we ever surface it in vanilla UI.
-                target.bool1 = true;
+                if (InstalledGame.IsNightmare)
+                    NightmareCampaign.ApplyProfile(target, _pendingBegin.NightmareOptions);
+                else
+                    target.bool1 = true;
 
                 // Index failure propagates to the rollback below (it used to be swallowed inside).
                 if (!MergeProfileIntoDiskIndexAndSave(target))
@@ -224,6 +226,9 @@ namespace DWMPHorde.Networking
                         : (existing != null ? existing.CampaignId : null),
                     SavBytes = File.Exists(savPath) ? new FileInfo(savPath).Length : 0,
                     SavsBytes = File.Exists(savsPath) ? new FileInfo(savsPath).Length : 0,
+                    NightmarePreferences = _pendingBegin.NightmareOptions.Preferences,
+                    NightmarePreferencePresence = _pendingBegin.NightmareOptions.Present
+                        ? _pendingBegin.NightmareOptions.PreferencePresence : (ushort?)null,
                     // The same world landing again (chapter share, rejoin) keeps its played dreams:
                     // a copy promoted to host by migration reads them from here.
                     CompletedDreams = existing != null && (string.IsNullOrEmpty(_pendingBegin.CampaignId)
@@ -319,7 +324,8 @@ namespace DWMPHorde.Networking
             private int _chapter;
             private string _timeSaved;
             private bool _fullRelease;
-            private bool _bool1;
+            private GameProfile.Difficulty _difficulty;
+            private NightmareProfileOptions _originalOptions;
 
             public static ProfileSnapshot Capture(int profileId)
             {
@@ -338,7 +344,8 @@ namespace DWMPHorde.Networking
                     snap._chapter = p.chapter;
                     snap._timeSaved = p.timeSaved;
                     snap._fullRelease = p.fullRelease;
-                    snap._bool1 = p.bool1;
+                    snap._difficulty = p.difficulty;
+                    snap._originalOptions = NightmareCampaign.CaptureProfile(p);
                     break;
                 }
                 return snap;
@@ -363,7 +370,8 @@ namespace DWMPHorde.Networking
                 _profile.chapter = _chapter;
                 _profile.timeSaved = _timeSaved;
                 _profile.fullRelease = _fullRelease;
-                _profile.bool1 = _bool1;
+                _profile.difficulty = _difficulty;
+                NightmareCampaign.ApplyProfile(_profile, _originalOptions);
             }
         }
     }

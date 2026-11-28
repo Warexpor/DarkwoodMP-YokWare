@@ -49,12 +49,7 @@ namespace DWMPHorde.Networking
                     // the mismatch itself with the reason, and is dropped after a short grace.
                     int refused = _currentReceivePlayerId;
                     _session.Link.Rejected.Add(refused);
-                    SendToPlayer(refused, NetMessageType.Handshake, w => new HandshakeMessage
-                    {
-                        ProtocolVersion = PluginInfo.ProtocolVersion,
-                        PlayerId = (short)refused,
-                        HostPlayerId = (short)_localPlayerId
-                    }.Serialize(w), DeliveryMethod.ReliableOrdered);
+                    SendHostHandshake(refused);
                     StartCoroutine(DropPeerAfterGrace(refused, why));
                     // The host hears of it too: a friend on an old build otherwise just never shows up.
                     try { ChatHud.AddSystemLine(Loc.T(why)); }
@@ -69,6 +64,17 @@ namespace DWMPHorde.Networking
                     return;
                 }
                 DisconnectCurrentReceivePeer();
+                return;
+            }
+
+            if (handshake.Edition != InstalledGame.Edition)
+            {
+                string local = GameEditionPolicy.DisplayName(InstalledGame.Edition);
+                string remote = GameEditionPolicy.DisplayName(handshake.Edition);
+                if (_role == NetworkRole.Host)
+                    RejectPeerWorld(_currentReceivePlayerId, 0, $"Game edition mismatch. This host uses {local}. You use {remote}.");
+                else if (_role == NetworkRole.Client)
+                    StartCoroutine(LeaveRefusedNextFrame($"Game edition mismatch. The host uses {remote}. You use {local}."));
                 return;
             }
 
@@ -144,9 +150,7 @@ namespace DWMPHorde.Networking
                         return;
                     }
                     _steamPeers.MarkPasswordOk(sid);
-                    // The accept path only sent the host Handshake; the rest of the join follows now.
-                    if (_steamPeers.ClearUnauthenticated(playerId))
-                        CompleteHostPeerJoin(playerId, sendHandshake: false);
+                    _steamPeers.ClearUnauthenticated(playerId);
                 }
                 // Migration reconnect: client put preferred id in Handshake.PlayerId.
                 // Chapter resume / join pipeline: the host reserved the previous id by stable key.
@@ -170,15 +174,7 @@ namespace DWMPHorde.Networking
                         playerId = rebound;
                         _currentReceivePlayerId = rebound;
                         // Confirm preferred id to client (same wire as assign).
-                        SendToPlayer(playerId, NetMessageType.Handshake, w =>
-                        {
-                            new HandshakeMessage
-                            {
-                                ProtocolVersion = PluginInfo.ProtocolVersion,
-                                PlayerId = (short)playerId,
-                                HostPlayerId = (short)_localPlayerId
-                            }.Serialize(w);
-                        }, DeliveryMethod.ReliableOrdered);
+                        SendHostHandshake(playerId);
                     }
                 }
 
@@ -221,7 +217,8 @@ namespace DWMPHorde.Networking
 
                 if (playerId > 0)
                 {
-                    _session.Link.Handshaked.Add(playerId);
+                    if (_session.Link.Handshaked.Add(playerId))
+                        CompleteHostPeerJoin(playerId);
                     NoteStableClientKey(playerId, handshake.StableClientKey);
                 }
                 // Host gameplay traffic stays up for already-ready peers; first ready peer enables send loop.
@@ -466,7 +463,7 @@ namespace DWMPHorde.Networking
         /// <summary>Client: the host's session identity ([HostOnly]: the host never receives it).</summary>
         private void HandleWorldSession(WorldSessionMessage session)
         {
-            if (_role != NetworkRole.Client)
+            if (_role != NetworkRole.Client || !_session.Link.HandshakeComplete)
                 return;
             _worldSync.ApplyHostSession(session, asClient: true);
             StatusText = "Synced — load " + session.SaveSlotName + " (ch" + session.ChapterId + ")";

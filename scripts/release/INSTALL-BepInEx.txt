@@ -38,6 +38,14 @@ SETTINGS
   Darkwood/BepInEx/config/com.yokware.branch.cfg (created on first launch;
   most options are also in MULTIPLAYER > Settings)
 
+REOCCURRING NIGHTMARE PLAYTEST
+  The -RO suffix identifies the first YokWare build with overhaul support.
+  Install Reoccurring Nightmare v1.1g separately. Close the game, set
+  EnableNightmarePlaytest = true under [Compatibility], and restart.
+  All players need the same overhaul files. GOG uses Local network (LAN/VPN).
+  Launch through Steam to use Steam invites. The host chooses the difficulty
+  and unlocked modes. The overhaul has its own save folder.
+
 REPORTING A BUG
 Send Darkwood/BepInEx/LogOutput.log from every player, right after the problem and
 before starting the game again (it is overwritten on each launch). Say who hosted

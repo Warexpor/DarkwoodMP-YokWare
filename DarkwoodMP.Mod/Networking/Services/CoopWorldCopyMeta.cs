@@ -48,6 +48,10 @@ namespace DWMPHorde.Networking
         /// no record that outlived the session. Merged on every save, read back by the host.
         /// </summary>
         public System.Collections.Generic.List<string> CompletedDreams;
+        /// <summary>The host's Reoccurring Nightmare campaign preferences, in wire order.</summary>
+        public int[] NightmarePreferences;
+        /// <summary>Which keys existed on the host. Older copies omitted this information.</summary>
+        public ushort? NightmarePreferencePresence;
 
         /// <summary>
         /// A world received from a host (join pipeline). Older builds also stamped IsCoopCopy on the

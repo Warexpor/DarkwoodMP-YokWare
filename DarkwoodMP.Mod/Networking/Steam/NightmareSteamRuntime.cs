@@ -1,0 +1,56 @@
+using System;
+using System.Globalization;
+using DWMPHorde.Logging;
+using Steamworks;
+
+namespace DWMPHorde.Networking.Steam
+{
+    /// <summary>The overhaul's SteamManager skips initialization on the stock Steam layout.</summary>
+    internal static class NightmareSteamRuntime
+    {
+        private static bool _owned; // process-scoped: released on mod shutdown
+
+        internal static bool TryInitialize()
+        {
+            if (_owned)
+                return true;
+            if (!InstalledGame.IsNightmare)
+                return false;
+
+            // Steam supplies an app ID at launch. GOG and standalone LAN sessions stay independent
+            // of Steam, even if the Steam client happens to be running on the same machine.
+            string appId = SteamCoopTransport.DarkwoodAppId.ToString(CultureInfo.InvariantCulture);
+            if (Environment.GetEnvironmentVariable("SteamAppId") != appId
+                && Environment.GetEnvironmentVariable("SteamGameId") != appId)
+                return false;
+            if (!SteamAPI.Init())
+                return false;
+            try
+            {
+                _owned = SteamUtils.GetAppID().m_AppId == SteamCoopTransport.DarkwoodAppId;
+                if (_owned)
+                    ModLog.Event(LogCat.Network, "Reoccurring Nightmare: initialized Steamworks for YokWare.");
+                return _owned;
+            }
+            finally
+            {
+                if (!_owned)
+                    SteamAPI.Shutdown();
+            }
+        }
+
+        internal static void PumpCallbacks()
+        {
+            if (_owned)
+                SteamAPI.RunCallbacks();
+        }
+
+        internal static void Shutdown()
+        {
+            if (!_owned)
+                return;
+            _owned = false;
+            SteamAPI.Shutdown();
+        }
+    }
+}

@@ -27,6 +27,21 @@ namespace DWMPHorde.Patches
     [HarmonyPatch(typeof(Rain), "startRain")]
     public static class RainStartPatch
     {
+        private static bool Prefix(Rain __instance, bool __0, bool __1)
+        {
+            if (!PadWeather.LocalInPad() || !NetGuard.ConnectedHost(out _))
+                return true;
+
+            var controller = Singleton<Controller>.Instance;
+            var scenarios = Singleton<NightScenarios>.Instance;
+            if (Application.isPlaying && (__1 || !Core.randomGeneration
+                || (controller != null && controller.day != 1 && (scenarios == null || scenarios.scenarioId != 1))))
+            {
+                PadWeather.StartHidden(__instance, restart: __0);
+            }
+            return false;
+        }
+
         private static void Postfix()
         {
             if (!NetGuard.Host(out var net)) return;
@@ -106,9 +121,9 @@ namespace DWMPHorde.Patches
         }
 
         /// <summary>The state half of vanilla <c>startRain</c>, with no clouds, overlay, drops or sound.</summary>
-        internal static void StartHidden(Rain r)
+        internal static void StartHidden(Rain r, bool restart = false)
         {
-            if (r.Raining)
+            if (r.Raining && !restart)
                 return;
             RainingField(r) = true;
             r.timeToStart = Core.time;
@@ -143,19 +158,15 @@ namespace DWMPHorde.Patches
         {
             if (!Application.isPlaying || Player.Instance == null || !PadWeather.LocalInPad())
                 return true;
-            if (!NetGuard.ConnectedHost(out var net))
+            if (InstalledGame.IsNightmare)
+                return true; // NightmareStormWeatherPatch keeps the overhaul's storm schedule.
+            if (!NetGuard.ConnectedHost(out _))
                 return true;
             Rain r = __instance;
             Controller ctrl = Singleton<Controller>.Instance;
 
-            // Vanilla startRain's first-night gate.
-            if (Core.time == r.timeToStart && r.rainToday && !r.Raining
-                && (!Core.randomGeneration
-                    || (ctrl.day != 1 && Singleton<NightScenarios>.Instance.scenarioId != 1)))
-            {
-                PadWeather.StartHidden(r);
-                net.SendWeatherSync();
-            }
+            if (Core.time == r.timeToStart && r.rainToday && !r.Raining)
+                r.Raining = true;
             if (r.Raining)
             {
                 if (Core.time == r.lightningTime)

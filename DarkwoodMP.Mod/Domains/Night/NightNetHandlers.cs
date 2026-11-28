@@ -63,6 +63,7 @@ namespace DWMPHorde.Networking
                 cs.shadowsRemove = true;
                 cs.spawnedShadows = false;
                 cs.shadowsPaused = false;
+                cs.spawnedShadowsAmount = 0;
                 ModRuntime.LegacyInfo("[ShadowSync] client: shadow wave ended");
                 return;
             }
@@ -73,7 +74,9 @@ namespace DWMPHorde.Networking
             if (msg.OwnerId == _net.LocalPlayerId)
             {
                 cs.spawnedShadows = true;
-                cs.spawnedShadowsAmount = 8;
+                cs.spawnedShadowsAmount = msg.DarkDayCount > 0 ? msg.DarkDayCount : 8;
+                if (msg.DarkDayCount > 0)
+                    Player.Instance.darknessCounter -= 0.3f + (UnityEngine.Random.value < 0.5f ? 0f : UnityEngine.Random.Range(0f, 0.12f));
             }
 
             ModRuntime.LegacyInfo("[ShadowSync] client received NightShadows event, awaiting host ShadowSpawn + ShadowStateUpdate messages");
@@ -124,6 +127,15 @@ namespace DWMPHorde.Networking
         /// <paramref name="ownerPlayerId"/> (proxy AI when not host).
         /// </summary>
         public void SpawnNightShadowWaveFor(int ownerPlayerId, Vector3 origin)
+            => SpawnShadowWaveFor(ownerPlayerId, origin, count: 8, darkDay: false);
+
+        internal void SpawnDarkDayShadows(RemotePlayerProxy peer, int count)
+        {
+            ModRuntime.LegacyInfo($"[DarkDay] {count} shadows targeting p{peer.PlayerId} at {peer.transform.position}");
+            SpawnShadowWaveFor(peer.PlayerId, peer.transform.position, count, darkDay: true);
+        }
+
+        private void SpawnShadowWaveFor(int ownerPlayerId, Vector3 origin, int count, bool darkDay)
         {
             if (_net.Role != NetworkRole.Host || !_net.IsConnected) return;
 
@@ -138,25 +150,38 @@ namespace DWMPHorde.Networking
                 if (ownerPlayerId == _net.LocalPlayerId)
                 {
                     cs.spawnedShadows = true;
-                    cs.spawnedShadowsAmount = 8;
+                    cs.spawnedShadowsAmount = count;
                 }
             }
             if (ownerPlayerId != _net.LocalPlayerId)
-                Patches.PeerShadows.BeginWave(ownerPlayerId);
+                Patches.PeerShadows.BeginWave(ownerPlayerId, count);
 
-            _net.SendShadowEvent(new ShadowEventMessage { OwnerId = (short)ownerPlayerId });
+            _net.SendShadowEvent(new ShadowEventMessage
+            {
+                OwnerId = (short)ownerPlayerId,
+                DarkDayCount = darkDay ? (byte)count : (byte)0
+            });
 
             int owner = ownerPlayerId;
             Vector3 center = origin;
-            for (int i = 0; i < 8; i++)
+            for (int i = 0; i < count; i++)
             {
                 int delayIndex = i;
                 Singleton<Controller>.Instance.Invoke(delegate
                 {
-                    if (Core.isDay()) return;
+                    if (darkDay && (!NightmareDarkDayAuthorityPatch.AllowsDaytimeShadows()
+                        || !NightmareDarkDayAuthorityPatch.IsOverworldPeer(_net, _net.GetProxy(owner))))
+                    {
+                        PeerShadows.FinishOne(owner);
+                        return;
+                    }
+                    if (!darkDay && Core.isDay()) return;
                     if (Singleton<CharacterSpawner>.Instance != null
                         && Singleton<CharacterSpawner>.Instance.shadowsRemove)
+                    {
+                        if (darkDay) PeerShadows.FinishOne(owner);
                         return;
+                    }
 
                     Vector3 spawnOrigin = center;
                     if (owner != _net.LocalPlayerId)
@@ -172,11 +197,13 @@ namespace DWMPHorde.Networking
 
                     Vector3 position = Core.randomPosAround(spawnOrigin, 400f, 700f,
                         canBeInside: true, mustBeInsideGraph: false);
-                    ShadowSpawnContext.PushOwner(owner);
+                    ShadowSpawnContext.PushOwner(owner, darkDay);
                     try
                     {
-                        Core.AddPrefab("characters/fakechars/shadow", position,
+                        GameObject shadow = Core.AddPrefab("characters/fakechars/shadow", position,
                             Quaternion.Euler(90f, UnityEngine.Random.Range(0, 360), 0f), null);
+                        if (darkDay && shadow == null)
+                            PeerShadows.FinishOne(owner);
                     }
                     finally
                     {
@@ -204,7 +231,7 @@ namespace DWMPHorde.Networking
             var spawner = Singleton<CharacterSpawner>.Instance;
             if (spawner == null) return;
 
-            if (Core.isDay() || spawner.shadowsRemove)
+            if ((Core.isDay() || spawner.shadowsRemove) && !NightmareDarkDayAuthorityPatch.AllowsDaytimeShadows())
                 return;
 
             // The host's shadow appeared somewhere new (vanilla appear): the copy shows up there and
@@ -270,7 +297,8 @@ namespace DWMPHorde.Networking
         internal void HandleShadowStateUpdate(ShadowStateUpdateMessage msg)
         {
             if (_net.Role != NetworkRole.Client) return;
-            if (_clientShadowLookups == null) return;
+            if (Player.Instance == null) return;
+            _clientShadowLookups ??= new Dictionary<short, ShadowCreature>();
 
             if (_clientShadowLookups.TryGetValue(msg.ShadowId, out var sc) && sc != null)
             {

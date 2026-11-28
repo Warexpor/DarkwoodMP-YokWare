@@ -193,14 +193,14 @@ namespace DWMPHorde.Networking
                 // Flashlight on/off (+ similar toggle state). Flag alone is enough
                 // for onDoneSwitchingItem when the slot is later selected.
                 item.shouldBeActive = entry.ShouldBeActive;
+                ApplyItemUpgrades(item, entry.Upgrades);
                 // Regen-when-inactive uses timeDeactivated vs Time.time. A wall-clock
-                // from a prior session would block regen; clamp to "ready now".
+                // from a prior session would block regen. The overhaul stores the
+                // mounted flashlight's battery percentage in the same field.
                 float td = entry.TimeDeactivated;
-                if (td > Time.time)
+                if (!Sync.InvItemTransferApply.HasMountedFlashlight(item) && td > Time.time)
                     td = 0f;
                 item.timeDeactivated = td;
-
-                ApplyItemUpgrades(item, entry.Upgrades);
             }
 
             // Lantern / gasmask / armor hotbar auto-actives (vanilla init path).

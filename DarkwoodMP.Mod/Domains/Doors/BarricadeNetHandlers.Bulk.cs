@@ -31,6 +31,7 @@ namespace DWMPHorde.Networking
                     (float)System.Math.Round(p.x, 1),
                     (float)System.Math.Round(p.y, 1),
                     (float)System.Math.Round(p.z, 1));
+                int reinforcedHealth = NightmareDoorReinforcementPatch.BaseHealthForWire(door);
 
                 if (door.destroyed)
                 {
@@ -43,6 +44,7 @@ namespace DWMPHorde.Networking
                         PlayerBarricade = false,
                         // Real health (<= 0): the joiner's door matches the host's, digest included.
                         MainHealth = BarricadeSyncHelpers.DoorMainHealthForWire(door),
+                        ReinforcedBaseHealth = reinforcedHealth,
                         DamageAmount = -1
                     };
                     _net.SendBulkOrAll(NetMessageType.BarricadeEvent, w => msg.Serialize(w), targetPlayerId);
@@ -58,12 +60,13 @@ namespace DWMPHorde.Networking
                         Health = door.barricadeHealth,
                         PlayerBarricade = door.playerBarricade,
                         MainHealth = door.health,
+                        ReinforcedBaseHealth = reinforcedHealth,
                         DamageAmount = -1
                     };
                     _net.SendBulkOrAll(NetMessageType.BarricadeEvent, w => msg.Serialize(w), targetPlayerId);
                     sent++;
                 }
-                else if (door.baseHealth > 0 && door.health < door.baseHealth)
+                else if (reinforcedHealth > 0 || door.baseHealth > 0 && door.health < door.baseHealth)
                 {
                     var msg = new BarricadeEventMessage
                     {
@@ -73,6 +76,7 @@ namespace DWMPHorde.Networking
                         Health = 0,
                         PlayerBarricade = false,
                         MainHealth = door.health,
+                        ReinforcedBaseHealth = reinforcedHealth,
                         DamageAmount = -1
                     };
                     _net.SendBulkOrAll(NetMessageType.BarricadeEvent, w => msg.Serialize(w), targetPlayerId);

@@ -48,6 +48,7 @@ namespace DWMPHorde.Networking
                     Ammo = msg.Ammo,
                     Upgrades = msg.Upgrades,
                     ShouldBeActive = msg.ShouldBeActive,
+                    MountedLightCharge = msg.MountedLightCharge,
                     SaveId = msg.SaveId
                 }.Serialize(w);
             }, LiteNetLib.DeliveryMethod.ReliableOrdered);
@@ -82,7 +83,8 @@ namespace DWMPHorde.Networking
                     Ammo = it.ammo,
                     IsRecipe = isRecipe,
                     Upgrades = Sync.InvItemUpgradeWire.CollectNames(it),
-                    ShouldBeActive = it.shouldBeActive
+                    ShouldBeActive = it.shouldBeActive,
+                    MountedLightCharge = InvItemTransferApply.MountedLightCharge(it),
                 });
             }
             var sync = new ContainerStateSyncMessage
@@ -330,6 +332,7 @@ namespace DWMPHorde.Networking
                     Sync.InvItemTransferApply.ApplyMeta(
                         item, msg.Durability, msg.Ammo, msg.ShouldBeActive);
                     Sync.InvItemUpgradeWire.Apply(item, msg.Upgrades);
+                    InvItemTransferApply.ApplyMountedLightCharge(item, msg.MountedLightCharge);
                     // addItem → free/new slot via createItem(source); preserves ammo/dur/active.
                     InvItemClass created = pinv.addItem(item, addSlotIfNoPlace: true);
                     if (InvItemClass.isNull(created))

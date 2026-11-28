@@ -26,13 +26,15 @@ public class CarriedStateRoundTripTests
         {
             Guid = "g1", PrefabPath = "Items/Pistol", ItemType = "pistol", Amount = 1,
             Durability = 0f, Ammo = 0, IsRecipe = false,
-            Upgrades = new[] { "scope", "extendedMag" }, ShouldBeActive = true,
+            Upgrades = new[] { "itemUpgrade_hardened", "extendedMag" }, ShouldBeActive = true,
+            MountedLightCharge = 42.5f,
         };
         var back = RoundTrip(msg.Serialize, DroppedItemSpawnMessage.Deserialize);
         Assert.Equal(msg.Upgrades, back.Upgrades);
         Assert.True(back.ShouldBeActive);
         Assert.Equal(0, back.Ammo);
         Assert.Equal(0f, back.Durability);
+        Assert.Equal(42.5f, back.MountedLightCharge);
     }
 
     [Fact]

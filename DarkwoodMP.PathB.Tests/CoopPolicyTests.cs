@@ -102,6 +102,19 @@ public class CoopPolicyTests
         Assert.False(PermadeathPolicy.MorningWipeApplies(false, 0, 0, 0));
     }
 
+    [Theory]
+    [InlineData(PermadeathPolicy.Normal, 0, false)]
+    [InlineData(PermadeathPolicy.Hard, 1, false)]
+    [InlineData(PermadeathPolicy.Hard, 0, true)]
+    [InlineData(PermadeathPolicy.Nightmare, 4, false)]
+    [InlineData(PermadeathPolicy.Nightmare, 1, false)]
+    [InlineData(PermadeathPolicy.Nightmare, 0, true)]
+    [InlineData(PermadeathPolicy.Nightmare, -1, true)]
+    public void OverhaulPermadeath_UsesLivesRemainingAfterTheDeath(int difficulty, int lives, bool endsRun)
+    {
+        Assert.Equal(endsRun, PermadeathPolicy.IsOverhaulPermadeathDeath(difficulty, lives));
+    }
+
     [Fact]
     public void AchievementSync_PrefixOnly()
     {

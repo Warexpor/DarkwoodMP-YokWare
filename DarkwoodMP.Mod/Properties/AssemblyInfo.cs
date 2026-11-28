@@ -12,5 +12,6 @@ using System.Runtime.InteropServices;
 [assembly: ComVisible(false)]
 [assembly: Guid("4F8530CA-34D2-48F3-BCC6-0C219BE9BFF0")]
 // Derived from PluginInfo, the single source of the product version.
-[assembly: AssemblyVersion(DWMPHorde.PluginInfo.Version + ".0")]
-[assembly: AssemblyFileVersion(DWMPHorde.PluginInfo.Version + ".0")]
+[assembly: AssemblyVersion(DWMPHorde.PluginInfo.LoaderVersion + ".0")]
+[assembly: AssemblyFileVersion(DWMPHorde.PluginInfo.LoaderVersion + ".0")]
+[assembly: AssemblyInformationalVersion(DWMPHorde.PluginInfo.Version)]

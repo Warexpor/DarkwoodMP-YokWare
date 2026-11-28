@@ -39,7 +39,8 @@ namespace DWMPHorde.Patches
                 return;
 
             // Catch all Items, Traps, Objects, and gameplay-critical FX
-            if (!path.StartsWith("Items/", StringComparison.Ordinal) && !path.StartsWith("Traps/", StringComparison.Ordinal) &&
+            if (path != NightmareDailySpawnPatch.MushroomPath
+                && !path.StartsWith("Items/", StringComparison.Ordinal) && !path.StartsWith("Traps/", StringComparison.Ordinal) &&
                 !path.StartsWith("Objects/", StringComparison.Ordinal) && !path.StartsWith("FX/", StringComparison.Ordinal))
                 return;
 

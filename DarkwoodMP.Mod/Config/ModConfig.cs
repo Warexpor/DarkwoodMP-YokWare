@@ -19,6 +19,7 @@ namespace DWMPHorde.Config
         public static ModSetting<string> SteamLobbyId { get; private set; }
         /// <summary>Steam lobby visibility: friends | public | private.</summary>
         public static ModSetting<string> SteamLobbyType { get; private set; }
+        public static ModSetting<bool> EnableNightmarePlaytest { get; private set; }
         /// <summary>
         /// Override Unity LocalLow save root. Empty = default, except a SecondDarkwood / ThirdDarkwood install
         /// auto-uses sibling folder Darkwood_Second / Darkwood_Third (multi-box isolation).
@@ -253,6 +254,8 @@ namespace DWMPHorde.Config
                 "Steam lobby id (ulong) for Steam join. Host auto-fills when creating a Steam lobby. Friends can also use the Steam invite overlay.");
             SteamLobbyType = config.Bind("Network", "SteamLobbyType", "friends",
                 "Steam host lobby visibility: friends | public | private.");
+            EnableNightmarePlaytest = config.Bind("Compatibility", "EnableNightmarePlaytest", false,
+                "Enable experimental co-op for Reoccurring Nightmare v1.1g. Restart after changing this.");
             SaveRootOverride = config.Bind("Saves", "SaveRootOverride", "",
                 "Optional absolute path for save data (1_4Save/profs). Empty = Unity default. "
                 + "SecondDarkwood install auto-isolates to LocalLow/.../Darkwood_Second when empty (ThirdDarkwood to Darkwood_Third). "

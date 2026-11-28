@@ -121,7 +121,8 @@ namespace DWMPHorde.Patches
                     Ammo = it.ammo,
                     IsRecipe = isRecipe,
                     Upgrades = Sync.InvItemUpgradeWire.CollectNames(it),
-                    ShouldBeActive = it.shouldBeActive
+                    ShouldBeActive = it.shouldBeActive,
+                    MountedLightCharge = InvItemTransferApply.MountedLightCharge(it),
                 });
             }
             if (slots.Count == 0 && !evenIfEmpty)

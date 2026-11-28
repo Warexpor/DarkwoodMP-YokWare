@@ -179,7 +179,8 @@ namespace DWMPHorde.Networking
                     Ammo = ammo,
                     IsRecipe = isRecipe,
                     Upgrades = Sync.InvItemUpgradeWire.CollectNames(item),
-                    ShouldBeActive = item.shouldBeActive
+                    ShouldBeActive = item.shouldBeActive,
+                    MountedLightCharge = Sync.InvItemTransferApply.MountedLightCharge(item)
                 };
                 _net.SendToPlayer(targetPlayerId, NetMessageType.DroppedItemSpawn,
                     w => msg.Serialize(w), DeliveryMethod.ReliableOrdered);

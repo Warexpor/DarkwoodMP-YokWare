@@ -312,6 +312,10 @@ namespace DWMPHorde.Patches
     {
         private static bool Prefix(NightScenario __instance)
         {
+            // The overhaul adds its encounters to this method before the vanilla event list.
+            // Its separate anchor patch keeps those rules when the host is away.
+            if (InstalledGame.IsNightmare)
+                return true;
             if (NightEventAnchor.HostUsesVanilla())
                 return true;
             if (!NightEventAnchor.AnyPeerAnchor())

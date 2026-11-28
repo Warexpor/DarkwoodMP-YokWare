@@ -90,6 +90,8 @@ namespace DWMPHorde.Networking
             GameObject saved = FindUntaggedDrop(pos, msg.ItemType, msg.IsRecipe, msg.Amount);
             if (saved != null)
             {
+                InvItemClass savedItem = saved.GetComponent<Inventory>().slots[0].invItem;
+                Sync.InvItemTransferApply.ApplyMountedLightCharge(savedItem, msg.MountedLightCharge);
                 var adopted = saved.AddComponent<Players.DroppedItemIdentifier>();
                 adopted.Id = msg.Guid;
                 Players.DroppedItemIdentifier.Register(adopted);
@@ -118,6 +120,7 @@ namespace DWMPHorde.Networking
 
             Sync.InvItemTransferApply.ApplyMeta(created, msg.Durability, msg.Ammo, msg.ShouldBeActive);
             Sync.InvItemUpgradeWire.Apply(created, msg.Upgrades);
+            Sync.InvItemTransferApply.ApplyMountedLightCharge(created, msg.MountedLightCharge);
 
             Core.addToSaveable(go, isDynamic: true);
             Singleton<WorldGrid>.Instance?.registerToNode(go);

@@ -61,7 +61,7 @@ namespace DWMPHorde.Networking
                     _session.Link.HandshakeComplete = false;
                 StatusText = $"Player {playerId} connected";
                 ModLog.Event(LogCat.Network, $"Player {playerId} connected (peers={_lanPeers.Count}, ready={_session.Link.Handshaked.Count})");
-                CompleteHostPeerJoin(playerId);
+                SendHostHandshake(playerId);
             }
             else
             {

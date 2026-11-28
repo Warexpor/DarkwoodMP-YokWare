@@ -1416,9 +1416,24 @@ namespace DWMPHorde.Networking
         public bool End;
         /// <summary>Whose curse the starting wave is (vanilla spawnedShadows blocks only that player's natural lights).</summary>
         public short OwnerId;
+        /// <summary>Optional Dark Day wave size. Zero keeps the original eight-shadow night wave.</summary>
+        public byte DarkDayCount;
 
-        public void Serialize(NetWriter w) { w.Put(End); w.Put(OwnerId); }
-        public static ShadowEventMessage Deserialize(NetReader r) => new ShadowEventMessage { End = r.GetBool(), OwnerId = r.GetShort() };
+        public void Serialize(NetWriter w)
+        {
+            w.Put(End);
+            w.Put(OwnerId);
+            if (DarkDayCount > 0)
+                w.Put(DarkDayCount);
+        }
+
+        public static ShadowEventMessage Deserialize(NetReader r)
+        {
+            var message = new ShadowEventMessage { End = r.GetBool(), OwnerId = r.GetShort() };
+            if (r.AvailableBytes > 0)
+                message.DarkDayCount = r.GetByte();
+            return message;
+        }
     }
 
     /// <summary>Client→host: request a NightShadows perk wave around the requester's proxy.</summary>

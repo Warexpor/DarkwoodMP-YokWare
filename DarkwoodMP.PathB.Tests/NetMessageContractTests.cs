@@ -81,7 +81,8 @@ public class NetMessageContractTests
         Assert.Equal(177, (byte)NetMessageType.PartyCharacter);
         Assert.Equal(178, (byte)NetMessageType.PartyHomeMoves);
         Assert.Equal(179, (byte)NetMessageType.LocationPadSlotPickReport);
-        Assert.Equal(179, (byte)NetMessageType._Highest);
+        Assert.Equal(180, (byte)NetMessageType.NightmareHitMutator);
+        Assert.Equal(180, (byte)NetMessageType._Highest);
         // 157 (OxygenTankTier) is retired.
         Assert.False(Enum.IsDefined(typeof(NetMessageType), (byte)157));
         // 68 / 72 (MapMarker / MapMarkerRemove) and 165 (WorldClock) are retired.
@@ -100,5 +101,24 @@ public class NetMessageContractTests
         Assert.Equal(48, (byte)NetMessageType.FlagSync);
         Assert.Equal(90, (byte)NetMessageType.DialogOutcomeSync);
         Assert.Equal(103, (byte)NetMessageType.WorldSaveBegin);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void ShadowEventCarriesAnOptionalDarkDayCount(byte count)
+    {
+        var writer = new NetWriter();
+        new ShadowEventMessage { OwnerId = 5, DarkDayCount = count }.Serialize(writer);
+        byte[] data = writer.CopyData();
+
+        Assert.Equal(count == 0 ? 3 : 4, data.Length);
+        var reader = new NetReader(data);
+        ShadowEventMessage message = ShadowEventMessage.Deserialize(reader);
+        Assert.False(message.End);
+        Assert.Equal(5, message.OwnerId);
+        Assert.Equal(count, message.DarkDayCount);
+        Assert.Equal(0, reader.AvailableBytes);
     }
 }

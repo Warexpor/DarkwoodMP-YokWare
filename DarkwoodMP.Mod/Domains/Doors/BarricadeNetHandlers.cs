@@ -99,6 +99,17 @@ namespace DWMPHorde.Networking
 
         internal void HandleBarricadeEvent(BarricadeEventMessage msg)
         {
+            if (msg.Action == BarricadeAction.Reinforced && !AcceptReinforcement(msg))
+            {
+                _net.SuppressRelay();
+                return;
+            }
+            if (_net.Role == NetworkRole.Host && msg.Action != BarricadeAction.Reinforced
+                && msg.ReinforcedBaseHealth != 0)
+            {
+                _net.SuppressRelay();
+                return;
+            }
             // Host: latch peer-sourced board tear-downs for late-join (local Send already notes).
             if (_net.Role == NetworkRole.Host && msg.IsWindow <= 1)
             {
@@ -112,6 +123,32 @@ namespace DWMPHorde.Networking
                     BarricadeSyncHelpers.NoteBoardBuilt(key, msg.IsWindow);
             }
             ApplyBarricadeEvent(msg, queueIfMissing: true);
+        }
+
+        private bool AcceptReinforcement(BarricadeEventMessage msg)
+        {
+            if (!InstalledGame.IsNightmare || msg.IsWindow != 0)
+                return false;
+            if (_net.Role != NetworkRole.Host)
+                return true;
+            if (msg.MainHealth != NightmareDoorReinforcementPatch.ReinforcedHealth
+                || msg.ReinforcedBaseHealth != NightmareDoorReinforcementPatch.ReinforcedBaseHealth)
+                return false;
+            var proxy = _net.GetProxy(_net.CurrentReceivePlayerId);
+            var pos = new Vector3(msg.PosX, msg.PosY, msg.PosZ);
+            Door door = WorldQueryHelper.FindDoorByPos(pos);
+            if (door == null || proxy == null || PersonalPads.Contains(door.transform))
+                return false;
+            if (door.type == NightmareDoorReinforcementPatch.ReinforcedDoor || door.destroyed)
+            {
+                // An intervening world change won the race with this player's animation.
+                msg.MainHealth = BarricadeSyncHelpers.DoorMainHealthForWire(door);
+                msg.ReinforcedBaseHealth = NightmareDoorReinforcementPatch.BaseHealthForWire(door);
+                _net.SendToPlayer(_net.CurrentReceivePlayerId, NetMessageType.BarricadeEvent,
+                    w => msg.Serialize(w), DeliveryMethod.ReliableOrdered);
+                return false;
+            }
+            return true;
         }
 
         internal void ApplyBarricadeEvent(BarricadeEventMessage msg, bool queueIfMissing)
@@ -155,7 +192,21 @@ namespace DWMPHorde.Networking
                     }
                     if (ModRuntime.VerboseLogging) ModRuntime.LegacyInfo($"[Barr] found door={door.name} barricaded={door.barricaded} hp={door.barricadeHealth}");
 
-                    if (msg.Action == BarricadeAction.Built)
+                    if (InstalledGame.IsNightmare && msg.ReinforcedBaseHealth > 0)
+                    {
+                        door.type = NightmareDoorReinforcementPatch.ReinforcedDoor;
+                        door.baseHealth = msg.ReinforcedBaseHealth;
+                        door.setName();
+                    }
+
+                    if (msg.Action == BarricadeAction.Reinforced)
+                    {
+                        if (msg.MainHealth <= 0 && !door.destroyed)
+                            door.destroyDoor(silently: true);
+                        door.health = msg.MainHealth;
+                        MaybeAlertHostRemoteHammer(msg, door.transform.position);
+                    }
+                    else if (msg.Action == BarricadeAction.Built)
                     {
                         door.playerBarricade = msg.PlayerBarricade;
                         // Health == 0 means the door was restored from destroyed
@@ -335,6 +386,7 @@ namespace DWMPHorde.Networking
             if (_net.Role != NetworkRole.Host || msg.IsWindow > 1) return;
             // Built+byPlayer = plank; Destroyed+DamageAmount&lt;0 = dismantle (not combat).
             bool hammerNoise = (msg.Action == BarricadeAction.Built && msg.PlayerBarricade)
+                || msg.Action == BarricadeAction.Reinforced
                 || (msg.Action == BarricadeAction.Destroyed && msg.DamageAmount < 0);
             if (!hammerNoise) return;
 
@@ -359,7 +411,21 @@ namespace DWMPHorde.Networking
                     && Mathf.Abs(p.PosX - msg.PosX) < 0.15f
                     && Mathf.Abs(p.PosY - msg.PosY) < 0.15f
                     && Mathf.Abs(p.PosZ - msg.PosZ) < 0.15f)
+                {
+                    if (msg.Action == BarricadeAction.Reinforced && p.Action != BarricadeAction.Reinforced)
+                    {
+                        msg.Action = p.Action;
+                        msg.Health = p.Health;
+                        msg.PlayerBarricade = p.PlayerBarricade;
+                    }
+                    else if (msg.ReinforcedBaseHealth == 0 && p.ReinforcedBaseHealth > 0)
+                    {
+                        msg.ReinforcedBaseHealth = p.ReinforcedBaseHealth;
+                        if (msg.MainHealth == BarricadeEventMessage.NoMainHealth)
+                            msg.MainHealth = p.MainHealth;
+                    }
                     _pendingBarricadeEvents.RemoveAt(i);
+                }
             }
             if (_pendingBarricadeEvents.Count >= MaxPendingBarricadeEvents)
                 _pendingBarricadeEvents.RemoveAt(0);

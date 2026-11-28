@@ -212,6 +212,11 @@ namespace DWMPHorde.Sync
 
         // ---- VineSpawner --------------------------------------------------------------------------
 
+        // The overhaul removed the spawn latch, but still rolls vine rotations in Start.
+        private static readonly FieldInfo VineSpawnedField = InstalledGame.IsNightmare
+            ? null
+            : AccessTools.Field(typeof(VineSpawner), "spawned"); // process-scoped
+
         /// <summary>
         /// <c>VineSpawner.Start</c> rolls each vine's rotation (<c>Core.getRandomHalfRotation</c>);
         /// seeded by the spawner's place, every machine turns the vines the same way. Vines spawn
@@ -219,7 +224,7 @@ namespace DWMPHorde.Sync
         /// </summary>
         internal static StreamScope EnterVineSpawn(VineSpawner vs)
         {
-            if (vs == null || vs.spawned || !_active)
+            if (vs == null || !_active || VineSpawnedField?.GetValue(vs) is true)
                 return default;
             var scope = new StreamScope { Active = true, Outer = Random.state };
             Random.InitState(CosmeticKey.Salt(PlaceKey(vs.transform, withRootPlacement: false), "VineSpawner"));

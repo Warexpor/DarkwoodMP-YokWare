@@ -86,6 +86,7 @@ namespace DWMPHorde.Patches
                 IsRecipe = isRecipe,
                 Upgrades = Sync.InvItemUpgradeWire.CollectNames(item),
                 ShouldBeActive = item.shouldBeActive,
+                MountedLightCharge = Sync.InvItemTransferApply.MountedLightCharge(item),
                 VelX = vel.x,
                 VelY = vel.y,
                 VelZ = vel.z

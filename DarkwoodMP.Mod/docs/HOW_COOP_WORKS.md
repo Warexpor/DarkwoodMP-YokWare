@@ -175,7 +175,8 @@ the rest of this document easier to read.
 - The workbench level and the materials pile on it.
 - Trader stock.
 - Doors, barricades, windows, generators and their fuel, lamps, fires.
-- The clock and weather.
+- The clock and weather. Scheduled and scripted rain reach players who are
+  outside even when the host is inside an underground location.
 - The map: every piece any player reveals (trails, places, locations marked by a map
   bought or found) shows on everyone's map.
 - The party map board: every pin and ping any player puts on the world map (see
@@ -373,6 +374,9 @@ sends its real map, which the client loads. A client that never gets the
 world shows an error and leaves cleanly (it rejoins by hand; see
 [section 20](#20-known-gaps-and-parked-items)).
 
+Reoccurring Nightmare can write its chapter handoff as plain JSON or encrypted
+text. Both formats load through the same chapter transition and save sharing.
+
 ### Doors that lock behind the party
 
 Some walk-in triggers lock a door behind the player (the wedding's corridor, the wolf's
@@ -515,6 +519,15 @@ reinstall), so a returning player is not taken for a new one.
   closer, never onto light, dying in it), anyone's light protects that player, every
   player sees them, and only the cursed player's torch and lantern go out. A scripted spawn "around the player" comes around the player
   the scene is for.
+  In Reoccurring Nightmare v1.1g the host uses the overhaul's night roster, species
+  rolls and armor for each hideout. Its daily reinforcement mutator rolls once for
+  the world and can select any eligible overworld player. The host measures
+  periodic light and fire damage to shared shadow armor, including light from
+  a peer's flashlight. A player's own armor and armor on a personal map use
+  that player's local light.
+  Dark Day affects lighting on each player's map. When the host is on a separate
+  map, an encounter can target a living player in the overworld. The other
+  players see the shadows, and the selected player gets the curse.
 - **The host does not have to be home.** If the host is away, the night type is
   picked at a peer's hideout, and night events never land inside location pads.
 - **Morning is per hideout and per player.** Every hideout a living player greets
@@ -522,7 +535,9 @@ reinstall), so a returning player is not taken for a new one.
   The trader (or the Wolfman) is one man and comes to one hideout: the one with
   the most players, a tie going to the host's. Each surviving player standing in
   a hideout at dawn gets their own reward (trader standing), trader there or not.
-  A player who is not home at dawn, or who died that night, gets none (as in vanilla).
+  A player away from a hideout or fallen during the night gets no survival reward.
+  In Reoccurring Nightmare, the trader instead applies a fallen player's signed
+  Survival Pittance at the hideout where the player respawns.
 - **The morning holds until the hideout is empty, the clock does not.** One player
   walking out does not despawn the trader for the others, but the clock runs again
   for everyone from the moment the first player (host or client) walks out into the
@@ -578,6 +593,8 @@ night for players who are still alive, so in co-op:
   counts as a day death.
 - A held night death shows no biome banner and no saving notice (nothing was saved
   and the player wakes nowhere until morning).
+- In Reoccurring Nightmare, a shared last-life death keeps the player's save
+  slot active. The party-wipe outcome records defeat when the run ends.
 - **If everyone dies,** the host resolves one shared morning (day skip and save),
   with no morning reward. If the last living player disconnects, the same happens
   instead of everyone spectating forever.
@@ -593,6 +610,10 @@ night for players who are still alive, so in co-op:
   permadeath (Nightmare, or the last life on Hard) becomes the shared death model
   instead: that player stays down, spectating, until the next morning, whatever the
   hour.
+- Reoccurring Nightmare uses its own life count for that decision. Hardcore and
+  standard Nightmare start with seven and five lives respectively before modifiers.
+  The overhaul subtracts a life before the co-op check, so the game-over rule
+  applies once the player is out of lives.
 - **The run ends only on a party wipe:** everyone down at the same time and every one
   of those deaths permadeath-eligible. Then everyone sees the permadeath ending, and
   "start over" resets every player's character on every machine. If anyone who died
@@ -708,6 +729,10 @@ do, and fire contact never does. The same holds for friendly fire.
 
 A rejected hit is not passed on to anyone. Weapon status effects (bleeding,
 poison, stun) travel with the hit and are applied the vanilla way.
+
+In Reoccurring Nightmare's combat mutator, a qualifying kill primes that
+player's buff and later kills roll it until the player takes a normal hit.
+The host confirms the kill and the attacker applies its personal effect.
 
 ### Friendly fire
 
@@ -913,7 +938,8 @@ party events.
   could trigger again (a creature killed, a scripted scene, a dialogue), a dream that
   hands over to its next part and the ending still finish it for everyone. A player
   who has left is gone from the dream for those still in it, also while their
-  wake-up plays: nothing there sees, triggers on or hurts them.
+  wake-up plays: nothing there sees, triggers on or hurts them. After the final
+  wake-up, the client clears the entry transition and uses overworld rules again.
 - **Anyone can drive the story.** A client's talk, lamp, area step or blow on a story
   object moves the dream on for everyone; a dream that hands over to the next one
   (doctor 1 to 2) takes everyone along. Creatures the story sends (the forest spirit,
@@ -1170,7 +1196,7 @@ Other party-relevant rules that are not settings:
 - Players in the level-up menu, a dialogue or the pause menu are protected because
   the world no longer pauses for them (it pauses only when everyone is in the pause
   menu).
-- Nightmare and Hard last lives end the run only on a full party wipe
+- Permadeath-eligible deaths end the run only on a full party wipe
   ([section 7](#7-death-spectating-and-difficulty)).
 - Each oxygen tank source gives one tank per player ([section 10](#10-items-containers-trade-and-crafting)).
 

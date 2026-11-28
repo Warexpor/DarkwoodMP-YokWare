@@ -161,6 +161,7 @@ namespace DWMPHorde.Patches
                 VelY = vy,
                 VelZ = vz,
                 FlareAge = flareAge,
+                BombFuseRemaining = NightmareNailBombPatch.RemainingFuse(capture.ItemType, capture.HeldItem),
                 LandX = landX,
                 LandY = landY,
                 LandZ = landZ,

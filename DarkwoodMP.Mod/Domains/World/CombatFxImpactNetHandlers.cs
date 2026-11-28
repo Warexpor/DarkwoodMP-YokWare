@@ -52,6 +52,19 @@ namespace DWMPHorde.Networking
             RemotePlayerProxy proxy = _net.GetProxy(playerId);
             Transform sourceT = proxy != null ? proxy.transform : null;
             bool visualOnly = (_net.Role == NetworkRole.Client);
+            if (msg.BombCookoff)
+            {
+                if (!NightmareNailBombPatch.IsBomb(msg.ItemType) || sourceT == null)
+                    return;
+                if (!visualOnly)
+                {
+                    // A bomb that detonated in the sender's hand detonates at their host-side proxy.
+                    Vector3 pos = sourceT.position;
+                    msg.PosX = pos.x;
+                    msg.PosY = pos.y;
+                    msg.PosZ = pos.z;
+                }
+            }
 
             // The held flare became this projectile: drop the held copy (no double glow), and
             // ignore the held-flare flag on PlayerState packets sent before the throw that arrive
@@ -217,6 +230,12 @@ namespace DWMPHorde.Networking
             if (string.IsNullOrEmpty(msg.PrefabName)) return;
             if (_net.Role == NetworkRole.Client && !LanNetworkManager.ClientCanApplyWorldBulk()) return;
             Vector3 pos = new Vector3(msg.PosX, msg.PosY, msg.PosZ);
+            if (InstalledGame.IsNightmare && _net.Role == NetworkRole.Client
+                && msg.PrefabName == NightmareNailBombPatch.FragmentPath)
+            {
+                NightmareNailBombPatch.SpawnFragmentVisual(pos, Quaternion.Euler(msg.RotX, msg.RotY, msg.RotZ));
+                return;
+            }
             // Local Explodes already ran spawnObjects (stomp or SpawnExplosionVisual);
             // skip host-echoed secondaries so the stomper/remote doesn't double debris.
             if (ExplosionSpawnFlagTracker.ShouldSkipExplosionSpawnObject(pos))
@@ -247,7 +266,7 @@ namespace DWMPHorde.Networking
             {
                 // Traps/: a land spawn can be a trap (a thrown bottle's broken_glass, a swamper spit's
                 // splat spawner); without it those never reached the clients.
-                string[] prefixes = { "", "Items/", "FX/", "Environment/", "Particles/", "Dummies/", "Fire/", "Weapons/", "Traps/" };
+                string[] prefixes = { "", "Items/", "FX/", "Environment/", "Particles/", "Dummies/", "Fire/", "Weapons/", "Traps/", "Biomes/Grounds/" };
                 UnityEngine.Object prefab = null;
                 string foundPath = null;
                 foreach (var prefix in prefixes)

@@ -36,6 +36,8 @@ namespace DWMPHorde.Patches
                 l.Clear();
             if (HostHome())
                 Add(into, Player.Instance.whereAmI.bigLocation, Player.Instance.gameObject);
+            if (net == null)
+                return;
             foreach (RemotePlayerProxy proxy in net.GetAllProxies())
             {
                 if (proxy == null || !net.IsPeerReadyForGameplay(proxy.PlayerId))
@@ -80,6 +82,7 @@ namespace DWMPHorde.Patches
             _spawned.Clear();
             _byCreature.Clear();
             _credit.Clear();
+            NightmareNightPopulation.Reset();
         }
 
         /// <summary>
@@ -139,6 +142,9 @@ namespace DWMPHorde.Patches
         [HarmonyPriority(Priority.Last)]
         private static bool Prefix(CharacterSpawner __instance)
         {
+            if (InstalledGame.IsNightmare)
+                return NightmareNightPopulation.UseOriginalOrSpawn(__instance);
+
             NightSpawnGetFreeSpotPatch.InsideNightSpawn = true;
             // A client spawns nothing (ClientDisableNightSpawnPatch); Harmony still runs this prefix.
             if (ClientWorldHelper.IsClient)
@@ -186,6 +192,8 @@ namespace DWMPHorde.Patches
         [HarmonyPriority(Priority.Last)]
         private static void Postfix()
         {
+            if (InstalledGame.IsNightmare)
+                return;
             NightSpawnGetFreeSpotPatch.InsideNightSpawn = false;
             NightSpawnGetFreeSpotPatch.VanillaNightSpawn = false;
         }
@@ -193,6 +201,8 @@ namespace DWMPHorde.Patches
         [HarmonyPriority(Priority.Last)]
         private static void Finalizer()
         {
+            if (InstalledGame.IsNightmare)
+                return;
             NightSpawnGetFreeSpotPatch.InsideNightSpawn = false;
             NightSpawnGetFreeSpotPatch.VanillaNightSpawn = false;
         }

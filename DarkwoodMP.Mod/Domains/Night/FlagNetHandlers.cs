@@ -58,6 +58,8 @@ namespace DWMPHorde.Networking
             // The host applies client story-flag deltas and rebroadcasts them.
             if (_net.Role == NetworkRole.Host)
             {
+                if (msg.Name == NightmareDailySpawnPatch.SpawnTicketFlag)
+                    return;
                 int from = _net.CurrentReceivePlayerId;
                 if (Singleton<Flags>.Instance == null)
                 {
@@ -92,10 +94,12 @@ namespace DWMPHorde.Networking
             // in HandleFlagSync runs *after* this method returns.
             using (new NetworkApplyGuard())
             {
+                Flags flags = Singleton<Flags>.Instance;
+                NightmareDailySpawnPatch.RegisterSpawnTicket(flags, msg.Name);
                 if (msg.IsInt)
-                    Singleton<Flags>.Instance.setFlag(msg.Name, msg.IntValue);
+                    flags.setFlag(msg.Name, msg.IntValue);
                 else
-                    Singleton<Flags>.Instance.setFlag(msg.Name, msg.BoolValue);
+                    flags.setFlag(msg.Name, msg.BoolValue);
             }
 
             if (ModRuntime.VerboseLogging)
@@ -246,6 +250,7 @@ namespace DWMPHorde.Networking
                         skipped++;
                         continue;
                     }
+                    NightmareDailySpawnPatch.RegisterSpawnTicket(flags, name);
                     if (flags.flagsDict.TryGetValue(name, out var flag))
                     {
                         flag.isTrue = msg.FlagIsTrue[i];

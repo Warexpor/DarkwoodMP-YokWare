@@ -22,6 +22,7 @@ namespace DWMPHorde.Patches
         /// <summary>The owner's stand-in. Set by the spawn capture before Start.</summary>
         public Transform TargetProxy { get; set; }
         public int OwnerPlayerId;
+        internal bool IsDarkDay;
 
         private ShadowCreature _shadow;
         // The owner's proxy, looked up again only when TargetProxy changes (asked every frame).
@@ -39,6 +40,9 @@ namespace DWMPHorde.Patches
             }
             RemotePlayerProxy owner = _owner;
             if (owner == null)
+                return true;
+            if (IsDarkDay && (!NightmareDarkDayAuthorityPatch.IsDarkDay(Singleton<Controller>.Instance)
+                || !NetGuard.ConnectedHost(out var net) || !NightmareDarkDayAuthorityPatch.IsOverworldPeer(net, owner)))
                 return true;
             CharBase cb = owner.CachedCharBase;
             return (cb != null && !cb.alive) || DeathStateTracker.IsRemoteDown(owner.PlayerId);
@@ -73,8 +77,9 @@ namespace DWMPHorde.Patches
 
         internal static void Reset() => _waveLeft.Clear();
 
-        /// <summary>A peer's wave starts: 8 shadows, as vanilla tryToSpawnShadow counts.</summary>
-        internal static void BeginWave(int ownerPlayerId) => _waveLeft[ownerPlayerId] = 8;
+        internal static bool HasWave(int ownerPlayerId) => _waveLeft.ContainsKey(ownerPlayerId);
+
+        internal static void BeginWave(int ownerPlayerId, int count) => _waveLeft[ownerPlayerId] = count;
 
         internal static ProxyShadowController Of(ShadowCreature sc)
             => sc != null ? sc.GetComponent<ProxyShadowController>() : null;
@@ -119,7 +124,8 @@ namespace DWMPHorde.Patches
             }
             if (!sc.immortal && spawner != null && spawner.shadowsPaused)
                 return;
-            if (Core.isDay() || ctrl.OwnerGone() || (!sc.immortal && spawner != null && spawner.shadowsRemove))
+            if ((Core.isDay() && !(ctrl.IsDarkDay && NightmareDarkDayAuthorityPatch.AllowsDaytimeShadows()))
+                || ctrl.OwnerGone() || (!sc.immortal && spawner != null && spawner.shadowsRemove))
             {
                 Die(sc);
                 return;
@@ -211,7 +217,11 @@ namespace DWMPHorde.Patches
                 net.WorldSendHandlers.UnregisterShadow(info.ShadowId);
             if (sc.gameObject != null)
                 UnityEngine.Object.Destroy(sc.gameObject);
-            int owner = ctrl.OwnerPlayerId;
+            FinishOne(ctrl.OwnerPlayerId);
+        }
+
+        internal static void FinishOne(int owner)
+        {
             if (!_waveLeft.TryGetValue(owner, out int left))
                 return;
             left--;
@@ -222,6 +232,7 @@ namespace DWMPHorde.Patches
             }
             // The owner's endShadows (vanilla, when the wave's count runs out).
             _waveLeft.Remove(owner);
+            var net = ModRuntime.Network;
             if (net != null && net.Role == NetworkRole.Host && net.IsConnected)
                 net.SendShadowEvent(new ShadowEventMessage { End = true, OwnerId = (short)owner });
         }

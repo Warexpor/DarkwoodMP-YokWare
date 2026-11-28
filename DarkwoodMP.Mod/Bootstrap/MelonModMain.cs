@@ -6,7 +6,7 @@ using DWMPHorde.Config;
 using DWMPHorde.Logging;
 using MelonLoader;
 
-[assembly: MelonInfo(typeof(DWMPHorde.MelonModMain), DWMPHorde.PluginInfo.Name, DWMPHorde.PluginInfo.Version, DWMPHorde.PluginInfo.Authors)]
+[assembly: MelonInfo(typeof(DWMPHorde.MelonModMain), DWMPHorde.PluginInfo.Name, DWMPHorde.PluginInfo.LoaderVersion, DWMPHorde.PluginInfo.Authors)]
 [assembly: MelonGame("Acid Wizard Studio", "Darkwood")]
 // ModRuntime.Start applies patches itself (per class, with failure tracking);
 // without this MelonLoader would PatchAll the assembly a second time.

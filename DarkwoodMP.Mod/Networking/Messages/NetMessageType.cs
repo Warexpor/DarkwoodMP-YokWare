@@ -527,7 +527,9 @@ namespace DWMPHorde.Networking
         /// The host relays it so late spawners converge on the first pick. Protocol 78.
         /// </summary>
         LocationPadSlotPickReport = 179,
+        /// <summary>Host to the attacker: a hit triggered the overhaul's personal combat mutator. Protocol 80.</summary>
+        [HostOnly] NightmareHitMutator = 180,
         /// <summary>Highest used message type ID.</summary>
-        _Highest = 179
+        _Highest = 180
     }
 }
