@@ -114,14 +114,16 @@ namespace DWMPHorde.Networking
         /// Chapter resume, Steam host only: stay a member of the lobby through the scene load so
         /// returning clients can rejoin the same lobby id. Everything else leaves the lobby.
         /// </param>
-        public void StopNetwork(bool keepSteamLobby = false)
+        public void StopNetwork(bool keepSteamLobby = false) => StopNetwork(keepSteamLobby, keepClientCharacter: true);
+
+        internal void StopNetwork(bool keepSteamLobby, bool keepClientCharacter)
         {
             // This is an intentional teardown, not a host-crash migration.
             _suppressHostMigration = true;
 
             // Leaving saves no world, as in the base game. A client keeps its character as it is
             // now in its own file: the host's world goes on from here, not from the last save.
-            if (_role == NetworkRole.Client)
+            if (_role == NetworkRole.Client && keepClientCharacter)
                 SaveHandlers?.PersistOnLinkLoss("leaving");
             FlushReliableBeforeLeave();
 

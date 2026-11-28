@@ -376,6 +376,9 @@ world shows an error and leaves cleanly (it rejoins by hand; see
 
 Reoccurring Nightmare can write its chapter handoff as plain JSON or encrypted
 text. Both formats load through the same chapter transition and save sharing.
+An initialized character is backed up even with empty pockets and no levels,
+so their personal lives and vitals survive the chapter load. A party restart
+after permadeath discards the old characters before loading the chapter save.
 
 ### Doors that lock behind the party
 

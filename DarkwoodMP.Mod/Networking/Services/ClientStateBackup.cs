@@ -30,6 +30,8 @@ namespace DWMPHorde.Networking
         /// </summary>
         public string ContentFingerprint;
         public string Timestamp;
+        /// <summary>Captured from a loaded player, including a character with no items or levels.</summary>
+        public bool HasCharacterState;
         /// <summary>Chapter the snapshot was taken in (0 = older JSON). A pose from another chapter's map is not restored.</summary>
         public int Chapter;
         /// <summary>This player's home oven (vanilla Player.experienceMachine, also the respawn home).</summary>
