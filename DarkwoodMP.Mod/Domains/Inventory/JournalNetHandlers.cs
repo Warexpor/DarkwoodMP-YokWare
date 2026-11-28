@@ -66,11 +66,7 @@ namespace DWMPHorde.Networking
             if (Singleton<Controller>.Instance == null) return;
 
             int prevLevel = Singleton<Controller>.Instance.workbenchLevel;
-            if (prevLevel == level)
-            {
-                // Still refresh open UI in case recipes are stale.
-            }
-            else
+            if (prevLevel != level)
             {
                 Singleton<Controller>.Instance.workbenchLevel = level;
                 ModRuntime.LegacyInfo($"[Workbench] Level synced from {prevLevel} to {level}");
@@ -82,16 +78,21 @@ namespace DWMPHorde.Networking
             {
                 if (Player.Instance != null && Player.Instance.openedItemInventory != null)
                 {
-                    Workbench wb = Player.Instance.openedItemInventory.GetComponent<Workbench>();
+                    Inventory inventory = Player.Instance.openedItemInventory;
+                    Workbench wb = inventory.workbench ?? inventory.GetComponent<Workbench>();
                     if (wb == null)
-                        wb = Player.Instance.openedItemInventory.transform.parent?.GetComponent<Workbench>();
+                        wb = inventory.transform.parent?.GetComponent<Workbench>();
 
-                    if (wb != null)
+                    if (wb != null && wb.workbenchInventory != null)
                     {
-                        wb.currentLevel = level;
+                        if (wb.currentLevel != level)
+                        {
+                            // The game builds a different recipe list for each level. This
+                            // also clears the previous list's future-level locks.
+                            wb.workbenchInventory.clear();
+                            wb.setRecipes();
+                        }
                         wb.refreshWorkbenchUpgrade();
-                        if (wb.workbenchInventory != null)
-                            wb.workbenchInventory.refreshRecipes();
                     }
                 }
             }
