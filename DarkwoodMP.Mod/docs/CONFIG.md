@@ -19,7 +19,8 @@ test, so every bound key must be listed here.
 In game:
 
 - **Multiplayer > Settings** edits `PlayerName`, `ShowPlayerNames`, `ShowPlayerHealth`, `ChatEnabled`,
-  `PeerMovementVolume` and `StuckRecoveryButton` ("Stuck button").
+  `PeerMovementVolume`, `StuckRecoveryButton` ("Stuck button"), and on verified Reoccurring Nightmare installs
+  `EnableNightmarePlaytest` ("Nightmare co-op").
 - **Settings > Voice** edits `VoiceEnabled` / `VoiceMode`, `VoicePttKey`, `VoicePadTalkButton`,
   `VoiceRadioTalkKey`, `VoiceRadioPowerKey`, `VoiceRadioWorldSounds`, `VoiceMicDevice`,
   `VoiceMicVolume`, `VoiceNoiseSuppression`, `VoiceNoiseSuppressionStrength`, `VoiceVolume` and `VoiceRadioVolume`; **Voice > Players** edits `VoicePlayerVolumes`.

@@ -8,6 +8,8 @@
     <RootNamespace>DarkwoodMP.PathB.Tests</RootNamespace>
     <!-- As the mod builds ThirdParty/Concentus. -->
     <DefineConstants>$(DefineConstants);PARITY</DefineConstants>
+    <!-- ThirdParty/Concentus defines lowercase type names (mlp) that trigger CS8981 on newer C#. -->
+    <NoWarn>$(NoWarn);CS8981</NoWarn>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="LiteNetLib" Version="1.3.5" />

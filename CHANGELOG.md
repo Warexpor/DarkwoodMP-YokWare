@@ -8,12 +8,46 @@ needs the same DLL; the protocol is checked on join.
 
 ## 0.9.5-RO — Reoccurring Nightmare co-op playtest
 
+### Overhaul setup and compatibility
+
 - The `-RO` suffix marks the first YokWare build with Reoccurring Nightmare
   support. Later releases list the supported overhaul version in their notes.
+- YokWare recognizes the Reoccurring Nightmare v1.1g code and resource files.
+  Multiplayer opens a setup screen when Nightmare co-op is off. Choose
+  **Enable on next launch** and restart to host or join. A Steam invite also
+  opens setup, with a reminder to accept it again after restart. Settings
+  lets you opt out or undo a pending change. Solo play keeps the separate
+  Nightmare save folder and can read earlier shared campaigns.
+- Hosting checks both players' game editions before sending world data. A mixed
+  vanilla and overhaul lobby is refused with a reason.
+- Steam overlay invites, launch links and reconnects now check for a compatible
+  install and healthy patches before joining, just like the multiplayer menu.
+- On Steam launches, YokWare can initialize Steamworks if the overhaul's
+  `SteamManager` skips it. GOG still uses Local network (`NightmareSteamRuntime`).
+- `NightmareChapterSavePatch` binds `SaveManager.Decrypt` only after `Prepare()`
+  confirms Reoccurring Nightmare, preventing Harmony initialization errors on
+  vanilla Darkwood installs.
+- LAN character backups use the local install key when Steam has no user
+  handle, without throwing an exception for each identity lookup.
+
+### World, saves, and chapters
+
+- World transfers keep the host's modes, mutators, and workbench variants.
+  The old co-op save marker used the same profile field as Gung-ho.
+  The received campaign uses the host's values, including unlock and mutator
+  preferences checked for key existence (even when set to zero) (`NightmareCampaign`).
+- Entering a co-op epilogue awards the overhaul's unlocks on each machine.
+  The title screen reads the player's own unlocks, and the running campaign
+  keeps the preferences it was shared with.
+- Reoccurring Nightmare reads both formats its chapter writer produces. A plain
+  JSON `savch.dat` received after a chapter move no longer goes through the
+  encrypted-save decoder (`NightmareChapterSavePatch`).
 - A save could stall while loading an NPC that had no authored waypoint near
   its spawn. The overhaul's position search kept retrying beneath the same
   roof until the stack overflowed. A blocked sample now uses the game's
-  bounded waypoint retry and keeps its outdoor placement checks.
+  bounded waypoint retry and keeps its outdoor placement checks (`NightmareWaypointSearchPatch`).
+- Saving a newly spawned creature could reuse an ID that was already in the
+  loaded save registry. New save IDs now skip occupied entries.
 - A player with an empty bag and no levels keeps their own lives, vitals and
   character state when rejoining or changing chapters. Character backups used
   to discard that player as empty, so loading the shared chapter could give
@@ -22,6 +56,53 @@ needs the same DLL; the protocol is checked on join.
 - Closing Darkwood from a co-op world keeps the client's current backpack
   for their next join, including items acquired since the host last saved.
   The client writes its character backup during shutdown (`WorldSaveGuards`).
+- A connected client's blocked autosave used to rewrite co-op metadata and
+  queue a fingerprint of files it had never changed. The client now does that
+  work after the host-coordinated save.
+- If the game skips a host save, clients no longer receive a checkpoint
+  notification for a world the host never wrote.
+- Joining from a dawn save no longer starts the morning event on the client's
+  offline loading copy before the hideout is ready. The host owns that event.
+- The host clock now waits for a local player and profile before changing the
+  client's lighting. Applying it on the title screen could throw while the
+  client waited for the world download (`WorldWeatherTimeNetHandlers`).
+- The joiner's prologue waits for its tutorial scene while the additive load
+  is in progress. Timing out during that load could skip the intro and place
+  the player on a tutorial map after reconnecting (`PersonalPrologue`).
+- Vine rotation sync supports both builds of the game. Reoccurring Nightmare
+  removed the vanilla field that tracks whether a spawner has run. YokWare
+  skips that lookup on the overhaul (`CosmeticRolls`).
+- When another player upgrades the shared workbench, an open bench rebuilds its
+  recipe list for the new level. Newly unlocked recipes show up without
+  closing the bench (`JournalNetHandlers`).
+
+### Nights, storms, and dawn
+
+- Reoccurring Nightmare now rolls night populations through v1.1g's own
+  spawner at each occupied hideout. Co-op scales the roster and spawn rate
+  per hideout while keeping the overhaul's species, mode, armor, and targeting
+  rules. When a Human Spider dies, its field-of-view controller is removed
+  before its sight sensor, so Unity can clean up both.
+- Only the host rolls the overhaul's night encounters, including for an
+  occupied world location when the host is away. A client can end a running
+  event using the shared clock without rolling another encounter
+  (`ClientNightEventStartBlockPatch`).
+- Dark Day keeps its local lighting on clients while the host rolls the
+  encounters. If the host is underground or on a separate map, Dark Day can
+  send its encounters after a living player in the overworld. Its daytime
+  shadows are visible to clients, and only the selected player gets the curse
+  and the one- or two-shadow count.
+- Supernature storms keep their own schedule while the host is on a separate
+  map, and their wind can end while rain continues. Scripted rain starts also
+  reach outdoor players when the host is inside an underground location
+  (`RainStartPatch`). The overhaul's delayed cloud effect no longer brings back
+  wind and smoke after the storm wind has ended.
+- The daily reinforcement mutator gives the host one encounter to roll around
+  an eligible player. Its pending spawn travels with the shared world. Extra
+  mushrooms and torch villagers come from the host.
+- Dawn uses the overhaul's trader reward table. A fallen player settles their
+  own signed Survival Pittance at their respawn hideout, while survivors get
+  their regular reward. The host uses the respawn location from the death report.
 - A fatal night hit could request a checkpoint before the death animation
   registered the player as down. That saved their zero-health character on
   both machines. The save guard now covers the start of the death as well
@@ -30,113 +111,43 @@ needs the same DLL; the protocol is checked on join.
 - Reoccurring Nightmare's empty skill-menu callback could bypass the night
   loot bag and the character snapshot used for a same-night rejoin. Both now
   run from the death coroutine itself.
-- `NightmareChapterSavePatch` binds `SaveManager.Decrypt` only after `Prepare()`
-  confirms Reoccurring Nightmare, preventing Harmony initialization errors on
-  vanilla Darkwood installs.
-- When another player upgrades the shared workbench, an open bench rebuilds its
-  recipe list for the new level. Newly unlocked recipes show up without
-  closing the bench (`JournalNetHandlers`).
-- YokWare recognizes the Reoccurring Nightmare v1.1g code and resource files.
-  Multiplayer opens a setup screen when Nightmare co-op is off. Choose
-  **Enable on next launch** and restart to host or join. A Steam invite also
-  opens setup, with a reminder to accept it again after restart. Settings
-  lets you opt out or undo a pending change. Solo play keeps the separate
-  Nightmare save folder and can read earlier shared campaigns.
-- Steam overlay invites, launch links and reconnects now check for a compatible
-  install and healthy patches before joining, just like the multiplayer menu.
-- LAN character backups use the local install key when Steam has no user
-  handle, without throwing an exception for each identity lookup.
-- A connected client's blocked autosave used to rewrite co-op metadata and
-  queue a fingerprint of files it had never changed. The client now does that
-  work after the host-coordinated save.
-- If the game skips a host save, clients no longer receive a checkpoint
-  notification for a world the host never wrote.
-- Joining from a dawn save no longer starts the morning event on the client's
-  offline loading copy before the hideout is ready. The host owns that event.
-- Saving a newly spawned creature could reuse an ID that was already in the
-  loaded save registry. New save IDs now skip occupied entries.
-- Hosting checks both players' game editions before sending world data. A mixed
-  vanilla and overhaul lobby is refused with a reason. The wire also carries
-  the overhaul's campaign preference presence, attack state, mounted light charge,
-  and Nail Bomb fuse.
-- Vine rotation sync supports both builds of the game. Reoccurring Nightmare
-  removed the vanilla field that tracks whether a spawner has run. YokWare
-  skips that lookup on the overhaul (`CosmeticRolls`).
-- The host clock now waits for a local player and profile before changing the
-  client's lighting. Applying it on the title screen could throw while the
-  client waited for the world download (`WorldWeatherTimeNetHandlers`).
-- The joiner's prologue waits for its tutorial scene while the additive load
-  is in progress. Timing out during that load could skip the intro and place
-  the player on a tutorial map after reconnecting (`PersonalPrologue`).
-- Only the host rolls the overhaul's night encounters. A client can end a
-  running event using the shared clock without rolling another encounter
-  (`ClientNightEventStartBlockPatch`).
-- Reoccurring Nightmare now rolls night populations through v1.1g's own
-  spawner at each occupied hideout. Co-op scales the roster and spawn rate
-  per hideout while keeping the overhaul's species, mode, armor, and targeting
-  rules. Clients receive armor that was added after the creature spawned.
-  Only the host counts periodic light and fire damage to shared armor, so the
-  same light source no longer damages it again on each client. Armor acquired
-  after a creature spawns protects it immediately. Direct hits on the overhaul
-  update shared armor immediately, and a break sends one final state. Player
-  armor and armor on personal maps take damage and break locally
-  (`ShadowArmorSyncPatches`).
-  When a Human Spider dies, its field-of-view controller is removed before its
-  sight sensor, so Unity can clean up both.
-- The daily reinforcement mutator gives the host one encounter to roll around
-  an eligible player. Its pending spawn travels with the shared world. Extra
-  mushrooms and torch villagers come from the host.
-- Dawn uses the overhaul's trader reward table. A fallen player settles their
-  own signed Survival Pittance at their respawn hideout, while survivors get
-  their regular reward. The host uses the respawn location from the death report.
-- World transfers keep the host's modes, mutators, and workbench variants.
-  The old co-op save marker used the same profile field as Gung-ho.
-  The received campaign uses the host's values (`NightmareCampaign`).
-- Entering a co-op epilogue awards the overhaul's unlocks on each machine.
-  The title screen reads the player's own unlocks, and the running campaign
-  keeps the preferences it was shared with.
-- A completed shared dream clears the client's entry-transition flag, so the
-  client returns to overworld rules after it wakes.
-- The overhaul's enemy retargeting uses the chased player's skill. Reinforced
-  doors keep their type and health for connected and late-joining players.
-- Hits from a client carry the attacker's weapon and upgrades so the overhaul's
-  damage and bleeding rules use the weapon that hit the target.
 - Reoccurring Nightmare's limited-life modes use the lives left after the death
   for shared permadeath. Standard Nightmare follows its five-life starting rule.
   The shared respawn keeps the overhaul's real difficulty throughout.
   A last-life death that the party survives keeps that player's save slot active.
   The overhaul's delayed single-player death marker had caused it to delete the
   slot the next time the player opened the profile list.
-- The host runs the overhaul's night encounters for an occupied world location
-  when the host is away. Dark Day keeps its local lighting on clients while the
-  host rolls the encounters. If the host is underground or on a separate map,
-  Dark Day can send its encounters after a living player in the overworld.
-  Its daytime shadows are visible to clients, and only the selected player gets
-  the curse and the one- or two-shadow count. Supernature storms keep their own
-  schedule while the host is on a separate map, and their wind can end while rain continues.
-  Scripted rain starts also reach outdoor players when the host is inside an
-  underground location (`RainStartPatch`). The overhaul's delayed cloud
-  effect no longer brings back wind and smoke after the storm wind has ended.
-- Reoccurring Nightmare reads both formats its chapter writer produces. A plain
-  JSON `savch.dat` received after a chapter move no longer goes through the
-  encrypted-save decoder (`NightmareChapterSavePatch`).
-- Client hits carry the attacker's rush, stance, combat, skill, and gear state.
-  The personal hit mutator rewards the attacker (`NightmareHitMutator`, message
-  180). Mounted flashlight beams reach other players, and their battery charge
-  survives shared-container updates and reconnects.
-- The combat mutator now keeps v1.1g's kill sequence for clients. The first
+
+### Combat, items, and dreams
+
+- Clients receive shadow armor that was added after a creature spawned, and
+  armor acquired after spawn protects the creature immediately. Only the host
+  counts periodic light and fire damage to shared armor, so the same light
+  source no longer damages it again on each client. Direct hits on the overhaul
+  update shared armor immediately, and a break sends one final state. Player
+  armor and armor on personal maps take damage and break locally
+  (`ShadowArmorSyncPatches`).
+- Client hits carry the attacker's weapon, upgrades, rush, stance, combat,
+  skill, and gear state so the overhaul's damage and bleeding rules use the
+  weapon that hit the target. The personal hit mutator rewards the attacker
+  (`NightmareHitMutator`, message 180).
+- The combat mutator keeps v1.1g's kill sequence for clients. The first
   qualifying kill primes the buff and later kills roll it until the player
-  takes a normal hit. The host now sends the empty notification packet without
+  takes a normal hit. The host sends the empty notification packet without
   interrupting the kill.
-- A gun dropped and picked up by another player now keeps its mounted
-  flashlight charge. Protocol 81 carries it in live and late-join ground drops.
+- The overhaul's enemy retargeting uses the chased player's skill. Reinforced
+  doors keep their type and health for connected and late-joining players.
+- Mounted flashlight beams reach other players, and their battery charge
+  survives shared-container updates, ground drops (live and late-join), and
+  reconnects.
 - Thrown Nail Bombs keep the fuse they had at release. A bomb cooked in someone's
   hand goes off at that player, with the host resolving damage and scattering shrapnel.
   Clients load the scorch mark from the game's ground prefabs.
-- Received campaigns use the host's unlock and mutator preferences even when the
-  overhaul checks whether a key exists, including keys set to zero.
-- On Steam launches, YokWare can initialize Steamworks if the overhaul's
-  SteamManager skips it. GOG still uses Local network (`NightmareSteamRuntime`).
+- A completed shared dream clears the client's entry-transition flag, so the
+  client returns to overworld rules after it wakes.
+
+### Pilot checks
+
 - A two-instance Windows GOG smoke test reached Chapter 1 over LAN in both host
   assignments. Each peer downloaded the world, loaded its local copy, rejoined,
   and saw the other player on the shared clock. The run skipped the prologue.
@@ -237,6 +248,9 @@ playtest before it counts as verified.
 
 Protocol history (newest first):
 
+- **81**, 0.9.5-RO: `DroppedItemSpawn` gains `MountedLightCharge`; `ShadowEvent` gains optional `DarkDayCount` (Dark Day shadow wave count).
+- **80**, 0.9.5-RO (pre-release): new `NightmareHitMutator` (180), host→attacker; `PlayerAttack` gains `NightmareAttackFlags`; `ContainerItem` gains `RechargeMountedLight` mode (5) and `MountedLightCharge` (also on `ContainerTakeDenied` and `ContainerStateSync`); `ThrowableSpawn` gains `BombCookoff` and `BombFuseRemaining`; `NightmareProfileOptions` gains `PreferencePresence`.
+- **79**, 0.9.5-RO (pre-release): `Handshake` gains `Edition`; `WorldSaveBegin` gains `NightmareOptions` (`NightmareProfileOptions`); `BarricadeEvent` gains `Reinforced` mode (3) and `ReinforcedBaseHealth`; `PlayerAttack` gains `WeaponType` and `WeaponUpgrades`.
 - **78**, 0.9.1: `LocationPadSlotEntry` gains `SetPick` (the surviving layout set), new `LocationPadSlotPickReport` (179), client→host.
 - **77**, 0.8.308 to 0.9.1: `LocationTransport` gains `TargetKey`, the point inside the location to land on.
 - **76**, 0.8.306 to 0.8.307: new shared `MapPieceWire` (name, outside-location anchor, X/Z): `MapElementDiscovered` (69)

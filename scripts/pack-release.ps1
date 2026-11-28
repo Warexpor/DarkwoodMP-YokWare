@@ -117,5 +117,60 @@ if ($Addons) {
     New-AddonZip "MelonLoader"
 }
 
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+
 Write-Host "Packed:"
-Get-ChildItem $art -File | Select-Object Name, Length
+Get-ChildItem $art -File -Filter "DarkwoodMP-YokWare-$version-*.zip" | Select-Object Name, Length
+if ($Addons) {
+    Get-ChildItem $art -File -Filter "YokWare-ManualSaves-*.zip" | Select-Object Name, Length
+}
+
+function Get-StreamMd5([IO.Stream]$stream) {
+    $md5 = [Security.Cryptography.MD5]::Create()
+    try {
+        return ([BitConverter]::ToString($md5.ComputeHash($stream)) -replace "-", "").ToLowerInvariant()
+    } finally {
+        $md5.Dispose()
+    }
+}
+
+foreach ($loader in "BepInEx", "MelonLoader") {
+    $zipPath = Join-Path $art "DarkwoodMP-YokWare-$version-$loader.zip"
+    $builtDir = Join-Path $root "DarkwoodMP.Mod\bin\Release\$loader"
+    $zipName = Split-Path $zipPath -Leaf
+    Write-Host "--- $zipName"
+    $archive = [IO.Compression.ZipFile]::OpenRead($zipPath)
+    try {
+        foreach ($entry in $archive.Entries) {
+            Write-Host ("  {0,10}  {1}" -f $entry.Length, $entry.FullName)
+        }
+        # The DLLs in each zip must be the built ones, byte for byte.
+        $verifiedDlls = 0
+        foreach ($entry in $archive.Entries) {
+            $base = [IO.Path]::GetFileName($entry.FullName)
+            if (-not $base.EndsWith(".dll", [StringComparison]::OrdinalIgnoreCase)) {
+                continue
+            }
+            $builtPath = Join-Path $builtDir $base
+            if (-not (Test-Path $builtPath)) {
+                throw "built DLL missing for zip entry ${zipName}:$($entry.FullName): $builtPath"
+            }
+            $entryStream = $entry.Open()
+            try { $zipHash = Get-StreamMd5 $entryStream } finally { $entryStream.Dispose() }
+            $builtStream = [IO.File]::OpenRead($builtPath)
+            try { $builtHash = Get-StreamMd5 $builtStream } finally { $builtStream.Dispose() }
+            $ok = $zipHash -eq $builtHash
+            $status = if ($ok) { "ok " } else { "BAD" }
+            Write-Host "$status $zipHash  ${zipName}:$($entry.FullName)"
+            if (-not $ok) {
+                throw "MD5 mismatch for ${zipName}:$($entry.FullName) (zip=$zipHash built=$builtHash)"
+            }
+            $verifiedDlls++
+        }
+        if ($verifiedDlls -eq 0) {
+            throw "no DLLs found in $zipName"
+        }
+    } finally {
+        $archive.Dispose()
+    }
+}

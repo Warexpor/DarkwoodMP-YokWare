@@ -605,8 +605,7 @@ and join a different host; host migration followed by a reconnect.
   `WorldGenerator.playerRespawnPoints` when `isRandomRespawn`; `PossibleRespawnLocation`
   Awake registers into `possibleRespawnLocations`; `PlayerSpawnPoint` is a
   Storage example (`PlayerLocator`) unused by campaign co-op paths. Host owns
-  respawn picks; per-peer list registration is local scene bookkeeping. Protocol
-  **25** unchanged.
+  respawn picks; per-peer list registration is local scene bookkeeping.
 - **`WaitAndDie` — parked (FX / timer; onTime → GE host-auth).** Decompile
   `WaitAndDie.die2`: optional `fireTrigger` → `Core.sendTriggerInfo(..., onTime)`
   else `RemovePooledPrefab`. CharacterMessage / epilogue UI paths are local.

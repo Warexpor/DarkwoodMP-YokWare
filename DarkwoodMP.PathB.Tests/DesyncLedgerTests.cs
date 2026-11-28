@@ -69,7 +69,7 @@ public class DesyncLedgerTests
         Assert.Equal(new[] { "a", "b", "c" }, d.Select(x => x.Key));
         Assert.Null(d[0].Client);
         Assert.Null(d[2].Host);
-        Assert.Single(DesyncEntries.Compare(host, client, null, hostTruncated: true).Where(x => x.Key == "a"));
+        Assert.Single(DesyncEntries.Compare(host, client, null, hostTruncated: true), x => x.Key == "a");
         Assert.DoesNotContain(DesyncEntries.Compare(host, client, null, hostTruncated: true), x => x.Key == "c");
     }
 
