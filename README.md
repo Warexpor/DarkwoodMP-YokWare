@@ -102,6 +102,8 @@ and the same YokWare release. GOG players use **Local network**. For Steam
 invites, launch Darkwood through Steam. The host chooses the difficulty and
 unlocked modes. YokWare gives the overhaul its own saves under
 `ReoccurringNightmare-1.1g` inside the configured save root.
+Set `EnableNightmarePlaytest = false` and restart to turn off Nightmare co-op.
+Solo Nightmare still uses that save folder and can read previously shared campaigns.
 `0.9.5-RO` marks the first co-op playtest of the overhaul. Later releases list
 the supported overhaul version in their changelog. When reporting a bug, include
 the host's difficulty and active modes along with each player's log.

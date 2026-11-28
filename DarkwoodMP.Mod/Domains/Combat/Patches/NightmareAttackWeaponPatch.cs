@@ -31,7 +31,7 @@ namespace DWMPHorde.Patches
             UpgradedSweater = 128,
         }
 
-        private static bool Prepare() => InstalledGame.IsNightmare;
+        private static bool Prepare() => InstalledGame.NightmareCoopEnabled;
 
         internal static void CaptureAttack(ref PlayerAttackMessage message, Player player)
         {

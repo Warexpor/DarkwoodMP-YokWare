@@ -205,6 +205,8 @@ namespace DWMPHorde.Networking
 
         public void ConnectSteamLobby(CSteamID lobbyId)
         {
+            // Overlay invites, launch arguments and reconnects enter directly here.
+            if (!ModRuntime.CanStartSession(out string patchBlock)) { StatusText = patchBlock; return; }
             if (Sync.PersonalPrologue.BlocksManualJoin(out string prologueBlock)) { StatusText = prologueBlock; return; }
             JoinRefusedText = null;
             LastClientSteamLobbyId = lobbyId.m_SteamID;
@@ -292,7 +294,6 @@ namespace DWMPHorde.Networking
         {
             if (_role != NetworkRole.Offline)
                 return false;
-            Steam.EnsureCallbacks();
             ulong lobby = Steam.ConsumePendingLaunchLobby();
             if (lobby == 0)
                 return false;

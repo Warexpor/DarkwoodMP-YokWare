@@ -373,7 +373,7 @@ namespace DWMPHorde.Patches
     [HarmonyPatch(typeof(Character), "checkForNewEnemyCloserThanTarget")]
     public static class NightmareCloserEnemyPatch
     {
-        private static bool Prepare() => InstalledGame.IsNightmare;
+        private static bool Prepare() => InstalledGame.NightmareCoopEnabled;
 
         private static void AttackSighted(Character character, Transform pick)
         {

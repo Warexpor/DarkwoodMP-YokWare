@@ -19,7 +19,7 @@ namespace DWMPHorde.Patches
         private static readonly Action<Player> SpawnForestSpirit = AccessTools.MethodDelegate<Action<Player>>(
             AccessTools.Method(typeof(Player), "special_spawnDreamForestSpirit"));
 
-        private static bool Prepare() => InstalledGame.IsNightmare;
+        private static bool Prepare() => InstalledGame.NightmareCoopEnabled;
 
         internal static void Reset() => _remoteWaveOwner = 0;
 

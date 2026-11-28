@@ -61,7 +61,7 @@ changes are kept without asking.
 
 | Key | Default | Meaning |
 |-----|---------|---------|
-| `EnableNightmarePlaytest` | `false` | Enables co-op with the verified Reoccurring Nightmare v1.1g files. Restart after changing it. |
+| `EnableNightmarePlaytest` | `false` | Enables the co-op hooks, hosting and joining with verified Reoccurring Nightmare v1.1g files. Restart after changing it. Nightmare keeps its own save folder with either value. |
 
 ## Saves
 

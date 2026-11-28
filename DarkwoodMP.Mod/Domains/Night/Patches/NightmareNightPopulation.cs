@@ -29,7 +29,7 @@ namespace DWMPHorde.Patches
         private static bool _spawned; // process-scoped: assigned on every SpawnAt
         private static bool _insideSpawnAround; // process-scoped: restored after SpawnAround
 
-        private static bool Prepare() => InstalledGame.IsNightmare;
+        private static bool Prepare() => InstalledGame.NightmareCoopEnabled;
 
         internal static void Reset()
         {
@@ -224,7 +224,7 @@ namespace DWMPHorde.Patches
         [HarmonyPatch(typeof(NightScenarios), "setCurrentScenario")]
         private static class SelectScenario
         {
-            private static bool Prepare() => InstalledGame.IsNightmare;
+            private static bool Prepare() => InstalledGame.NightmareCoopEnabled;
 
             private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
             {
@@ -239,7 +239,7 @@ namespace DWMPHorde.Patches
         [HarmonyPatch(typeof(CharacterSpawner), nameof(CharacterSpawner.spawnCharacterAround))]
         private static class Placement
         {
-            private static bool Prepare() => InstalledGame.IsNightmare;
+            private static bool Prepare() => InstalledGame.NightmareCoopEnabled;
             private static Location PlacementHome(WhereAmI area, GameObject anchor)
             {
                 if (_insideSpawnAround)
@@ -292,7 +292,7 @@ namespace DWMPHorde.Patches
     [HarmonyPatch(typeof(CharacterSpawner), nameof(CharacterSpawner.removeFromNightChars))]
     internal static class NightmareNightPopulationReleasePatch
     {
-        private static bool Prepare() => InstalledGame.IsNightmare;
+        private static bool Prepare() => InstalledGame.NightmareCoopEnabled;
         private static bool Prefix(Character _character) => !NightmareNightPopulation.Release(_character);
     }
 }

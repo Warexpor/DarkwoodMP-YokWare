@@ -12,7 +12,7 @@ namespace DWMPHorde.Patches
         internal const int ReinforcedHealth = 100;
         internal const int ReinforcedBaseHealth = 102;
 
-        private static bool Prepare() => InstalledGame.IsNightmare;
+        private static bool Prepare() => InstalledGame.NightmareCoopEnabled;
 
         private static void Prefix(string eventInfo, out Door __state)
         {

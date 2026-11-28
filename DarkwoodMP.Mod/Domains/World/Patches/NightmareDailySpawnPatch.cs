@@ -17,7 +17,7 @@ namespace DWMPHorde.Patches
         internal const string SpawnTicketFlag = "yokware_rn_daily_spawn";
         internal const string NativeSpawnTicket = "xtraSpawn";
 
-        private static bool Prepare() => InstalledGame.IsNightmare;
+        private static bool Prepare() => InstalledGame.NightmareCoopEnabled;
 
         internal static void RegisterSpawnTicket(Flags flags, string name)
         {
@@ -195,7 +195,7 @@ namespace DWMPHorde.Patches
         [HarmonyPatch(typeof(Controller), "startDay")]
         private static class QueueAtDawn
         {
-            private static bool Prepare() => InstalledGame.IsNightmare;
+            private static bool Prepare() => InstalledGame.NightmareCoopEnabled;
 
             private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
             {

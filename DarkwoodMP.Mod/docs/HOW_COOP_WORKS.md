@@ -351,6 +351,9 @@ ever written inside a dream: such a save strands the player on the pad at the ne
   from the moment the client leaves. A returning player loads their latest
   character at their own spawn. A player without a backup starts fresh. The
   world remains on its normal save schedule.
+- A client loading the host's checkpoint takes its morning state from the host
+  after reconnecting. Loading a dawn save does not rerun the morning event on
+  the joining copy.
 - **Stuck?** "Back to my hideout" in the pause menu's Multiplayer screen puts the
   player at its hideout's bed, out of any location (an empty location copy, a pad
   with nothing on it). It is hidden until the player turns on "Stuck button" in
@@ -606,7 +609,9 @@ night for players who are still alive, so in co-op:
 - **Leaving does not undo a night death.** A player who died, quit and joins again the
   same night is down again until morning (the host knows them by their Steam id or
   install key), spectating, seen dead by the others and counted for the all-dead
-  morning. The mark ends with that night: joining on a later night starts alive.
+  morning. The host holds their night-death character in memory. Quitting or
+  disconnecting leaves the client's last saved character on disk until morning
+  recovery. The mark ends with that night and joining on a later night starts alive.
 
 ### Difficulty and permadeath
 

@@ -18,15 +18,21 @@ namespace DWMPHorde.Patches
     [HarmonyPatch(typeof(Controller), "startAfterNight")]
     public static class MorningRepPatch
     {
-        private static void Prefix(Controller __instance, ref bool withReward)
+        private static bool Prefix(Controller __instance, ref bool withReward)
         {
+            // Phase three has not reconnected yet when the shared save refreshes its clock.
+            // A joining world still takes its morning state from the host.
+            if (ChapterSessionResume.IsPending && !ChapterSessionResume.WasHost)
+                return false;
+
             if (!DeathStateTracker.ConsumeMorningRewardSkip(__instance.day))
-                return;
+                return true;
 
             ModRuntime.LegacyInfo("[MorningRep] Player died at night — no morning reward");
             // Same effect as vanilla isAfterDeath: skips the trader +rep block and the
             // saturation gain, while spawn / FX / freeze still run.
             withReward = false;
+            return true;
         }
     }
 

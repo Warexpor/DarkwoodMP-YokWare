@@ -43,6 +43,8 @@ REOCCURRING NIGHTMARE PLAYTEST
   All players need the same overhaul files. GOG uses Local network (LAN/VPN).
   Launch through Steam to use Steam invites. The host chooses the difficulty
   and unlocked modes. The overhaul has its own save folder.
+  To turn off Nightmare co-op, set EnableNightmarePlaytest = false and restart.
+  Solo Nightmare still uses the same separate save folder.
 
 REPORTING A BUG
 Send Darkwood/MelonLoader/Latest.log from every player, right after the problem and

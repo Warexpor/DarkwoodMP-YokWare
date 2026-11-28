@@ -131,6 +131,14 @@ namespace DWMPHorde
             if (handshakedRemoteCount < 0) handshakedRemoteCount = 0;
             return proxyCount > handshakedRemoteCount ? proxyCount : handshakedRemoteCount;
         }
+
+        /// <summary>
+        /// A night-dead player's empty-bag, spent-life character stays in host memory only until
+        /// morning (no world save holds that death). Never persist it to disk on save, disconnect,
+        /// or application quit.
+        /// </summary>
+        public static bool ShouldPersistCharacterBackup(bool localNightDeath, bool nightDeathStarting)
+            => !localNightDeath && !nightDeathStarting;
     }
 
     /// <summary>

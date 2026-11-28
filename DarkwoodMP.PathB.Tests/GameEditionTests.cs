@@ -19,6 +19,16 @@ public class GameEditionTests
         Assert.Equal(GameEdition.Vanilla, GameEditionPolicy.Identify("other", "other", false));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void NightmareCoopRequiresBothVerifiedEditionAndOptIn(bool optedIn)
+    {
+        Assert.Equal(optedIn, GameEditionPolicy.EnablesNightmareCoop(GameEdition.ReoccurringNightmare11g, optedIn));
+        Assert.False(GameEditionPolicy.EnablesNightmareCoop(GameEdition.Vanilla, optedIn));
+        Assert.False(GameEditionPolicy.EnablesNightmareCoop(GameEdition.Unknown, optedIn));
+    }
+
     [Fact]
     public void HandshakeReadsTheEditionAndRecognizesItsAbsence()
     {

@@ -1,4 +1,7 @@
+using System;
 using System.Collections.Generic;
+using System.Reflection;
+using System.Reflection.Emit;
 using DWMPHorde.Networking;
 using DWMPHorde.Sync;
 using HarmonyLib;
@@ -17,7 +20,7 @@ namespace DWMPHorde.Patches
     /// </summary>
     internal static class NightBodyBag
     {
-        internal static bool Dropped; // process-scoped: one death sequence, cleared at its end (NightBodyAlwaysDropsPatch)
+        internal static bool Dropped; // process-scoped: cleared at the death coroutine's bag step
 
         /// <summary>This machine's player is down for the night with a body on the ground.</summary>
         internal static bool Applies()
@@ -62,14 +65,35 @@ namespace DWMPHorde.Patches
     }
 
     /// <summary>
-    /// The step of vanilla's death sequence right after its bag drop (its one caller is
-    /// <c>Player.onDeath</c>): when vanilla dropped nothing (one backpack item or none), the
-    /// night body still gets its bag.
+    /// Runs at the bag and character-state steps of the native death coroutine. Reoccurring
+    /// Nightmare's skill-menu callback is empty and Mono can inline it.
     /// </summary>
-    [HarmonyPatch(typeof(SkillsMenu), "onPlayerDeath")]
+    [HarmonyPatch]
     public static class NightBodyAlwaysDropsPatch
     {
-        private static void Prefix()
+        private static MethodBase TargetMethod()
+            => AccessTools.EnumeratorMoveNext(AccessTools.Method(typeof(Player), "onDeath"));
+
+        private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
+        {
+            var code = new List<CodeInstruction>(instructions);
+            MethodInfo menuDeath = AccessTools.Method(typeof(SkillsMenu), "onPlayerDeath");
+            MethodInfo gainSaturation = AccessTools.Method(typeof(Player), nameof(Player.gainSaturation), new[] { typeof(float) });
+            int afterBag = code.FindIndex(op => op.Calls(menuDeath));
+            int saturation = code.FindIndex(op => op.Calls(gainSaturation));
+            if (afterBag < 0 || saturation <= afterBag
+                || code.FindLastIndex(op => op.Calls(menuDeath)) != afterBag
+                || code.FindLastIndex(op => op.Calls(gainSaturation)) != saturation)
+                throw new InvalidOperationException("Death bag and character steps did not match the game's death coroutine.");
+
+            code.Insert(saturation + 1, new CodeInstruction(OpCodes.Call,
+                AccessTools.Method(typeof(NightBodyAlwaysDropsPatch), nameof(SendNightDeathCharacter))));
+            code.Insert(afterBag, new CodeInstruction(OpCodes.Call,
+                AccessTools.Method(typeof(NightBodyAlwaysDropsPatch), nameof(DropMissingBag))).MoveLabelsFrom(code[afterBag]));
+            return code;
+        }
+
+        private static void DropMissingBag()
         {
             bool dropped = NightBodyBag.Dropped;
             NightBodyBag.Dropped = false;
@@ -81,22 +105,14 @@ namespace DWMPHorde.Patches
         }
 
         /// <summary>
-        /// The bag is down and the life spent; the rest of this step of vanilla's sequence (halved
-        /// saturation) is done by the next frame. That character is what a rejoin before morning gets.
+        /// A rejoin before morning gets the character after the bag, life and saturation updates.
         /// </summary>
-        private static void Postfix()
+        private static void SendNightDeathCharacter()
         {
             if (!(ModRuntime.Network is LanNetworkManager net) || net.Role != NetworkRole.Client || !net.IsConnected
                 || !DeathStateTracker.LocalNightDeath || FinalDreamsceneManager.IsActive)
                 return;
-            net.StartCoroutine(SendNextFrame(net));
-        }
-
-        private static System.Collections.IEnumerator SendNextFrame(LanNetworkManager net)
-        {
-            yield return null;
-            if (DeathStateTracker.LocalNightDeath)
-                net.SaveHandlers.SendNightDeathCharacter();
+            net.SaveHandlers.SendNightDeathCharacter();
         }
     }
 }

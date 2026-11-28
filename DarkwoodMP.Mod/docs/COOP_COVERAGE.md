@@ -99,6 +99,10 @@ The longer Windows pilots exercised these paths in isolated saves:
   named locations and coordinates after reconnecting.
 - LAN refused a vanilla copy joining a Reoccurring Nightmare host before
   sending any world data. Both sides showed the installed editions.
+- With the playtest disabled, a verified install loaded its saved world offline.
+  The chapter reader stayed active, the co-op night spawner was skipped, and
+  LAN and Steam launch invites were refused. With it enabled, two new clients
+  joined a Day 4 dawn save and reconnected without replaying the morning event.
 - A Windows release check ran a MelonLoader host and two BepInEx clients. One
   client quit at 8% of the Chapter 2 transfer, then rejoined its original slot
   from the encrypted chapter file. The other client completed the live handoff.

@@ -22,12 +22,37 @@ needs the same DLL; the protocol is checked on join.
 - Closing Darkwood from a co-op world keeps the client's current backpack
   for their next join, including items acquired since the host last saved.
   The client writes its character backup during shutdown (`WorldSaveGuards`).
+- A fatal night hit could request a checkpoint before the death animation
+  registered the player as down. That saved their zero-health character on
+  both machines. The save guard now covers the start of the death as well
+  as quitting or disconnecting while down. The last living checkpoint stays
+  on disk until morning recovery.
+- Reoccurring Nightmare's empty skill-menu callback could bypass the night
+  loot bag and the character snapshot used for a same-night rejoin. Both now
+  run from the death coroutine itself.
+- `NightmareChapterSavePatch` binds `SaveManager.Decrypt` only after `Prepare()`
+  confirms Reoccurring Nightmare, preventing Harmony initialization errors on
+  vanilla Darkwood installs.
 - When another player upgrades the shared workbench, an open bench rebuilds its
   recipe list for the new level. Newly unlocked recipes show up without
   closing the bench (`JournalNetHandlers`).
 - YokWare recognizes the Reoccurring Nightmare v1.1g code and resource files.
-  Enable `EnableNightmarePlaytest` and restart to host or join. Reoccurring
-  Nightmare uses a separate save folder even when the playtest option is off.
+  Enable `EnableNightmarePlaytest` and restart to load its multiplayer hooks
+  and host or join. Turning it off and restarting keeps the separate save
+  folder and the ability to read earlier shared campaigns in solo play.
+- Steam overlay invites, launch links and reconnects now check for a compatible
+  install and healthy patches before joining, just like the multiplayer menu.
+- LAN character backups use the local install key when Steam has no user
+  handle, without throwing an exception for each identity lookup.
+- A connected client's blocked autosave used to rewrite co-op metadata and
+  queue a fingerprint of files it had never changed. The client now does that
+  work after the host-coordinated save.
+- If the game skips a host save, clients no longer receive a checkpoint
+  notification for a world the host never wrote.
+- Joining from a dawn save no longer starts the morning event on the client's
+  offline loading copy before the hideout is ready. The host owns that event.
+- Saving a newly spawned creature could reuse an ID that was already in the
+  loaded save registry. New save IDs now skip occupied entries.
 - Hosting checks both players' game editions before sending world data. A mixed
   vanilla and overhaul lobby is refused with a reason. The wire also carries
   the overhaul's campaign preference presence, attack state, mounted light charge,

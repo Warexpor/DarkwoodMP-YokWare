@@ -14,7 +14,7 @@ namespace DWMPHorde.Networking.Steam
         {
             if (_owned)
                 return true;
-            if (!InstalledGame.IsNightmare)
+            if (!InstalledGame.NightmareCoopEnabled)
                 return false;
 
             // Steam supplies an app ID at launch. GOG and standalone LAN sessions stay independent

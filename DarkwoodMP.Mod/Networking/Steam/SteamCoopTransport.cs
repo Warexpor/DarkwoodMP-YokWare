@@ -105,6 +105,7 @@ namespace DWMPHorde.Networking.Steam
         public SteamCoopTransport(LanNetworkManager owner)
         {
             _owner = owner;
+            ParseLaunchArgs();
         }
 
         public struct FriendLobby
@@ -153,7 +154,7 @@ namespace DWMPHorde.Networking.Steam
         public static bool IsSteamReady(out string failReason)
         {
             failReason = null;
-            if (InstalledGame.IsNightmare && InstalledGame.SessionBlockReason is string block)
+            if (InstalledGame.SessionBlockReason is string block)
             {
                 failReason = block;
                 return false;
@@ -182,7 +183,13 @@ namespace DWMPHorde.Networking.Steam
 
         public static CSteamID LocalSteamId()
         {
-            try { return SteamUser.GetSteamID(); }
+            try
+            {
+                // LAN character backups also ask for an identity on GOG or before Steam is ready.
+                if (SteamAPI.GetHSteamUser().m_HSteamUser == 0)
+                    return CSteamID.Nil;
+                return SteamUser.GetSteamID();
+            }
             catch (Exception ex) { ModLog.Swallowed(ex); return CSteamID.Nil; }
         }
 
@@ -202,7 +209,6 @@ namespace DWMPHorde.Networking.Steam
             _cbConnStatus = Callback<SteamNetConnectionStatusChangedCallback_t>.Create(OnConnectionStatusChanged);
             _crLobbyCreated = CallResult<LobbyCreated_t>.Create(OnLobbyCreated);
             _crLobbyEnter = CallResult<LobbyEnter_t>.Create(OnLobbyEnter);
-            ParseLaunchArgs();
         }
 
         private void ParseLaunchArgs()

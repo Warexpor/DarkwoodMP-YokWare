@@ -143,7 +143,7 @@ namespace DWMPHorde.Patches
         private static bool Prefix(CharacterSpawner __instance)
         {
             if (InstalledGame.IsNightmare)
-                return NightmareNightPopulation.UseOriginalOrSpawn(__instance);
+                return !InstalledGame.NightmareCoopEnabled || NightmareNightPopulation.UseOriginalOrSpawn(__instance);
 
             NightSpawnGetFreeSpotPatch.InsideNightSpawn = true;
             // A client spawns nothing (ClientDisableNightSpawnPatch); Harmony still runs this prefix.

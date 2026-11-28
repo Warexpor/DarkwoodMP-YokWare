@@ -160,6 +160,23 @@ namespace DWMPHorde.Patches
         private static void Postfix() => SaveStageTiming.Exit(SaveStageTiming.Stage.Ids);
     }
 
+    [HarmonyPatch(typeof(SaveableObject), nameof(SaveableObject.assignUniqueId))]
+    internal static class SaveObjectIdAllocationPatch
+    {
+        private static void Prefix(SaveableObject __instance, int __0)
+        {
+            if (__0 != -1 || __instance.uniqueId != 0 || __instance.assigned)
+                return;
+            SaveManager save = Singleton<SaveManager>.Instance;
+            if (save == null || save.uniqueIdDict == null)
+                return;
+
+            // Loading a save restores the counter separately from the registered objects.
+            while (save.uniqueIdDict.ContainsKey(save.currentUniqueID))
+                save.currentUniqueID++;
+        }
+    }
+
     [HarmonyPatch(typeof(SaveManager.SavedObj), nameof(SaveManager.SavedObj.StoreObject))]
     internal static class SaveStageCapturePatch
     {
@@ -284,7 +301,10 @@ namespace DWMPHorde.Patches
     [HarmonyPatch(typeof(SaveManager), "Save")]
     public static class SaveSyncPatch
     {
-        private static void Postfix(bool showSavingIndicator, bool __runOriginal)
+        private static void Prefix(SaveManager __instance, out System.DateTime __state)
+            => __state = __instance.lastTimeSaved;
+
+        private static void Postfix(SaveManager __instance, bool showSavingIndicator, bool __runOriginal, System.DateTime __state)
         {
             if (LanNetworkManager.RemoteSaveInProgress)
                 return;
@@ -293,16 +313,19 @@ namespace DWMPHorde.Patches
                 return;
             if (ModRuntime.Network == null)
                 return;
+            bool wroteWorld = __runOriginal && __instance.lastTimeSaved != __state;
             if (!ModRuntime.Network.IsConnected)
             {
                 // A host saving alone: its character goes with this save all the same (the world a
                 // later joiner downloads, and whoever hosts that copy next, pair it with this bag).
-                if (__runOriginal && ModRuntime.Network.Role == NetworkRole.Host && !NightDeathSavePatch.IsHeld()
+                if (wroteWorld && ModRuntime.Network.Role == NetworkRole.Host && !NightDeathSavePatch.IsHeld()
                     && !IsDreamEntrySaveWindow() && !DreamSyncManager.IsLocalMidDream)
                     ModRuntime.Network.SaveHandlers.HostKeepOwnCharacter();
                 return;
             }
             if (ModRuntime.Network.Role == NetworkRole.Offline)
+                return;
+            if (ModRuntime.Network.Role == NetworkRole.Host && !wroteWorld)
                 return;
 
             // NightDeathSavePatch skipped the real Save (first night death / party wipe), but a
@@ -324,11 +347,10 @@ namespace DWMPHorde.Patches
             // A client's own Save was blocked: it is not a world save, so its character is not
             // stored here. The host's SaveSync (asked for below) brings the real one.
 
-            // Permanent local co-op copy: re-fingerprint sav files after every local Save.
-            // Host-coordinated client SaveSync still writes; blocked client Saves skip this
-            // (files unchanged) — Refresh is cheap/no-op when fingerprints match.
-            try { CoopWorldCopyMeta.RefreshAfterLocalSave(); }
-            catch (System.Exception ex) { ModLog.Swallowed(ex); /* non-fatal */ }
+            // A blocked client Save has no new files to hash. The coordinated Save
+            // refreshes the metadata in SaveNetHandlers after writing the checkpoint.
+            if (wroteWorld)
+                CoopWorldCopyMeta.RefreshAfterLocalSave();
 
             ModLog.Event(LogCat.Save,
                 "Local Save path (" + ModRuntime.Network.Role
