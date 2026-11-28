@@ -1,0 +1,21 @@
+YokWare Reoccurring Nightmare — playtest report
+
+Build or ZIP filename:
+Overhaul version:
+Game store and loader for each player:
+Host, client, or late joiner:
+LAN or Steam:
+Host difficulty and active modifiers:
+Chapter and day:
+
+Steps to reproduce:
+What you expected:
+What happened on the host and on each client:
+Did leaving and rejoining change the result?
+
+Attach a log from every player before anyone relaunches the game. Each launch
+overwrites the previous log. The default Dev preset is enough for a first
+report. Use Trace for a repeat run if more detail is needed.
+
+BepInEx: BepInEx/LogOutput.log
+MelonLoader: MelonLoader/Latest.log
