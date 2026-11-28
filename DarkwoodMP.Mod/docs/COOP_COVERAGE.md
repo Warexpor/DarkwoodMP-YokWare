@@ -109,6 +109,18 @@ The longer Windows pilots exercised these paths in isolated saves:
   upgraded it to level three. Each observer kept the bench open and saw the
   newly unlocked recipes. A second BepInEx client joined at level three and
   saw the same 17 unlocked and four future recipes.
+- A three-copy Windows pilot ran at the Dry Meadow and Silent Forest hideouts.
+  The late joiner received live Mutated Dogs, and the night included door
+  knocking at both hideouts. The first run reached morning early after all
+  three players fell. The repeat protected one survivor and ran the full
+  night on the shared clock. The Silent Forest survivor gained 160 trader
+  reputation, and the two fallen players returned to their own hideouts.
+  One client stalled on the Day 4 reload while an NPC was searching under a
+  roof for a waypoint. After the fix, all three copies reopened the same
+  morning with their own day, life counts, and trader reputation intact.
+- The Windows overhaul build initialized Steamworks with an authenticated
+  Steam client and received confirmation of a private lobby. A two-account
+  invite and join still needs a live check.
 - The host and client reinforced different doors. Each observer saw type 200
   and 100/102 health, including the late-joining MelonLoader peer. Both host
   and client threw a Nail Bomb that reached the other side. A client who held

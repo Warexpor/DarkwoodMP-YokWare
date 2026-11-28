@@ -10,6 +10,10 @@ needs the same DLL; the protocol is checked on join.
 
 - The `-RO` suffix marks the first YokWare build with Reoccurring Nightmare
   support. Later releases list the supported overhaul version in their notes.
+- A save could stall while loading an NPC that had no authored waypoint near
+  its spawn. The overhaul's position search kept retrying beneath the same
+  roof until the stack overflowed. A blocked sample now uses the game's
+  bounded waypoint retry and keeps its outdoor placement checks.
 - A player with an empty bag and no levels keeps their own lives, vitals and
   character state when rejoining or changing chapters. Character backups used
   to discard that player as empty, so loading the shared chapter could give

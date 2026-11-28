@@ -379,6 +379,8 @@ text. Both formats load through the same chapter transition and save sharing.
 An initialized character is backed up even with empty pockets and no levels,
 so their personal lives and vitals survive the chapter load. A party restart
 after permadeath discards the old characters before loading the chapter save.
+When a character without authored waypoints initializes during a load, a roof
+rejects that candidate and consumes one of the game's normal waypoint retries.
 
 ### Doors that lock behind the party
 
