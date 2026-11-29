@@ -21,7 +21,12 @@ needs the same DLL; the protocol is checked on join.
   location when the host is away. First-open container changes preserve the
   host's fixtures and gas spawns. The host seeds shared bench storage and
   validates perk crafts before rolling bonuses or allowing refunds.
-- **Verification:** All 636 regression tests passed. The hidden, muted
+- **Client inventory crafting:** Restoring a client backup with an empty recipe
+  list (for example captured during the prologue or before the hideout starting
+  recipes) no longer wipes basic inventory recipes like bandages and lockpicks,
+  and recipe restore now resets recipe initialization flags and rebuilds the
+  personal crafting menu slots cleanly.
+- **Verification:** All 637 regression tests passed. The hidden, muted
   two-player pilot entered the shared world with 731 Harmony patches per
   instance, zero patch failures and zero exception entries.
 

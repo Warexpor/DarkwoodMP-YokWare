@@ -49,6 +49,15 @@ namespace DWMPHorde.Networking
 
             try
             {
+                int existingCount = player.recipes != null ? player.recipes.Count : 0;
+                if (ClientRecipeRestorePolicy.ShouldKeepExistingRecipes(data.Recipes.Count, existingCount))
+                {
+                    RebuildCraftingMenu(player);
+                    ModRuntime.LegacyInfo(
+                        $"[ClientBackup] kept existing recipes count={existingCount} (backup list empty)");
+                    return;
+                }
+
                 player.recipes.Clear();
                 for (int i = 0; i < data.Recipes.Count; i++)
                 {
@@ -61,8 +70,7 @@ namespace DWMPHorde.Networking
                     if (recipes != null)
                         player.recipes.Add(recipes);
                 }
-                try { player.refreshRecipes(); }
-                catch (Exception ex) { ModLog.Swallowed(ex); /* Crafting UI may be null mid-load */ }
+                RebuildCraftingMenu(player);
                 ModRuntime.LegacyInfo(
                     $"[ClientBackup] restored recipes count={player.recipes.Count}");
             }
@@ -70,6 +78,34 @@ namespace DWMPHorde.Networking
             {
                 ModRuntime.Log?.LogWarning("[ClientBackup] recipe restore failed: " + ex.Message);
             }
+        }
+
+        private static void RebuildCraftingMenu(Player player)
+        {
+            if (player == null)
+                return;
+            try
+            {
+                if (player.recipes != null)
+                {
+                    for (int i = 0; i < player.recipes.Count; i++)
+                    {
+                        if (player.recipes[i] != null)
+                            player.recipes[i].initialized = false;
+                    }
+                }
+                int slotCount = player.Crafting?.slots != null ? player.Crafting.slots.Count : 0;
+                if (ClientRecipeRestorePolicy.ShouldRepopulateCraftingSlots(slotCount))
+                {
+                    player.Crafting.clear();
+                    player.Crafting.forceRepopulateCraftingMenu();
+                }
+                else
+                {
+                    player.refreshRecipes();
+                }
+            }
+            catch (Exception ex) { ModLog.Swallowed(ex); /* Crafting UI may be null mid-load */ }
         }
 
         /// <summary>
