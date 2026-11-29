@@ -99,6 +99,11 @@ namespace DWMPHorde.Networking
 
         internal void HandleBarricadeEvent(BarricadeEventMessage msg)
         {
+            if (msg.Fixture.Present && (_net.Role == NetworkRole.Host || !InstalledGame.IsNightmare))
+            {
+                _net.SuppressRelay();
+                return;
+            }
             if (msg.Action == BarricadeAction.Reinforced && !AcceptReinforcement(msg))
             {
                 _net.SuppressRelay();
@@ -154,6 +159,7 @@ namespace DWMPHorde.Networking
         internal void ApplyBarricadeEvent(BarricadeEventMessage msg, bool queueIfMissing)
         {
             if (ModRuntime.VerboseLogging) ModRuntime.LegacyInfo($"[Barr] HANDLE type={msg.IsWindow} act={msg.Action} hp={msg.Health} pos=({msg.PosX:F1},{msg.PosY:F1},{msg.PosZ:F1}) mainHp={msg.MainHealth}");
+            bool wasProcessing = LanNetworkManager.ProcessingBarricadeEvent;
             LanNetworkManager.ProcessingBarricadeEvent = true;
             // The hit / destroy sounds below are this peer's replay of the sender's Door.getHit;
             // they are never forwarded (also from the pending flush, which runs outside Dispatch).
@@ -181,7 +187,7 @@ namespace DWMPHorde.Networking
 
                 if (msg.IsWindow == 0)
                 {
-                    Door door = WorldQueryHelper.FindDoorByPos(pos);
+                    Door door = FindFixtureDoor(pos, msg.Fixture);
                     if (door == null)
                     {
                         if (queueIfMissing)
@@ -190,9 +196,18 @@ namespace DWMPHorde.Networking
                             ModRuntime.LegacyInfo($"[Barr] door not found at {pos}");
                         return;
                     }
+                    if (queueIfMissing)
+                        ApplyOlderPendingBarricades(msg);
                     if (ModRuntime.VerboseLogging) ModRuntime.LegacyInfo($"[Barr] found door={door.name} barricaded={door.barricaded} hp={door.barricadeHealth}");
 
-                    if (InstalledGame.IsNightmare && msg.ReinforcedBaseHealth > 0)
+                    if (msg.Fixture.Present)
+                    {
+                        door.type = (Door.Type)msg.Fixture.Type;
+                        door.baseHealth = msg.Fixture.BaseHealth;
+                        door.maxBarricadeHealth = msg.Fixture.BoardMaxHealth;
+                        door.setName();
+                    }
+                    else if (InstalledGame.IsNightmare && msg.ReinforcedBaseHealth > 0)
                     {
                         door.type = NightmareDoorReinforcementPatch.ReinforcedDoor;
                         door.baseHealth = msg.ReinforcedBaseHealth;
@@ -284,7 +299,7 @@ namespace DWMPHorde.Networking
                         // every peer but the host.
                         if (msg.MainHealth != BarricadeEventMessage.NoMainHealth)
                         {
-                            if (msg.MainHealth <= 0)
+                            if (msg.MainHealth <= 0 && (!msg.Fixture.Present || msg.Action == BarricadeAction.Destroyed))
                             {
                                 // Vanilla Door.getHit calls destroyDoor on every hit that leaves
                                 // health <= 0, also on an already broken doorway; a snapshot only
@@ -298,6 +313,8 @@ namespace DWMPHorde.Networking
                             else
                             {
                                 int healthBefore = door.health;
+                                if (msg.Fixture.Present && door.destroyed)
+                                    door.unDestroy();
                                 door.health = msg.MainHealth;
                                 if (playHitFx && !broke && !door.destroyed && door.body != null)
                                 {
@@ -319,12 +336,21 @@ namespace DWMPHorde.Networking
                         // A blow's knock-back on an open door is applied by the striker's machine and
                         // reaches the others as that machine's swing (DoorSwing).
                     }
+                    if (msg.Fixture.Present)
+                    {
+                        door.barricadeState = msg.Fixture.BoardState;
+                        door.playerBarricade = msg.PlayerBarricade;
+                        door.blocked = msg.Fixture.Blocked;
+                        if (!door.barricaded && !door.destroyed && door.opened != msg.Fixture.Opened)
+                            TraverseHack.SetDoorOpened(door, msg.Fixture.Opened, bodyRotY: msg.Fixture.HingeY);
+                        ApplyFixtureLocks(door.gameObject, msg.Fixture);
+                    }
                     HealthBarRefresh.IfShowing(door.gameObject);
                 }
                 else
                 {
                     // Window (type 1)
-                    Window window = WorldQueryHelper.FindWindowByPos(pos);
+                    Window window = FindFixtureWindow(pos, msg.Fixture);
                     if (window == null)
                     {
                         if (queueIfMissing)
@@ -332,6 +358,14 @@ namespace DWMPHorde.Networking
                         else if (ModRuntime.VerboseLogging)
                             ModRuntime.LegacyInfo($"[Barr] window not found at {pos}");
                         return;
+                    }
+                    if (queueIfMissing)
+                        ApplyOlderPendingBarricades(msg);
+                    if (msg.Fixture.Present)
+                    {
+                        window.type = (Window.Type)msg.Fixture.Type;
+                        window.barricadeMaxHealth = msg.Fixture.BoardMaxHealth;
+                        window.blocked = msg.Fixture.Blocked;
                     }
                     if (ModRuntime.VerboseLogging) ModRuntime.LegacyInfo($"[Barr] found window={window.name} barricaded={window.barricaded} hp={window.barricadeHealth}");
 
@@ -367,13 +401,60 @@ namespace DWMPHorde.Networking
                         }
                         if (ModRuntime.VerboseLogging) ModRuntime.LegacyInfo($"[Barr] window damaged/destroyed hp={msg.Health}");
                     }
+                    if (msg.Fixture.Present)
+                    {
+                        window.barricadeState = msg.Fixture.BoardState;
+                        window.playerBarricade = msg.PlayerBarricade;
+                        ApplyFixtureLocks(window.gameObject, msg.Fixture);
+                    }
                     HealthBarRefresh.IfShowing(window.gameObject);
                 }
             }
             finally
             {
                 DWMPHorde.Audio.ReplayOwnedSound.Exit();
-                LanNetworkManager.ProcessingBarricadeEvent = false;
+                LanNetworkManager.ProcessingBarricadeEvent = wasProcessing;
+            }
+        }
+
+        private static Door FindFixtureDoor(Vector3 at, NightmareFixtureState fixture)
+            => WorldQueryHelper.FindFurnitureBySaveId<Door>(fixture.ObjectId, at, 2f)
+                ?? WorldQueryHelper.FindDoorByPos(at);
+
+        private static Window FindFixtureWindow(Vector3 at, NightmareFixtureState fixture)
+            => WorldQueryHelper.FindFurnitureBySaveId<Window>(fixture.ObjectId, at, 2f)
+                ?? WorldQueryHelper.FindWindowByPos(at);
+
+        internal static void ApplyFixtureLocks(GameObject owner, NightmareFixtureState fixture)
+        {
+            Locked locked = owner.GetComponent<Locked>();
+            if (fixture.HasLock)
+            {
+                if (locked == null)
+                    locked = owner.AddComponent<Locked>();
+                locked.locked = fixture.Locked;
+                locked.noLockedSound = fixture.NoLockedSound;
+                locked.keyType = fixture.LockKey;
+                locked.tryToOpenMessage = fixture.LockedText;
+            }
+            else if (locked != null)
+            {
+                locked.locked = false;
+                UnityEngine.Object.Destroy(locked);
+            }
+
+            Padlock padlock = owner.GetComponent<Padlock>();
+            if (fixture.HasPadlock)
+            {
+                if (padlock == null)
+                    padlock = owner.AddComponent<Padlock>();
+                padlock.combination = fixture.PadlockCombination;
+                padlock.locked = fixture.PadlockLocked;
+            }
+            else if (padlock != null)
+            {
+                padlock.locked = false;
+                UnityEngine.Object.Destroy(padlock);
             }
         }
 
@@ -403,14 +484,18 @@ namespace DWMPHorde.Networking
 
         internal void QueuePendingBarricade(BarricadeEventMessage msg)
         {
+            if (InstalledGame.IsNightmare && msg.IsWindow <= 1)
+            {
+                if (msg.Fixture.Present)
+                    _pendingBarricadeEvents.RemoveAll(entry => SameBarricadeTarget(entry.Msg, msg));
+                AddPendingBarricade(msg);
+                return;
+            }
             // Replace same rounded position + type
             for (int i = _pendingBarricadeEvents.Count - 1; i >= 0; i--)
             {
                 var p = _pendingBarricadeEvents[i].Msg;
-                if (p.IsWindow == msg.IsWindow
-                    && Mathf.Abs(p.PosX - msg.PosX) < 0.15f
-                    && Mathf.Abs(p.PosY - msg.PosY) < 0.15f
-                    && Mathf.Abs(p.PosZ - msg.PosZ) < 0.15f)
+                if (SameBarricadeTarget(p, msg))
                 {
                     if (msg.Action == BarricadeAction.Reinforced && p.Action != BarricadeAction.Reinforced)
                     {
@@ -427,6 +512,35 @@ namespace DWMPHorde.Networking
                     _pendingBarricadeEvents.RemoveAt(i);
                 }
             }
+            AddPendingBarricade(msg);
+        }
+
+        private static bool SameBarricadeTarget(BarricadeEventMessage left, BarricadeEventMessage right)
+            => left.IsWindow == right.IsWindow
+                && Mathf.Abs(left.PosX - right.PosX) < 0.15f
+                && Mathf.Abs(left.PosY - right.PosY) < 0.15f
+                && Mathf.Abs(left.PosZ - right.PosZ) < 0.15f;
+
+        private void ApplyOlderPendingBarricades(BarricadeEventMessage incoming)
+        {
+            if (!InstalledGame.IsNightmare)
+                return;
+            for (int i = 0; i < _pendingBarricadeEvents.Count;)
+            {
+                var entry = _pendingBarricadeEvents[i];
+                if (!SameBarricadeTarget(entry.Msg, incoming))
+                {
+                    i++;
+                    continue;
+                }
+                _pendingBarricadeEvents.RemoveAt(i);
+                if (!incoming.Fixture.Present && Time.unscaledTime - entry.QueuedAt <= PendingMaxAgeSec)
+                    ApplyBarricadeEvent(entry.Msg, queueIfMissing: false);
+            }
+        }
+
+        private void AddPendingBarricade(BarricadeEventMessage msg)
+        {
             if (_pendingBarricadeEvents.Count >= MaxPendingBarricadeEvents)
                 _pendingBarricadeEvents.RemoveAt(0);
             _pendingBarricadeEvents.Add(new PendingBarricade
@@ -450,9 +564,8 @@ namespace DWMPHorde.Networking
             if (now < _nextPendingFlushAt) return;
             _nextPendingFlushAt = now + PendingFlushIntervalSec;
 
-            for (int i = _pendingBarricadeEvents.Count - 1; i >= 0; i--)
+            for (int i = 0; i < _pendingBarricadeEvents.Count;)
             {
-                if (i >= _pendingBarricadeEvents.Count) continue;
                 var entry = _pendingBarricadeEvents[i];
                 if (now - entry.QueuedAt > PendingMaxAgeSec)
                 {
@@ -464,12 +577,16 @@ namespace DWMPHorde.Networking
                 var msg = entry.Msg;
                 Vector3 pos = new Vector3(msg.PosX, msg.PosY, msg.PosZ);
                 bool found = msg.IsWindow == 0
-                    ? WorldQueryHelper.FindDoorByPos(pos) != null
+                    ? FindFixtureDoor(pos, msg.Fixture) != null
                     : msg.IsWindow == 1
-                        ? WorldQueryHelper.FindWindowByPos(pos) != null
+                        ? FindFixtureWindow(pos, msg.Fixture) != null
                         : msg.IsWindow == 2
                             && ResolveEventItem(pos, msg) != null;
-                if (!found) continue;
+                if (!found)
+                {
+                    i++;
+                    continue;
+                }
                 _pendingBarricadeEvents.RemoveAt(i);
                 ApplyBarricadeEvent(msg, queueIfMissing: false);
             }

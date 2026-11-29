@@ -82,7 +82,10 @@ public class NetMessageContractTests
         Assert.Equal(178, (byte)NetMessageType.PartyHomeMoves);
         Assert.Equal(179, (byte)NetMessageType.LocationPadSlotPickReport);
         Assert.Equal(180, (byte)NetMessageType.NightmareHitMutator);
-        Assert.Equal(180, (byte)NetMessageType._Highest);
+        Assert.Equal(181, (byte)NetMessageType.NightmareMeleePin);
+        Assert.Equal(182, (byte)NetMessageType.NightmareFloorFire);
+        Assert.Equal(183, (byte)NetMessageType.NightmareLocationMutation);
+        Assert.Equal(183, (byte)NetMessageType._Highest);
         // 157 (OxygenTankTier) is retired.
         Assert.False(Enum.IsDefined(typeof(NetMessageType), (byte)157));
         // 68 / 72 (MapMarker / MapMarkerRemove) and 165 (WorldClock) are retired.

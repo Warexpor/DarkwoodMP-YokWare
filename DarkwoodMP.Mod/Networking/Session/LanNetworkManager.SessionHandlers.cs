@@ -102,7 +102,7 @@ namespace DWMPHorde.Networking
                 _softReconnectRetryAt = 0f;
                 OnLinkLossReconnected();
 
-                if (ClientReportsAlreadyInWorld())
+                if (ClientReportsAlreadyInWorld() && ChapterSessionResume.AwaitingAuthoritativeChapter == 0)
                 {
                     // Soft reconnect must not wait on HostWorldReady / world download.
                     _session.ClientHostWorldReady = true;
@@ -240,6 +240,8 @@ namespace DWMPHorde.Networking
                     if (deferredClaim)
                     {
                         _session.Link.UnverifiedInWorldClaims[playerId] = handshake;
+                        if (InstalledGame.IsNightmare)
+                            MarkPeerLoadingWorld(playerId);
                         ModLog.Event(LogCat.Session,
                             "Join pipeline phase 3: peer " + playerId
                             + " says it is in the world, host has none loaded yet — checked when the host is in-world");
@@ -401,7 +403,7 @@ namespace DWMPHorde.Networking
                 return;
 
             // Soft reconnect / already playable: ignore (must not stall phase 3).
-            if (ClientReportsAlreadyInWorld())
+            if (ClientReportsAlreadyInWorld() && ChapterSessionResume.AwaitingAuthoritativeChapter == 0)
             {
                 _session.ClientHostWorldReady = true;
                 return;

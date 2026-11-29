@@ -532,11 +532,11 @@ namespace DWMPHorde.Sync
         }
     }
 
-    /// <summary>Harmony patch: intercepts Item.empDisable and broadcasts the light-off state.</summary>
+    /// <summary>Replicates a light disruption separately from its switch state in Nightmare.</summary>
     [HarmonyPatch(typeof(Item), "empDisable")]
     public static class ItemEmpDisablePatch
     {
-        private static void Postfix(Item __instance)
+        private static void Postfix(Item __instance, float __0)
         {
             if (ModRuntime.Network == null)
                 return;
@@ -550,6 +550,16 @@ namespace DWMPHorde.Sync
             if (PersonalPads.Contains(__instance.transform))
                 return;
 
+            if (InstalledGame.NightmareCoopEnabled)
+            {
+                if (__0 > 0f && ModRuntime.Network.IsConnected)
+                {
+                    WorldPhysicsSyncService.TrackLightEmp(__instance, __0);
+                    ModRuntime.Network.SendLightState(WorldPhysicsSyncService.LightEmpMessage(__instance, __0));
+                }
+                return;
+            }
+
             Vector3 p = __instance.transform.position;
             string itemType = __instance.invItem != null ? __instance.invItem.type : "";
             ModRuntime.Network.SendLightState(new LightStateMessage
@@ -562,6 +572,20 @@ namespace DWMPHorde.Sync
                 ItemType = itemType
             });
             ModRuntime.LegacyInfo($"[LightSync] send empDisable {__instance.name} type={itemType}");
+        }
+    }
+
+    [HarmonyPatch(typeof(Item), nameof(Item.enable))]
+    internal static class NightmareItemEmpEnablePatch
+    {
+        private static bool Prepare() => InstalledGame.NightmareCoopEnabled;
+
+        private static void Postfix(Item __instance)
+        {
+            if (!WorldPhysicsSyncService.RemoveLightEmp(__instance))
+                return;
+            if (!TraverseHack.ApplyingFromNetwork && NetGuard.ConnectedHost(out var net))
+                net.SendLightState(WorldPhysicsSyncService.LightEmpMessage(__instance, -1f));
         }
     }
 }

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 using System.Reflection.Emit;
+using System.Runtime.CompilerServices;
 using DWMPHorde.Networking;
 using DWMPHorde.Players;
 using HarmonyLib;
@@ -186,50 +187,111 @@ namespace DWMPHorde.Patches
     }
 
     /// <summary>
-    /// COMBAT-06: Suppresses client-side lingering campfire spawns from homemade flamethrower
-    /// flames so only the host rolls and commits them.
+    /// The host resolves the homemade flamethrower's persistent impact, including remote shots
+    /// that hit the ground before encountering a creature.
     /// </summary>
     [HarmonyPatch(typeof(Flame), "onCollideWith")]
-    internal static class NightmareClientFlameCampfireGuardPatch
+    internal static class NightmareFlameCampfirePatch
     {
         private static bool Prepare() => InstalledGame.NightmareCoopEnabled;
 
-        private static GameObject SpawnCampfireHostOnly(string path, Vector3 pos, Quaternion rot, GameObject parent, bool worldSpace)
-            => ClientWorldHelper.IsClient ? null : Core.AddPrefab(path, pos, rot, parent, worldSpace);
+        private static bool UseNativeCampfire(Flame flame)
+            => !NetGuard.Connected(out _) || Sync.PersonalPads.Contains(flame.transform);
+
+        private static bool Prefix(Flame __instance, Transform __0)
+        {
+            if (__instance == null || !__instance.isActive || UseNativeCampfire(__instance)
+                || !NetGuard.ConnectedHost(out var net))
+                return true;
+
+            FlameOrigin origin = __instance.GetComponent<FlameOrigin>();
+            if (origin == null || origin.WeaponType != "weapon_flamethrower_homeMade")
+                return true;
+
+            var collided = Traverse.Create(__instance).Field("transformsAlreadyCollidedWith").GetValue<List<Transform>>();
+            if (collided.Contains(__0))
+                return false;
+            Transform actor = origin.LocalShot ? Player.Instance?.transform : net.GetProxy(origin.PlayerId)?.transform;
+            Vector3 at = __instance.transform.position;
+            if (actor != null && Core.trueDistance(at, actor.position) > 160f && UnityEngine.Random.value < 0.08f)
+            {
+                Collider[] nearby = Sync.WorldQueryHelper.SharedOverlapBuf;
+                int count = Physics.OverlapSphereNonAlloc(at, 80f, nearby);
+                for (int i = 0; i < count; i++)
+                {
+                    Collider collider = nearby[i];
+                    Explodes explosive = collider != null ? collider.GetComponent<Explodes>() : null;
+                    if (explosive != null)
+                    {
+                        collided.Add(__0);
+                        explosive.onActivate();
+                        return false;
+                    }
+                    Liquid liquid = collider != null ? collider.GetComponent<Liquid>() : null;
+                    if (liquid != null && liquid.flammable && collider.GetComponent<Burn>() == null)
+                    {
+                        collided.Add(__0);
+                        liquid.startBurning();
+                        return false;
+                    }
+                }
+                NightmareFloorFire.SpawnFromImpact(net, at, origin.PlayerId);
+            }
+
+            if (!origin.HostImpactOnly)
+                return true;
+            // The shooter's original flame reports direct damage through the normal combat path.
+            collided.Add(__0);
+            return false;
+        }
+
+        private static float NativeCampfireRoll(Flame flame, float min, float max)
+            => UseNativeCampfire(flame) ? UnityEngine.Random.Range(min, max) : max;
 
         private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
         {
             var code = new List<CodeInstruction>(instructions);
-            MethodInfo addPrefab = AccessTools.Method(typeof(Core), nameof(Core.AddPrefab),
-                new[] { typeof(string), typeof(Vector3), typeof(Quaternion), typeof(GameObject), typeof(bool) });
-            MethodInfo hook = AccessTools.Method(typeof(NightmareClientFlameCampfireGuardPatch), nameof(SpawnCampfireHostOnly));
-            for (int i = 0; i < code.Count; i++)
-            {
-                if (!code[i].Calls(addPrefab))
-                    continue;
-                code[i].opcode = OpCodes.Call;
-                code[i].operand = hook;
-            }
+            MethodInfo range = AccessTools.Method(typeof(UnityEngine.Random), nameof(UnityEngine.Random.Range),
+                new[] { typeof(float), typeof(float) });
+            int roll = code.FindIndex(op => op.Calls(range));
+            if (roll < 2 || code[roll - 2].opcode != OpCodes.Ldc_R4 || !Equals(code[roll - 2].operand, 0f)
+                || code[roll - 1].opcode != OpCodes.Ldc_R4 || !Equals(code[roll - 1].operand, 1f))
+                throw new InvalidOperationException("Nightmare Flame impact roll did not match v1.1g.");
+            code[roll].operand = AccessTools.Method(typeof(NightmareFlameCampfirePatch), nameof(NativeCampfireRoll));
+            code.Insert(roll - 2, new CodeInstruction(OpCodes.Ldarg_0).MoveLabelsFrom(code[roll - 2]));
             return code;
         }
     }
 
     /// <summary>
-    /// COMBAT-14: Fans out Kamikaze death spore poison (20s/15s, 0.1f) to eligible living
-    /// remote peers within 200 units when a Kamikaze dies on the host.
+    /// Mirrors the Kamikaze's lethal spore animation frame to every eligible defender.
     /// </summary>
-    [HarmonyPatch(typeof(Character), "die")]
+    [HarmonyPatch(typeof(Character), "processAnims")]
     internal static class NightmareKamikazeSporeFanPatch
     {
         private static bool Prepare() => InstalledGame.NightmareCoopEnabled;
 
-        private static void Postfix(Character __instance)
+        private static readonly ConditionalWeakTable<Character, object> Emitted = new(); // process-scoped: weak character keys
+
+        private static void Postfix(Character __instance, string ___deathAnim)
         {
             if (__instance == null || !__instance.dieOnContactWithTarget || __instance.dieAfterWakingUpTime <= 0f)
                 return;
+            if (__instance.alive)
+            {
+                Emitted.Remove(__instance);
+                return;
+            }
+            var animator = __instance.animator;
+            if (__instance.clipToPlay != ___deathAnim || animator?.CurrentClip == null
+                || animator.CurrentFrame != (___deathAnim == "Boom" ? 1 : 32)
+                || Emitted.TryGetValue(__instance, out _) || Sync.PersonalPads.Contains(__instance.transform))
+                return;
             if (!NetGuard.ConnectedHost(out LanNetworkManager net))
                 return;
+            Emitted.Add(__instance, new object());
             Vector3 at = __instance.transform.position;
+            Location location = __instance.transform.GetLocation();
             float duration = Core.currentProfile != null && Core.currentProfile.difficulty >= GameProfile.Difficulty.hard ? 20f : 15f;
             var poison = new[]
             {
@@ -247,7 +309,11 @@ namespace DWMPHorde.Patches
                 if (proxy == null || !net.IsPeerReadyForGameplay(proxy.PlayerId)
                     || proxy.CachedCharBase?.alive != true || DeathStateTracker.IsRemoteDown(proxy.PlayerId))
                     continue;
-                if (Core.trueDistance(at, proxy.transform.position) <= 200f)
+                if (location != null && location.isOutsideLocation
+                    && !proxy.transform.IsChildOf(location.transform)
+                    && (!net.RemoteOutsideLocation.TryGetValue(proxy.PlayerId, out string pad) || pad != location.name))
+                    continue;
+                if (Core.trueDistance(at, proxy.transform.position) < 200f)
                 {
                     net.SendDamagePlayer(proxy.PlayerId, new DamagePlayerMessage
                     {

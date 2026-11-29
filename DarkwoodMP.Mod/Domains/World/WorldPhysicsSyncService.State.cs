@@ -39,6 +39,7 @@ namespace DWMPHorde.Sync
             /// Flushed by <see cref="TryFlushPendingLights"/> once the world is ready.
             /// </summary>
             public readonly List<LightStateMessage> PendingLights = new List<LightStateMessage>(32);
+            public readonly Dictionary<Item, float> LightEmpExpiry = new Dictionary<Item, float>();
             /// <summary>Generator states for a generator not in this world yet (a location not spawned here).</summary>
             public readonly List<GeneratorState> PendingGenerators = new List<GeneratorState>(8);
             public readonly List<float> PendingGeneratorAt = new List<float>(8);

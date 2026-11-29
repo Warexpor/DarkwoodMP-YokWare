@@ -21,6 +21,7 @@ namespace DWMPHorde.Networking
             On(NetMessageType.EntityDespawn, EntityDespawnMessage.Deserialize, m => WorldObjectSendHandlers.HandleEntityDespawn(m));
             On(NetMessageType.ContainerItem, ContainerItemMessage.Deserialize, m => ContainerLootHandlers.HandleContainerItem(m));
             On(NetMessageType.BarricadeEvent, BarricadeEventMessage.Deserialize, m => BarricadeHandlers.HandleBarricadeEvent(m));
+            On(NetMessageType.NightmareLocationMutation, NightmareLocationMutationMessage.Deserialize, Patches.NightmareLocationMutations.Receive);
             On(NetMessageType.WorkbenchLevel, WorkbenchLevelMessage.Deserialize, m => JournalHandlers.HandleWorkbenchLevel(m));
             On(NetMessageType.JournalItem, JournalItemMessage.Deserialize, m => JournalHandlers.HandleJournalItem(m));
             On(NetMessageType.EntitySound, EntitySoundMessage.Deserialize, m => WorldFxHandlers.HandleEntitySound(m));

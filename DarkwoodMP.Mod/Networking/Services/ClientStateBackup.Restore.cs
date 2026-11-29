@@ -113,6 +113,9 @@ namespace DWMPHorde.Networking
             RestoreActiveEffects(data);
             RestoreLocalMapMarkers(data);
             RestoreNightTraderReputations(data);
+            if (InstalledGame.IsNightmare && data.NightmareMorningRewardDay.HasValue
+                && data.Chapter == Singleton<WorldGenerator>.Instance?.chapterID)
+                TrySetNightmareMorningReward(player, data.NightmareMorningRewardDay.Value);
             RestorePlayerFlags(data);
             RestoreHomeOven(data);
 

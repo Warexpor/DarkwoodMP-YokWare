@@ -3,10 +3,52 @@
 ## Versioning
 
 The current product line is `0.9.x`. The product version is
-**0.9.6-RO**. The current Horde wire protocol is **82**. Every install in a session
+**0.9.6-RO**. The current Horde wire protocol is **83**. Every install in a session
 needs the same DLL; the protocol is checked on join.
 
 ## 0.9.6-RO — Reoccurring Nightmare v1.1g native co-op parity
+
+### Protocol 83 Reoccurring Nightmare co-op parity pass
+
+- **Chapter 2 handoff and world identity:** Clients transitioning to Chapter 2
+  now hold their reserved slots and wait for the host's generated Chapter 2
+  world package before resuming gameplay instead of generating divergent local
+  maps offline (`ChapterProgressionPatches`, `ChapterCommitHandshake`,
+  `ChapterSessionResume`, `WorldSaveShareService.SlotCommit`).
+- **Authoritative doors, windows, locks, and location mutations:** Host bulk
+  door snapshots now send pristine and modified RN health, door type, barrier,
+  and lock state (`BarricadeNetHandlers.Bulk`, `BarricadeNetHandlers`). Added
+  host-authoritative `NightmareLocationMutation` (183) replication for
+  `Location.initializeLocation`, `Location.enter`, and `Padlock.Start` spawns,
+  removals, activation toggles, and fixture refreshes
+  (`NightmareLocationMutationPatch`, `NightmareWorldStartupRngPatch`).
+- **Remote trade capacity and key follow-ups:** Host trade commit now
+  preflights actual trader stock capacity (including Mutator 10 limits) before
+  mutating stock, and defers RN key-conversion consequences until the host
+  commit receipt (`TradeCommit`, `TradeSyncPatches`).
+- **Combat, melee, and lingering fires:** Remote melee hits now report true
+  flaming-sensor and multi-contact state, with host-authoritative pitchfork pin
+  (`NightmareMeleePin`, 181) and shovel follow-ups (`ClientCombatPatches`,
+  `CombatAttackNetHandlers`). Homemade Flamethrower impacts now resolve
+  lingering campfires on the host and replicate them via `NightmareFloorFire`
+  (182) (`NightmareFloorFire`, `FlameOriginPatches`,
+  `NightmareCombatUtilityPatches`).
+- **EMP lights, Kamikaze spores, and generators:** `LightStateMessage` now
+  carries temporary EMP blackout duration separately from manual switch state so
+  Moth and shadow outages recover cleanly (`DoorSyncPatches`,
+  `WorldPhysicsSyncService.Lights`). Kamikaze poison spores follow the native
+  animation frame with scene-scoped delivery (`NightmareCombatUtilityPatches`).
+  In Reoccurring Nightmare co-op, Electrician fuel savings scope to living players
+  at the generator's hideout (`GeneratorSkillPatch`).
+- **Split-hideout night events, ambushes, and dawn rewards:** Night event
+  anchoring scopes rolls across occupied hideouts (`NightmareNightEventAnchorPatch`),
+  Hunter's Cottage ambient world mutations run authoritatively for remote
+  visitors, and the Talking Tree burning midnight ambush routes both the
+  immediate Tanks and the delayed backer Swamper to an eligible overworld peer
+  when the host is unavailable (`NightmareAmbientAndAmbushPatches`). Dawn
+  rewards now apply a fallen Vigilant player's reputation and signed Survival
+  Pittance independently once per day and deliver Wolfman morning reputation to
+  living clients (`MorningRepPatch`, `CombatDeathStateNetHandlers`).
 
 ### Three-player Reoccurring Nightmare pilot verification fixes
 

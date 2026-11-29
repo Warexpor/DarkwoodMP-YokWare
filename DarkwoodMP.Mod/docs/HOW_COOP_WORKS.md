@@ -544,8 +544,10 @@ reinstall), so a returning player is not taken for a new one.
   the most players, a tie going to the host's. Each surviving player standing in
   a hideout at dawn gets their own reward (trader standing), trader there or not.
   A player away from a hideout or fallen during the night gets no survival reward.
-  In Reoccurring Nightmare, the trader instead applies a fallen player's signed
-  Survival Pittance at the hideout where the player respawns.
+  In Reoccurring Nightmare, the trader applies a fallen player's signed
+  Survival Pittance at the hideout where the player respawns, and a fallen
+  player with Vigilant still receives their trader reputation independently.
+  When the Wolfman visits at dawn, living players receive his morning standing.
 - **The morning holds until the hideout is empty, the clock does not.** One player
   walking out does not despawn the trader for the others, but the clock runs again
   for everyone from the moment the first player (host or client) walks out into the
@@ -553,7 +555,8 @@ reinstall), so a returning player is not taken for a new one.
   stops the clock) does not start it: while the party stays in hideouts and villages
   the morning stays frozen. A morning still held at dusk ends then. The trader restocks only when nobody is trading with it.
 - **Generators:** fuel is host-owned. A client's switch or refuel is a request. The
-  Electrician skill applies at the best rate any player has.
+  Electrician skill applies at the best rate any player has (in Reoccurring
+  Nightmare co-op, scoped to living players at that generator's hideout).
 - **Village nights (co-op only).** Vanilla never needed this: friendly villagers go
   home between the "night is coming" warning and morning. They leave only while
   nobody sees them, and all come back at once at daybreak, seen or not (the daybreak

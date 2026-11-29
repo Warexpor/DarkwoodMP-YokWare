@@ -106,15 +106,22 @@ namespace DWMPHorde.Patches
                     continue;
 
                 NPC trader = HostAwayMorning.MorningTrader;
+                NPC wolf = HostAwayMorning.MorningWolf;
                 bool traderRep = trader != null && flags != null && !flags.isFlagTrue("talkingTree_burnt");
                 bool vigilant = InstalledGame.IsNightmare && proxy.RemoteSkills.Contains("vigilant");
                 int repGain = 0;
-                if (traderRep && (!fallen || vigilant))
-                    repGain = MorningRewardTable.ReputationFor(loc);
-                else if (InstalledGame.IsNightmare && day == 1 && !fallen && trader != null
-                    && trader.name.IndexOf("wolf", System.StringComparison.OrdinalIgnoreCase) >= 0)
+                string traderName = string.Empty;
+                if (traderRep)
+                {
+                    if (!fallen || vigilant)
+                        repGain = MorningRewardTable.ReputationFor(loc);
+                    traderName = trader.name;
+                }
+                else if (InstalledGame.IsNightmare && !fallen && wolf != null)
+                {
                     repGain = Core.currentProfile != null && (int)Core.currentProfile.difficulty > 0 ? 30 : 40;
-                string traderName = traderRep || repGain > 0 ? (trader != null ? trader.name : string.Empty) : string.Empty;
+                    traderName = wolf.name;
+                }
                 var msg = new MorningRewardMessage
                 {
                     Day = day,
@@ -151,6 +158,8 @@ namespace DWMPHorde.Patches
         private static Controller _frozeClock; // reset-in: ReleaseClock (called from Reset)
         /// <summary>The night trader who came this morning (null: the Wolfman came, or nobody).</summary>
         private static NPC _trader; // reset-in: Reset
+        /// <summary>The Wolfman if he visited this morning instead of the night trader.</summary>
+        private static NPC _wolf; // reset-in: Reset
 
         /// <summary>This hideout had a morning (the host's own, or one run here).</summary>
         internal static bool HadMorning(Location loc)
@@ -159,10 +168,14 @@ namespace DWMPHorde.Patches
         /// <summary>The night trader who came this morning, wherever he went.</summary>
         internal static NPC MorningTrader => _trader != null ? _trader : null;
 
+        /// <summary>The Wolfman who came this morning, wherever he went.</summary>
+        internal static NPC MorningWolf => _wolf != null ? _wolf : null;
+
         internal static void TryRun(LanNetworkManager net, Controller ctrl)
         {
             _extra.Clear();
             _trader = null;
+            _wolf = null;
             Player host = Player.Instance;
             Location hostLoc = host != null && host.whereAmI != null ? host.whereAmI.bigLocation : null;
             // Vanilla ran it where the host stands when that is a hideout (isAfterNight set).
@@ -202,6 +215,8 @@ namespace DWMPHorde.Patches
                 MoveVisitor(_hostHome, visited);
             if (visited != null && visited.trader != null)
                 _trader = visited.trader.GetComponent<NPC>();
+            if (visited != null && visited.wolf != null)
+                _wolf = visited.wolf.GetComponent<NPC>();
         }
 
         internal static Location PeerHome(RemotePlayerProxy proxy, bool fallen)
@@ -321,6 +336,7 @@ namespace DWMPHorde.Patches
             _extra.Clear();
             _hostHome = null;
             _trader = null;
+            _wolf = null;
             ReleaseClock();
         }
 
@@ -330,6 +346,7 @@ namespace DWMPHorde.Patches
             _extra.Clear();
             _hostHome = null;
             _trader = null;
+            _wolf = null;
             ReleaseClock();
         }
 

@@ -10,6 +10,8 @@ namespace DWMPHorde.Patches
         public int PlayerId;
         /// <summary>Shot by this machine's own player (its flamethrower), not a copy of someone else's fire.</summary>
         public bool LocalShot;
+        public bool HostImpactOnly;
+        public string WeaponType;
     }
 
     /// <summary>
@@ -103,6 +105,8 @@ namespace DWMPHorde.Patches
                     o = flames[i].gameObject.AddComponent<FlameOrigin>();
                 o.PlayerId = FlameOriginContext.Spawning;
                 o.LocalShot = FlameOriginContext.SpawningLocalShot;
+                if (o.LocalShot)
+                    o.WeaponType = Player.Instance?.currentItem?.type;
             }
         }
     }

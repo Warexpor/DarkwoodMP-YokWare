@@ -272,8 +272,7 @@ namespace DWMPHorde.Patches
             Core.loadedGame = false;
             Core.coreStarted = false;
             Core.loadingGame = false;
-            if (loadChapterSave)
-                Core.doLoadChapterSave = true;
+            Core.doLoadChapterSave = loadChapterSave;
             // New world: a night death from the old one must not skip this world's morning
             // reward even when no network session was up to run the registry reset.
             DeathStateTracker.ResetSession();

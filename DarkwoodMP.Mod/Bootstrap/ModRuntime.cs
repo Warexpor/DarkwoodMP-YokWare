@@ -116,6 +116,9 @@ namespace DWMPHorde
 
                 ModLog.Init(Log);
                 InstalledGame.Identify();
+#if PILOT
+                TestPilot.ApplySilentMode();
+#endif
             }
             catch (System.Exception ex)
             {
@@ -253,6 +256,10 @@ namespace DWMPHorde
             NetworkResetRegistry.Register(GasolineTrailSpawnPatch.Reset);
             NetworkResetRegistry.Register(FastProjectileSweepPatch.Reset);
             NetworkResetRegistry.Register(TradeSyncAcceptPatch.Reset);
+            NetworkResetRegistry.Register(NightmareMeleeContact.ResetPin);
+            NetworkResetRegistry.Register(NightmareFloorFire.Reset);
+            NetworkResetRegistry.Register(NightmareNightEventAnchorPatch.Reset);
+            NetworkResetRegistry.Register(NightmareLocationMutations.Reset);
             NetworkResetRegistry.Register(NightmareTradeOpenPatch.Reset);
             NetworkResetRegistry.Register(ClientSaveBridge.Reset);
             NetworkResetRegistry.Register(DroppedItemIdentifier.ClearRegistry);

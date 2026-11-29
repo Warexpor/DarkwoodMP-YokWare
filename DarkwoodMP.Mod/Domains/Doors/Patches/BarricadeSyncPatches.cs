@@ -66,7 +66,8 @@ namespace DWMPHorde.Patches
         }
 
         /// <summary>Host late-join: Destroyed for boards removed this session (door=0 / window=1).</summary>
-        internal static int SendRemovedBoardsTo(LanNetworkManager net, int targetPlayerId, byte isWindow, int maxSend)
+        internal static int SendRemovedBoardsTo(LanNetworkManager net, int targetPlayerId, byte isWindow, int maxSend,
+            HashSet<string> currentBoards = null)
         {
             if (net == null || net.Role != NetworkRole.Host || maxSend <= 0) return 0;
             if (_removedBoards.Count == 0) return 0;
@@ -77,6 +78,7 @@ namespace DWMPHorde.Patches
                 if (kv.Value != isWindow) continue;
                 // id = "x_y_z|w"
                 string id = kv.Key;
+                if (currentBoards?.Contains(id) == true) continue;
                 int pipe = id.LastIndexOf('|');
                 if (pipe <= 0) continue;
                 string[] parts = id.Substring(0, pipe).Split('_');

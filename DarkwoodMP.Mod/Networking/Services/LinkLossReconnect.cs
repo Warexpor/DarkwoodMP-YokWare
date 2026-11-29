@@ -79,6 +79,8 @@ namespace DWMPHorde.Networking
         {
             if (_role != NetworkRole.Client || _suppressHostMigration || _migrationInProgress)
                 return false;
+            if (Sync.ChapterSessionResume.AwaitingAuthoritativeChapter > 0)
+                return false;
             // Duplicate loss signals (SNS fail + lobby update) while the window runs.
             if (_linkLossUntil > 0f)
                 return true;

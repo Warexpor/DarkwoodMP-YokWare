@@ -58,6 +58,7 @@ namespace DWMPHorde.Networking
         public bool? NightmareNightShadows;
         public int? NightmareSyringeProgress;
         public int? NightmareShadowHint;
+        public int? NightmareMorningRewardDay;
         public float Saturation;
         public bool FedToday;
         public int LastTimeAte;

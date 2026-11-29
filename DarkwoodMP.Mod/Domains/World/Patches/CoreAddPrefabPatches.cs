@@ -52,6 +52,8 @@ namespace DWMPHorde.Patches
             GasolineTrailObjectSpawnPatch.OnAddPrefab(__result, __0, __1);
             ExplosionObjectSpawnSyncPatch.OnAddPrefab(__result, __0, __1, __2);
             ScriptedSpawnSync.OnAddPrefab(__result, __0);
+            if (NightmareLocationMutations.Current != null && __0 != null)
+                NightmareLocationMutations.CapturePrefab(__result, ScriptedSpawnSync.PathOf(__0.name));
             AddPrefabRecordPathPatch.OnAddPrefabObject(__result, __0);
             DefenderAttackContext.NoteSpawned(__result);
         }

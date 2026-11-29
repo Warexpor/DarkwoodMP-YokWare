@@ -170,9 +170,6 @@ namespace DWMPHorde.Networking
             var swap = new SlotSwap(profDir, set, keepNativeWorld: reuseWorld);
             if (!swap.TryStageAndSwap(out error))
                 return false;
-            // The host's world from here on (until a load builds a chapter of its own again).
-            Patches.ClientChapterWorld.GeneratedLocally = false;
-
             GameProfile prevCurrent = Core.currentProfile;
             ProfileSnapshot prevProfile = ProfileSnapshot.Capture(profileId);
             try
@@ -220,6 +217,7 @@ namespace DWMPHorde.Networking
 
             // Commit point: index and files agree. Everything after is metadata.
             swap.Commit();
+            Patches.ClientChapterWorld.GeneratedLocally = false;
 
             try
             {

@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using System.Reflection.Emit;
 using DWMPHorde.Networking;
 using DWMPHorde.Sync;
 using HarmonyLib;
@@ -43,6 +45,7 @@ namespace DWMPHorde.Patches
             _sold = System.Array.Empty<TradeEntry>();
             _repBefore = 0;
             Accepting = false;
+            TradeCommit.Reset();
         }
 
         // Finalizer (not Postfix): a throw in acceptTrade would leave the flag set and the next
@@ -112,6 +115,8 @@ namespace DWMPHorde.Patches
 
             if (!buyTrayEmpty || !sellTrayEmpty)
                 return;
+            if (_bought.Length == 0 && _sold.Length == 0)
+                return;
 
             // Renew dialog lock so host auth check survives long trade sessions (>90s lease).
             var net = ModRuntime.Network;
@@ -128,6 +133,35 @@ namespace DWMPHorde.Patches
                 TradeInventorySync.BroadcastNpcInventory(__instance.npc);
             else if (net is LanNetworkManager lan)
                 TradeCommit.SendFromClient(lan, __instance.npc, _bought, _sold, __instance.npc.reputation - _repBefore);
+        }
+    }
+
+    [HarmonyPatch(typeof(DialogueWindow), nameof(DialogueWindow.acceptTrade))]
+    internal static class NightmareTradeConsequencesPatch
+    {
+        private static bool Prepare() => InstalledGame.NightmareCoopEnabled;
+
+        private static bool AwaitHostTradeReceipt() => NetGuard.Connected(out var net)
+            && net.Role == NetworkRole.Client && !LanNetworkManager.IsApplyingRemoteState;
+
+        private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions, ILGenerator il)
+        {
+            var code = new List<CodeInstruction>(instructions);
+            var display = AccessTools.Method(typeof(DialogueWindow), nameof(DialogueWindow.displayTraderMessage));
+            int accepted = code.FindIndex(op => op.opcode == OpCodes.Ldstr && Equals(op.operand, "_acceptedTrade"));
+            int exit = code.FindLastIndex(op => op.opcode == OpCodes.Ret);
+            if (accepted < 0 || accepted + 1 >= exit || !code[accepted + 1].Calls(display))
+                throw new InvalidOperationException("Nightmare acceptTrade result hook did not match v1.1g.");
+
+            var done = il.DefineLabel();
+            code[exit].labels.Add(done);
+            var waitForHost = AccessTools.Method(typeof(NightmareTradeConsequencesPatch), nameof(AwaitHostTradeReceipt));
+            code.InsertRange(accepted + 2, new[]
+            {
+                new CodeInstruction(OpCodes.Call, waitForHost),
+                new CodeInstruction(OpCodes.Brtrue, done)
+            });
+            return code;
         }
     }
 

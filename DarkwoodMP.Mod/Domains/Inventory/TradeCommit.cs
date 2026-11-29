@@ -25,6 +25,27 @@ namespace DWMPHorde.Patches
     /// </summary>
     internal static class TradeCommit
     {
+        private const string PassageKey = "key_act1_biom3";
+        private const string BrotherKey = "key_village_brother_key_01";
+        private const byte PassageJournalKey = 1;
+        private const byte BrotherJournalKey = 2;
+        private static readonly Dictionary<string, TradeCommitMessage> PendingNightmareTrades = new(); // reset-in: Reset
+        private static readonly Dictionary<(int, string), TradeCommitMessage> NightmareTradeReceipts = new(); // reset-in: Reset
+
+        internal static void Reset()
+        {
+            PendingNightmareTrades.Clear();
+            NightmareTradeReceipts.Clear();
+        }
+
+        private sealed class SalePlacement
+        {
+            public int Slot;
+            public int Amount;
+            public InvItemClass Item;
+            public bool Stack;
+        }
+
         internal static TradeEntry[] Capture(Inventory tray)
         {
             if (tray == null)
@@ -69,6 +90,12 @@ namespace DWMPHorde.Patches
                 Bought = bought,
                 Sold = sold
             };
+            if (InstalledGame.IsNightmare)
+            {
+                msg.RequestId = System.Guid.NewGuid().ToString("N");
+                PendingNightmareTrades.Add(msg.RequestId, msg);
+                PeerItemPresence.SendFullLocalInventory();
+            }
             net.Send(NetMessageType.TradeCommit, w => msg.Serialize(w), DeliveryMethod.ReliableOrdered);
             ModRuntime.LegacyInfo($"[TradeSync] trade → host '{npc.name}' bought={bought.Length} sold={sold.Length} standing {repDelta:+0;-0;0}");
         }
@@ -77,6 +104,8 @@ namespace DWMPHorde.Patches
         {
             if (net.Role == NetworkRole.Host)
                 HostApply(net, msg);
+            else if (InstalledGame.IsNightmare)
+                ApplyNightmareTradeReceipt(msg);
             else if (msg.Denied)
                 ClientUndo(msg);
         }
@@ -86,6 +115,17 @@ namespace DWMPHorde.Patches
             int sender = net.CurrentReceivePlayerId;
             if (sender <= 0 || string.IsNullOrEmpty(msg.NpcName))
                 return;
+            bool nightmare = InstalledGame.IsNightmare;
+            if (nightmare)
+            {
+                if (msg.Denied || !System.Guid.TryParseExact(msg.RequestId, "N", out _) || msg.JournalKeys != 0)
+                    return;
+                if (NightmareTradeReceipts.TryGetValue((sender, msg.RequestId), out var receipt))
+                {
+                    net.SendToPlayer(sender, NetMessageType.TradeCommit, w => receipt.Serialize(w), DeliveryMethod.ReliableOrdered);
+                    return;
+                }
+            }
             // Each hideout's morning trader is "nightTrader": the one at the sender's spot.
             var trader = new NpcRef
             {
@@ -99,12 +139,19 @@ namespace DWMPHorde.Patches
                 msg.NpcName, msg.InDream, trader.Pos, TradeInventorySync.SameTraderRadius, wake: false);
             Inventory stock = npc != null ? npc.inventory : null;
             string why = null;
+            int[] reserved = null;
+            List<SalePlacement> salePlan = null;
             if (stock == null)
                 why = "trader not found";
             else if (!DialogMirror.HostInTalk(NpcRef.Of(npc), sender))
                 why = "not in a talk with it";
-            else if (!StockHas(stock, msg.Bought))
+            else if (!StockHas(stock, msg.Bought, out reserved))
                 why = "stock lacks the purchase";
+            else if (nightmare && net.GetOrCreateState(sender).LastLight is PlayerLightStateMessage light
+                && light.LightOn && light.HasLightEmitter && System.Array.Exists(msg.Sold, item => item.Type == "torch"))
+                why = "the trader refuses a lit torch";
+            else if (nightmare && !TryPlanNightmareSales(stock, reserved, msg.Sold, out salePlan))
+                why = "no room in the trader's stock";
 
             bool sharedRep = !ReputationSyncUtil.IsPerPlayerReputationNpcName(msg.NpcName);
             Flags flags = Singleton<Flags>.Instance;
@@ -115,9 +162,8 @@ namespace DWMPHorde.Patches
             if (why != null)
             {
                 ModRuntime.LegacyInfo($"[TradeSync] refused p{sender}'s trade with '{msg.NpcName}': {why}");
-                var deny = msg;
-                deny.Denied = true;
-                net.SendToPlayer(sender, NetMessageType.TradeCommit, w => deny.Serialize(w), DeliveryMethod.ReliableOrdered);
+                msg.Denied = true;
+                SendTradeReceipt(net, sender, msg);
                 if (npc != null)
                 {
                     var truth = TradeInventorySync.BuildMessage(npc);
@@ -132,13 +178,13 @@ namespace DWMPHorde.Patches
                 return;
             }
 
-            for (int i = 0; i < msg.Bought.Length; i++)
+            if (nightmare)
             {
-                RemoveFrom(stock, msg.Bought[i]);
-                if (InstalledGame.IsNightmare)
+                ApplyNightmareStockChange(stock, reserved, salePlan);
+                var bag = PeerItemPresence.CopyOf(sender);
+                if (bag != null)
                 {
-                    string boughtType = msg.Bought[i].Type;
-                    if (boughtType == "map_bio3" && string.Equals(msg.NpcName, "piotrek", System.StringComparison.OrdinalIgnoreCase))
+                    if (bag.ContainsKey("map_bio3") && npc.name == "piotrek")
                     {
                         Character ch = npc.GetComponent<Character>();
                         if (ch != null)
@@ -147,15 +193,20 @@ namespace DWMPHorde.Patches
                             ch.maxHealth = 2f;
                         }
                     }
-                    else if (boughtType == "key_act1_biom3" || boughtType == "key_village_brother_key_01")
-                    {
-                        Journal j = Singleton<UI>.Instance?.journal;
-                        if (j != null && (j.keysDict == null || !j.keysDict.ContainsKey(boughtType)))
-                            Player.Instance?.Inventory?.addJournalItem(boughtType, showImmediately: false);
-                    }
+                    if (bag.ContainsKey(PassageKey))
+                        msg.JournalKeys |= PassageJournalKey;
+                    if (bag.ContainsKey(BrotherKey))
+                        msg.JournalKeys |= BrotherJournalKey;
                 }
+                SendTradeReceipt(net, sender, msg);
+                ApplyNightmareJournalKeys(msg.JournalKeys, consume: false);
             }
-            for (int i = 0; i < msg.Sold.Length; i++)
+            else
+            {
+                for (int i = 0; i < msg.Bought.Length; i++)
+                    RemoveFrom(stock, msg.Bought[i]);
+            }
+            for (int i = 0; !nightmare && i < msg.Sold.Length; i++)
             {
                 InvSlot slot = stock.getNextFreeSlot();
                 // The seller's copy of the stock had room; the host's is full (bought-back goods,
@@ -196,9 +247,52 @@ namespace DWMPHorde.Patches
             ModRuntime.LegacyInfo($"[TradeSync] applied p{sender}'s trade with '{msg.NpcName}'");
         }
 
-        private static bool StockHas(Inventory stock, TradeEntry[] wanted)
+        private static void SendTradeReceipt(LanNetworkManager net, int sender, TradeCommitMessage receipt)
         {
-            var reserved = new int[stock.slots.Count];
+            if (InstalledGame.IsNightmare)
+            {
+                receipt.Bought = null;
+                receipt.Sold = null;
+                NightmareTradeReceipts[(sender, receipt.RequestId)] = receipt;
+            }
+            net.SendToPlayer(sender, NetMessageType.TradeCommit, w => receipt.Serialize(w), DeliveryMethod.ReliableOrdered);
+        }
+
+        private static void ApplyNightmareTradeReceipt(TradeCommitMessage receipt)
+        {
+            if (string.IsNullOrEmpty(receipt.RequestId)
+                || !PendingNightmareTrades.TryGetValue(receipt.RequestId, out var pending))
+                return;
+            PendingNightmareTrades.Remove(receipt.RequestId);
+            if (receipt.Denied)
+                ClientUndo(pending);
+            else
+                ApplyNightmareJournalKeys(receipt.JournalKeys, consume: true);
+        }
+
+        private static void ApplyNightmareJournalKeys(byte keys, bool consume)
+        {
+            if ((keys & PassageJournalKey) != 0)
+                ApplyNightmareJournalKey(PassageKey, consume);
+            if ((keys & BrotherJournalKey) != 0)
+                ApplyNightmareJournalKey(BrotherKey, consume);
+        }
+
+        private static void ApplyNightmareJournalKey(string key, bool consume)
+        {
+            Inventory bag = Player.Instance?.Inventory;
+            Journal journal = Singleton<UI>.Instance?.journal;
+            if (bag == null || journal == null || (consume && bag.getItemInPlayer(key) == null))
+                return;
+            if (journal.keysDict == null || !journal.keysDict.ContainsKey(key))
+                bag.addJournalItem(key, showImmediately: consume);
+            if (consume)
+                bag.removeItemAmountFromPlayer(key, 1);
+        }
+
+        private static bool StockHas(Inventory stock, TradeEntry[] wanted, out int[] reserved)
+        {
+            reserved = new int[stock.slots.Count];
             for (int i = 0; i < wanted.Length; i++)
             {
                 TradeEntry entry = wanted[i];
@@ -221,6 +315,85 @@ namespace DWMPHorde.Patches
                     return false;
             }
             return true;
+        }
+
+        private static bool TryPlanNightmareSales(Inventory stock, int[] bought, TradeEntry[] sold,
+            out List<SalePlacement> placements)
+        {
+            placements = new List<SalePlacement>(sold.Length);
+            var counts = new int[bought.Length];
+            var definitions = new InvItem[bought.Length];
+            for (int i = 0; i < counts.Length; i++)
+            {
+                InvItemClass current = stock.slots[i].invItem;
+                if (InvItemClass.isNull(current))
+                    continue;
+                counts[i] = Mathf.Max(1, current.amount) - bought[i];
+                definitions[i] = current.baseClass;
+            }
+
+            foreach (TradeEntry entry in sold)
+            {
+                InvItem definition = Singleton<ItemsDatabase>.Instance?.getItem(entry.IsRecipe ? "recipe" : entry.Type,
+                    instantiate: false);
+                if (definition == null || entry.Count <= 0 || (!definition.stackable && entry.Count != 1))
+                    return false;
+                InvItemClass item = Create(new InvSlot(), entry);
+                if (InvItemClass.isNull(item))
+                    return false;
+
+                int remaining = entry.Count;
+                for (int i = 0; definition.stackable && i < counts.Length && remaining > 0; i++)
+                {
+                    InvItem target = definitions[i];
+                    if (counts[i] <= 0 || target == null || !target.stackable || target.type != definition.type)
+                        continue;
+                    int amount = Mathf.Min(remaining, target.maxAmount - counts[i]);
+                    if (amount <= 0)
+                        continue;
+                    placements.Add(new SalePlacement { Slot = i, Item = item, Amount = amount, Stack = true });
+                    counts[i] += amount;
+                    remaining -= amount;
+                }
+                if (remaining == 0)
+                    continue;
+                int free = System.Array.IndexOf(counts, 0);
+                if (free < 0)
+                    return false;
+                placements.Add(new SalePlacement { Slot = free, Item = item, Amount = remaining });
+                counts[free] = remaining;
+                definitions[free] = definition;
+            }
+            return true;
+        }
+
+        private static void ApplyNightmareStockChange(Inventory stock, int[] bought, List<SalePlacement> sales)
+        {
+            for (int i = 0; i < bought.Length; i++)
+            {
+                if (bought[i] == 0)
+                    continue;
+                InvSlot slot = stock.slots[i];
+                if (bought[i] >= slot.invItem.amount)
+                    slot.removeItem();
+                else
+                    slot.invItem.amount -= bought[i];
+            }
+            foreach (SalePlacement sale in sales)
+            {
+                InvSlot slot = stock.slots[sale.Slot];
+                if (sale.Stack)
+                {
+                    slot.invItem.durability = InvItemClass.getStackedDurability(slot.invItem, sale.Item, sale.Amount);
+                    slot.invItem.amount += sale.Amount;
+                }
+                else
+                {
+                    slot.invItem = sale.Item;
+                    sale.Item.amount = sale.Amount;
+                    sale.Item.initialize(slot);
+                }
+            }
         }
 
         private static bool Matches(InvItemClass item, TradeEntry entry, int pass)

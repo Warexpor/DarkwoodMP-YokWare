@@ -40,6 +40,12 @@ namespace DWMPHorde.Patches
             if (net.Role == NetworkRole.Host || Player.Instance == null)
                 return;
             if (InstalledGame.IsNightmare && net.CurrentReceivePlayerId == net.HostPlayerId
+                && msg.Method?.StartsWith(NightmareNightEventAnchorPatch.CueText, System.StringComparison.Ordinal) == true)
+            {
+                Player.Instance.displayMessage(msg.Method.Substring(NightmareNightEventAnchorPatch.CueText.Length));
+                return;
+            }
+            if (InstalledGame.IsNightmare && net.CurrentReceivePlayerId == net.HostPlayerId
                 && msg.Method?.StartsWith(NightmareContainerOpenPatch.MessagePrefix, System.StringComparison.Ordinal) == true)
             {
                 Player.Instance.displayMessage(msg.Method.Substring(NightmareContainerOpenPatch.MessagePrefix.Length));
@@ -67,6 +73,14 @@ namespace DWMPHorde.Patches
             }
             switch (msg.Method)
             {
+                case NightmareNightEventAnchorPatch.BrightenCue:
+                case NightmareNightEventAnchorPatch.ClearCue:
+                    if (InstalledGame.IsNightmare && net.CurrentReceivePlayerId == net.HostPlayerId)
+                    {
+                        bool flash = msg.Method == NightmareNightEventAnchorPatch.BrightenCue;
+                        Singleton<UI>.Instance?.tweenBlackScreenTop(flash ? Color.white : Color.clear, flash ? 5f : 1f);
+                    }
+                    break;
                 case NightmareLocationEnterPatch.DrainTableLegs:
                     if (InstalledGame.IsNightmare && net.CurrentReceivePlayerId == net.HostPlayerId)
                         Player.Instance.special_drainAllTableLegDurability();

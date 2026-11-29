@@ -128,6 +128,7 @@ namespace DWMPHorde.Networking
             Core.mainMenu = false;
             Core.loadingGame = true;
             Core.loadedGame = true;
+            Core.doLoadChapterSave = false;
             Time.timeScale = 1f;
 
             if (Singleton<MainMenu>.Instance != null)

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Text;
 using DWMPHorde.Config;
 using DWMPHorde.Logging;
@@ -24,6 +25,8 @@ namespace DWMPHorde.Sync
     {
         private static readonly string Mode = (Environment.GetEnvironmentVariable("DWMP_PILOT") ?? "").Trim(); // process-scoped: read once at start
         internal static bool Active => Mode.Length > 0;
+        private static readonly bool Silent = Active && Environment.GetEnvironmentVariable("DWMP_PILOT_SILENT") == "1";
+        private static float _nextHideAt; // process-scoped: Unity can recreate its window during a run
         internal static bool ForceNightmareDailyRoll { get; private set; }
         private static Queue<float> _darkDayRolls; // process-scoped: set only during rndark and cleared in finally
         internal static float? NextDarkDayRoll() => _darkDayRolls?.Count > 0 ? _darkDayRolls.Dequeue() : (float?)null;
@@ -116,6 +119,7 @@ namespace DWMPHorde.Sync
                 return;
             try
             {
+                ApplySilentMode();
                 AttachTracers();
                 Step(net);
             }
@@ -124,6 +128,53 @@ namespace DWMPHorde.Sync
                 Out("pilot error: " + ex.GetType().Name + ": " + ex.Message);
                 _nextStepAt = Time.realtimeSinceStartup + 2f;
             }
+        }
+
+        internal static void ApplySilentMode()
+        {
+            if (!Silent)
+                return;
+
+            AudioListener.volume = 0f;
+            Application.runInBackground = true;
+            if (Application.platform != RuntimePlatform.WindowsPlayer || Time.realtimeSinceStartup < _nextHideAt)
+                return;
+
+            _nextHideAt = Time.realtimeSinceStartup + 0.25f;
+            PilotWindows.HideProcessWindows();
+        }
+
+        private static class PilotWindows
+        {
+            private static readonly uint ProcessId = GetCurrentProcessId();
+            private static readonly EnumWindowsCallback HideWindow = HideIfOwned;
+
+            internal static void HideProcessWindows() => EnumWindows(HideWindow, IntPtr.Zero);
+
+            private static bool HideIfOwned(IntPtr window, IntPtr unused)
+            {
+                GetWindowThreadProcessId(window, out uint owner);
+                if (owner == ProcessId && IsWindowVisible(window))
+                    ShowWindowAsync(window, 0);
+                return true;
+            }
+
+            private delegate bool EnumWindowsCallback(IntPtr window, IntPtr data);
+
+            [DllImport("kernel32.dll")]
+            private static extern uint GetCurrentProcessId();
+
+            [DllImport("user32.dll")]
+            private static extern bool EnumWindows(EnumWindowsCallback callback, IntPtr data);
+
+            [DllImport("user32.dll")]
+            private static extern uint GetWindowThreadProcessId(IntPtr window, out uint processId);
+
+            [DllImport("user32.dll")]
+            private static extern bool IsWindowVisible(IntPtr window);
+
+            [DllImport("user32.dll")]
+            private static extern bool ShowWindowAsync(IntPtr window, int command);
         }
 
         private static Character _watch; // process-scoped: test pilot, ends on its own timer

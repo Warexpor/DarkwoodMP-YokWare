@@ -11,6 +11,9 @@ namespace DWMPHorde.Networking
         public string ItemType;
         /// <summary>Toggled by hand (Item.switchMe): vanilla played the switch click first.</summary>
         public bool Switched;
+        /// <summary>Positive is a temporary EMP, negative clears it, zero is a switch update.</summary>
+        public float EmpSeconds;
+        internal float PendingEmpExpiry { get; set; }
 
         public void Serialize(NetWriter w)
         {
@@ -19,6 +22,7 @@ namespace DWMPHorde.Networking
             w.Put(ItemName ?? string.Empty);
             w.Put(ItemType ?? string.Empty);
             w.Put(Switched);
+            w.Put(EmpSeconds);
         }
 
         public static LightStateMessage Deserialize(NetReader r) => new LightStateMessage
@@ -29,7 +33,8 @@ namespace DWMPHorde.Networking
             IsOn = r.GetBool(),
             ItemName = r.GetString(),
             ItemType = r.GetString(),
-            Switched = r.GetBool()
+            Switched = r.GetBool(),
+            EmpSeconds = r.GetFloat()
         };
     }
 

@@ -24,6 +24,7 @@ namespace DWMPHorde.Sync
         private static bool _steam;
         private static ulong _steamLobbyId;
         private static Dictionary<string, int> _hostRoster;
+        private static int _authoritativeChapter; // reset-in: Reset
 
         public static bool IsPending => _pending;
         public static bool WasHost => _wasHost;
@@ -33,6 +34,7 @@ namespace DWMPHorde.Sync
         public static bool WasSteam => _steam;
         /// <summary>Steam host: stay in the lobby through the scene load so clients can rejoin its id.</summary>
         public static bool KeepSteamLobbyOnStop => _pending && _wasHost && _steam;
+        internal static int AwaitingAuthoritativeChapter => _authoritativeChapter;
 
         public static void Reset()
         {
@@ -51,6 +53,34 @@ namespace DWMPHorde.Sync
             _steam = false;
             _steamLobbyId = 0;
             _hostRoster = null;
+            _authoritativeChapter = 0;
+        }
+
+        internal static void ReconnectForAuthoritativeChapter(LanNetworkManager net, int chapterId)
+        {
+            Controller controller = Singleton<Controller>.Instance;
+            if (controller == null)
+                return;
+            CaptureForResume(net);
+            if (!_pending)
+                return;
+
+            // Keep the old chapter and personal backup until the generated host world arrives.
+            net.StopNetwork();
+            _authoritativeChapter = chapterId;
+            Patches.ChapterWaitScreen.Hold();
+            net.StatusText = "Waiting for the host's Chapter " + chapterId + " world…";
+            controller.Invoke(delegate
+            {
+                if (_authoritativeChapter == chapterId && net.Role == NetworkRole.Offline)
+                    ExecuteResume();
+            }, 2f, timeScaleDependent: false);
+            controller.Invoke(delegate
+            {
+                if (_authoritativeChapter == chapterId && !Patches.ChapterTransitionHelpers.ChapterShareExpected)
+                    Patches.ChapterTransitionHelpers.ClientLeaveSessionNow(
+                        WorldSharePolicy.FormatShareFailure("the host's generated chapter was never ready"));
+            }, 180f, timeScaleDependent: false);
         }
 
         /// <summary>
@@ -138,10 +168,11 @@ namespace DWMPHorde.Sync
             if (scene.name != null
                 && scene.name.StartsWith("chapter", System.StringComparison.OrdinalIgnoreCase))
             {
+                _authoritativeChapter = 0;
                 // Do NOT ConnectToHost here — save load runs AFTER sceneLoaded.
                 var go = new GameObject("DWMP_ChapterResume");
                 Object.DontDestroyOnLoad(go);
-                go.AddComponent<ChapterResumeRunner>().Begin(_wasHost);
+                go.AddComponent<ChapterResumeRunner>().Begin(_wasHost, scene.handle);
             }
         }
 
@@ -238,10 +269,12 @@ namespace DWMPHorde.Sync
         private bool _started;
         private bool _loggedWaiting;
         private bool _loadFailed;
+        private int _sceneHandle;
 
-        public void Begin(bool wasHost)
+        public void Begin(bool wasHost, int sceneHandle)
         {
             _wasHost = wasHost;
+            _sceneHandle = sceneHandle;
             _started = true;
             _elapsed = 0f;
             _nextLogAt = LogEverySec;
@@ -267,6 +300,11 @@ namespace DWMPHorde.Sync
         private void Update()
         {
             if (!_started) return;
+            if (!ChapterSessionResume.IsPending || SceneManager.GetActiveScene().handle != _sceneHandle)
+            {
+                Destroy(gameObject);
+                return;
+            }
             _elapsed += Time.unscaledDeltaTime;
 
             if (_wasHost)
@@ -281,7 +319,7 @@ namespace DWMPHorde.Sync
             if (_elapsed < ClientMinDelaySec)
                 return;
 
-            if (ChapterSessionResume.IsLocalPlayableForCoopReconnect())
+            if (ChapterSessionResume.IsLocalPlayableForCoopReconnect() && Core.worldGenFinished())
             {
                 // A player new to this world plays its own prologue here, still offline; the
                 // session resumes once it wakes in the hideout (PersonalPrologue).
@@ -325,17 +363,14 @@ namespace DWMPHorde.Sync
                 ModLog.Event(LogCat.Session,
                     "[ChapterResume] waiting for offline load to finish before phase 3 reconnect "
                     + "(loadingGame=" + Core.loadingGame
-                    + " player=" + (Player.Instance != null)
-                    + " mainMenu=" + Core.mainMenu + ")");
+                    + " " + DescribeReadiness() + ")");
             }
             else if (_elapsed >= _nextLogAt)
             {
                 _nextLogAt = _elapsed + LogEverySec;
                 ModLog.Event(LogCat.Session,
                     "[ChapterResume] still waiting for playable… t=" + _elapsed.ToString("F0")
-                    + "s loadingGame=" + Core.loadingGame
-                    + " player=" + (Player.Instance != null)
-                    + " mainMenu=" + Core.mainMenu);
+                    + "s loadingGame=" + Core.loadingGame + " " + DescribeReadiness());
             }
 
             // SaveManager.Load NRE leaves loadingGame=true forever (see Player.log
@@ -344,7 +379,7 @@ namespace DWMPHorde.Sync
             // Only a load that died: a slow one (a busy machine, a Wine client presenting once a
             // second) was cut at a fixed 45 s while still loading, and the rest of the load ran
             // with the flag off (UniqueIDDict misses, the fresh character's home oven not found).
-            if (_loadFailed && Core.loadingGame && Player.Instance != null && !GameScreen.AtTitle)
+            if (!InstalledGame.IsNightmare && _loadFailed && Core.loadingGame && Player.Instance != null && !GameScreen.AtTitle)
             {
                 ModLog.Warn(LogCat.Session,
                     "[ChapterResume] save load failed (sav/savs) — clearing loadingGame");
@@ -353,11 +388,29 @@ namespace DWMPHorde.Sync
 
             if (_elapsed >= ClientMaxWaitSec)
             {
+                if (InstalledGame.IsNightmare)
+                {
+                    ModLog.Error(LogCat.Session, "[ChapterResume] chapter load never became playable — co-op reconnect cancelled: "
+                        + DescribeReadiness());
+                    if (ModRuntime.Network != null)
+                        ModRuntime.Network.StatusText = "Chapter load did not finish. Rejoin from the title screen.";
+                    ChapterSessionResume.Reset();
+                    Destroy(gameObject);
+                    return;
+                }
                 ModLog.Warn(LogCat.Session,
                     "[ChapterResume] timeout " + ClientMaxWaitSec
                     + "s waiting for playable — reconnecting anyway");
                 Finish();
             }
+        }
+
+        private static string DescribeReadiness()
+        {
+            Player player = Player.Instance;
+            return $"player={player != null} active={player != null && player.gameObject.activeInHierarchy} "
+                + $"generated={Core.worldGenFinished()} coreStarted={Core.coreStarted} mainMenu={Core.mainMenu} "
+                + $"chapterSave={Core.doLoadChapterSave} timeScale={Time.timeScale:F2}";
         }
 
         private void Finish()

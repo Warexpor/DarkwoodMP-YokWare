@@ -412,6 +412,8 @@ namespace DWMPHorde.Networking
         public int RepDelta;
         public TradeEntry[] Bought;
         public TradeEntry[] Sold;
+        public string RequestId;
+        public byte JournalKeys;
 
         public void Serialize(NetWriter w)
         {
@@ -424,6 +426,8 @@ namespace DWMPHorde.Networking
             w.Put(RepDelta);
             PutEntries(w, Bought);
             PutEntries(w, Sold);
+            w.Put(RequestId ?? "");
+            w.Put(JournalKeys);
         }
 
         private static void PutEntries(NetWriter w, TradeEntry[] entries)
@@ -453,7 +457,9 @@ namespace DWMPHorde.Networking
             Denied = r.GetBool(),
             RepDelta = r.GetInt(),
             Bought = GetEntries(r),
-            Sold = GetEntries(r)
+            Sold = GetEntries(r),
+            RequestId = r.GetString(),
+            JournalKeys = r.GetByte()
         };
     }
 
@@ -862,6 +868,37 @@ namespace DWMPHorde.Networking
 
         public void Serialize(NetWriter w) { w.Put(PrefabName ?? ""); w.Put(PosX); w.Put(PosY); w.Put(PosZ); w.Put(RotX); w.Put(RotY); w.Put(RotZ); }
         public static ExplosionSpawnObjectMessage Deserialize(NetReader r) => new ExplosionSpawnObjectMessage { PrefabName = r.GetString(), PosX = r.GetFloat(), PosY = r.GetFloat(), PosZ = r.GetFloat(), RotX = r.GetFloat(), RotY = r.GetFloat(), RotZ = r.GetFloat() };
+    }
+
+    public struct NightmareFloorFireMessage
+    {
+        public uint Id;
+        public int ActorId;
+        public float X, Y, Z, Scale, Remaining, Fade;
+
+        public void Serialize(NetWriter w)
+        {
+            w.Put(Id);
+            w.Put(ActorId);
+            w.Put(X);
+            w.Put(Y);
+            w.Put(Z);
+            w.Put(Scale);
+            w.Put(Remaining);
+            w.Put(Fade);
+        }
+
+        public static NightmareFloorFireMessage Deserialize(NetReader r) => new NightmareFloorFireMessage
+        {
+            Id = r.GetUInt(),
+            ActorId = r.GetInt(),
+            X = r.GetFloat(),
+            Y = r.GetFloat(),
+            Z = r.GetFloat(),
+            Scale = r.GetFloat(),
+            Remaining = r.GetFloat(),
+            Fade = r.GetFloat()
+        };
     }
 
     public struct WorkbenchLevelMessage

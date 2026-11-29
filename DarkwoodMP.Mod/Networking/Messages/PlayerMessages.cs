@@ -373,6 +373,10 @@ namespace DWMPHorde.Networking
         public string WeaponType;
         public string[] WeaponUpgrades;
         internal byte NightmareAttackFlags;
+        public uint MeleeSwingId;
+        public bool FlamingContact;
+        public byte ContactLayer;
+        public float ContactDurability;
 
         public void Serialize(NetWriter w)
         {
@@ -389,6 +393,10 @@ namespace DWMPHorde.Networking
             w.Put(WeaponType ?? "");
             Sync.InvItemUpgradeWire.Write(w, WeaponUpgrades);
             w.Put(NightmareAttackFlags);
+            w.Put(MeleeSwingId);
+            w.Put(FlamingContact);
+            w.Put(ContactLayer);
+            w.Put(ContactDurability);
         }
 
         public static PlayerAttackMessage Deserialize(NetReader r)
@@ -413,6 +421,10 @@ namespace DWMPHorde.Networking
             msg.WeaponType = r.GetString();
             msg.WeaponUpgrades = Sync.InvItemUpgradeWire.Read(r);
             msg.NightmareAttackFlags = r.GetByte();
+            msg.MeleeSwingId = r.GetUInt();
+            msg.FlamingContact = r.GetBool();
+            msg.ContactLayer = r.GetByte();
+            msg.ContactDurability = r.GetFloat();
             return msg;
         }
     }

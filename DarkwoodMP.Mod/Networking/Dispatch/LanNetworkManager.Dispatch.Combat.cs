@@ -16,6 +16,8 @@ namespace DWMPHorde.Networking
         {
             On(NetMessageType.PlayerAttack, PlayerAttackMessage.Deserialize, m => CombatAttackHandlers.HandlePlayerAttack(m));
             On(NetMessageType.NightmareHitMutator, _ => true, _ => Patches.NightmareHitMutator.Apply());
+            On(NetMessageType.NightmareMeleePin, r => r.GetUInt(), Patches.NightmareMeleeContact.ApplyPin);
+            On(NetMessageType.NightmareFloorFire, NightmareFloorFireMessage.Deserialize, Patches.NightmareFloorFire.Receive);
             On(NetMessageType.DamagePlayer, DamagePlayerMessage.Deserialize, m => CombatAttackHandlers.HandleDamagePlayer(m));
             On(NetMessageType.EnemyAttack, EnemyAttackMessage.Deserialize, m => EnemyAttackNetHandlers.HandleEnemyAttack(m));
             On(NetMessageType.EnemyHitConfirm, EnemyHitConfirmMessage.Deserialize, m => EnemyAttackNetHandlers.HandleEnemyHitConfirm(m));

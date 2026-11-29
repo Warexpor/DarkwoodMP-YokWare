@@ -32,6 +32,16 @@ namespace DWMPHorde.Networking
                 return;
             }
 
+            int awaitedChapter = ChapterSessionResume.AwaitingAuthoritativeChapter;
+            if (awaitedChapter > 0 && (msg.ChapterId != awaitedChapter
+                || !string.Equals(msg.CampaignId, CoopWorldCopyMeta.TryGetCampaignIdForCurrentProfile(),
+                    StringComparison.OrdinalIgnoreCase)))
+            {
+                ModLog.Warn(LogCat.Save, "[Chapter] Ignored a world package outside the expected campaign and chapter "
+                    + awaitedChapter);
+                return;
+            }
+
             // World package start implies host was ready (compat if HostWorldReady missed).
             _net.NoteClientHostWorldReadyFromShareBegin();
 

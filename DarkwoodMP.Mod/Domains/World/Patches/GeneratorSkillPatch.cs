@@ -14,23 +14,36 @@ namespace DWMPHorde.Patches
         private const float ElectricianModifier = 0.5f; // vanilla PlayerSkills.Electrician
         private const float NightmareElectricianModifier = 0.8f;
 
-        private static void Prefix(out float __state)
+        private static void Prefix(Generator __instance, out float __state)
         {
             __state = -1f;
             Player host = Player.Instance;
             if (host == null || !NetGuard.Host(out LanNetworkManager net))
                 return;
             float electrician = InstalledGame.IsNightmare ? NightmareElectricianModifier : ElectricianModifier;
-            float best = host.electricityModifier;
+            bool scopedNightmare = InstalledGame.IsNightmare && net.PeerCount > 0;
+            Location supplied = scopedNightmare ? AreaAt(__instance.transform) : null;
+            if (scopedNightmare && supplied == null)
+                return;
+            float best = !scopedNightmare || (host.alive && AreaAt(host.transform) == supplied)
+                ? host.electricityModifier : 1f;
             foreach (var proxy in net.GetAllProxies())
             {
-                if (proxy != null && proxy.RemoteSkills.Contains("electrician") && electrician < best)
+                if (proxy != null && proxy.RemoteSkills.Contains("electrician") && electrician < best
+                    && (!scopedNightmare || (net.IsPeerReadyForGameplay(proxy.PlayerId)
+                        && proxy.CachedCharBase?.alive == true && AreaAt(proxy.transform) == supplied)))
                     best = electrician;
             }
             if (best == host.electricityModifier)
                 return;
             __state = host.electricityModifier;
             host.electricityModifier = best;
+        }
+
+        private static Location AreaAt(UnityEngine.Transform body)
+        {
+            Location area = body.GetLocation() ?? Location.getAtPos(body.position);
+            return area?.bigLocation ?? area;
         }
 
         private static void Finalizer(float __state)

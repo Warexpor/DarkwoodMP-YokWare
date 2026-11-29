@@ -21,6 +21,8 @@ namespace DWMPHorde.Networking
         // Same-frame double delivery from ProxyDamage and collision is not a multi-pellet window.
         // Keep this debounce short enough to preserve rapid shotgun pellets.
         private readonly Dictionary<string, float> _ffDebounce = new Dictionary<string, float>();
+        private readonly HashSet<(int Player, uint Swing, int Target)> _meleeContacts = new();
+        private readonly Queue<((int Player, uint Swing, int Target) Contact, float Expiry)> _meleeContactOrder = new();
         private const float FriendlyFireDebounceSec = 0.02f;
 
         internal CombatAttackNetHandlers(LanNetworkManager net)
@@ -32,6 +34,8 @@ namespace DWMPHorde.Networking
         {
             _ffDebounce.Clear();
             _budgets.Clear();
+            _meleeContacts.Clear();
+            _meleeContactOrder.Clear();
         }
 
         /// <summary>
@@ -133,6 +137,10 @@ namespace DWMPHorde.Networking
 
             int damage = SanitizePeerDamage(msg.Damage, "HandlePlayerAttack");
             if (damage <= 0) return;
+            var contact = (playerId, msg.MeleeSwingId, target.GetInstanceID());
+            bool trackContact = InstalledGame.IsNightmare && msg.IsMelee && msg.MeleeSwingId != 0;
+            if (trackContact && !TryNoteMeleeContact(contact))
+                return;
             if (!TryConsumeBudget(playerId, damage, "HandlePlayerAttack"))
                 return;
 
@@ -145,6 +153,7 @@ namespace DWMPHorde.Networking
             Transform attackerT = attackingProxy.transform;
 
             float hpBefore = target.Health;
+            bool pinned = false;
             HostApplyGuard.Run(() =>
             {
                 // byPlayer (a player's hit: aggro, saturation, kill count) but not the bar: vanilla
@@ -154,13 +163,19 @@ namespace DWMPHorde.Networking
                 // The client's canInterrupt / normalHit, as its vanilla call had them: a quick
                 // swing does not knock a dog over (only a fully charged one does, as for the host).
                 using (var weapon = new Patches.NightmareAttackWeaponPatch.RemoteWeaponScope(msg))
+                {
+                    ApplyNightmareFlamingContact(target, msg);
                     target.getHit(damage, attackerT, msg.CanCutInHalf, byPlayer: true, canInterrupt: msg.CanInterrupt,
                         normalHit: msg.NormalHit, dontShowHealthBar: true);
+                    SensorEffectCodec.Apply(target.effects, msg.Effects, "HandlePlayerAttack");
+                    pinned = TryApplyNightmarePitchforkPin(target, attackerT, msg);
+                }
                 HealthBarRefresh.IfShowing(target.gameObject);
-                // Vanilla MeleeSensor: after getHit, each weapon effect goes to character.effects.activate.
-                SensorEffectCodec.Apply(target.effects, msg.Effects, "HandlePlayerAttack");
-                ApplyNightmareMeleeFollowups(target, attackerT, msg);
             });
+
+            if (pinned)
+                _net.SendToPlayer(playerId, NetMessageType.NightmareMeleePin, w => w.Put(msg.MeleeSwingId),
+                    DeliveryMethod.ReliableOrdered);
 
             EntitySyncLog.Damage(
                 "[Attack] p" + playerId + " → " + target.name
@@ -170,54 +185,69 @@ namespace DWMPHorde.Networking
                 + " clip=" + (target.clipToPlay ?? ""));
         }
 
-        /// <summary>
-        /// COMBAT-02: Host-side replay of RN MeleeSensor flaming torch ignition and pitchfork
-        /// pinning for client melee hits, using host RNG and the attacking proxy's weapon context.
-        /// </summary>
-        private static void ApplyNightmareMeleeFollowups(Character target, Transform attackerT, PlayerAttackMessage msg)
+        private bool TryNoteMeleeContact((int Player, uint Swing, int Target) contact)
         {
-            if (!InstalledGame.IsNightmare || !msg.IsMelee || target == null || !target.alive
-                || string.IsNullOrEmpty(msg.WeaponType))
-                return;
-            bool special = (msg.NightmareAttackFlags & 4) != 0;
-            bool hasHardened = false;
-            bool hasDoubleEdge = false;
-            if (msg.WeaponUpgrades != null)
-            {
-                for (int i = 0; i < msg.WeaponUpgrades.Length; i++)
-                {
-                    if (msg.WeaponUpgrades[i] == "itemUpgrade_hardened") hasHardened = true;
-                    else if (msg.WeaponUpgrades[i] == "itemUpgrade_shovel_doubleEdge") hasDoubleEdge = true;
-                }
-            }
+            float now = Time.unscaledTime;
+            while (_meleeContactOrder.Count > 0 && _meleeContactOrder.Peek().Expiry <= now)
+                _meleeContacts.Remove(_meleeContactOrder.Dequeue().Contact);
+            if (!_meleeContacts.Add(contact))
+                return false;
+            _meleeContactOrder.Enqueue((contact, now + 10f));
+            return true;
+        }
 
-            if (msg.WeaponType.IndexOf("torch", System.StringComparison.OrdinalIgnoreCase) >= 0 && target.effects != null)
+        private static void ApplyNightmareFlamingContact(Character target, PlayerAttackMessage msg)
+        {
+            if (!InstalledGame.IsNightmare || !msg.IsMelee || !msg.FlamingContact || target.effects == null)
+                return;
+            bool hardened = Array.IndexOf(msg.WeaponUpgrades ?? Array.Empty<string>(), "itemUpgrade_hardened") >= 0;
+            if (UnityEngine.Random.value < (hardened ? 0.225f : 0.10f))
             {
-                float chance = 0.10f + (hasHardened ? 0.125f : 0f);
-                if (UnityEngine.Random.Range(0f, 1f) < chance)
+                target.effects.activate(new InvItemEffect
                 {
-                    target.effects.activate(new InvItemEffect
-                    {
-                        type = CharacterEffectType.burn,
-                        duration = 10f,
-                        modifier = 0.175f,
-                        interval = 0.1f
-                    });
-                }
+                    type = CharacterEffectType.burn,
+                    duration = 10f,
+                    modifier = 0.175f,
+                    interval = 0.1f
+                });
             }
-            else if (msg.WeaponType == "pitchfork" && !special && target.effects != null)
-            {
-                bool stuck = UnityEngine.Random.Range(0f, 1f) < 0.85f;
-                if (stuck && hasDoubleEdge && UnityEngine.Random.Range(0f, 1f) < 0.375f)
+        }
+
+        private static bool TryApplyNightmarePitchforkPin(Character target, Transform attacker, PlayerAttackMessage msg)
+        {
+            if (!InstalledGame.IsNightmare || !msg.IsMelee || msg.MeleeSwingId == 0 || msg.WeaponType != "pitchfork"
+                || (msg.NightmareAttackFlags & 4) != 0 || !(msg.ContactDurability >= 200f)
+                || (msg.ContactLayer != 0 && msg.ContactLayer != 15)
+                || (target.gameObject.layer != msg.ContactLayer && target.hitCollider?.gameObject.layer != msg.ContactLayer))
+                return false;
+
+            bool stuck = UnityEngine.Random.value < 0.85f;
+            foreach (string upgrade in msg.WeaponUpgrades ?? Array.Empty<string>())
+                if (upgrade == "itemUpgrade_shovel_doubleEdge" && UnityEngine.Random.value < 0.375f)
                     stuck = false;
-                if (stuck)
-                {
-                    if (target.diesOnBeartrap)
-                        target.getHit(8f, attackerT, false, byPlayer: true, canInterrupt: false, normalHit: false, dontShowHealthBar: true);
-                    else
-                        target.effects.activate(CharacterEffectType.immobilise, UnityEngine.Random.Range(8.5f, 9.5f), 1f);
-                }
+            if (!stuck)
+                return false;
+
+            if (target.diesOnBeartrap)
+            {
+                target.getHit(100f, attacker, canCutInHalf: true, byPlayer: true, canInterrupt: true,
+                    dontShowHealthBar: true);
             }
+            else
+            {
+                target.effects?.activate(new InvItemEffect
+                {
+                    type = CharacterEffectType.immobilise,
+                    duration = 8.5f + UnityEngine.Random.value,
+                    interval = 0.25f,
+                    modifier = 0.5f
+                });
+                target.getHit(8f, attacker, canCutInHalf: true, byPlayer: true, canInterrupt: true,
+                    dontShowHealthBar: true);
+                target.inBearTrap = true;
+                target.startingInBearTrap = true;
+            }
+            return true;
         }
 
         /// <summary>

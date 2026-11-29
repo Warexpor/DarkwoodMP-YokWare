@@ -329,8 +329,21 @@ namespace DWMPHorde.Networking
                     if (flame != null)
                     {
                         Flame[] parts = flame.GetComponentsInChildren<Flame>(true);
+                        bool authoritativelyResolveCampfire = InstalledGame.IsNightmare
+                            && _net.Role == NetworkRole.Host && _net.IsPeerReadyForGameplay(playerId)
+                            && msg.ItemType == "weapon_flamethrower_homeMade"
+                            && Core.trueDistance(firePos, proxyT.position) <= GameplayConstants.MaxAttackerPositionDrift;
                         for (int i = 0; i < parts.Length; i++)
-                            parts[i].isActive = false;
+                        {
+                            parts[i].isActive = authoritativelyResolveCampfire;
+                            if (authoritativelyResolveCampfire)
+                            {
+                                var origin = parts[i].gameObject.AddComponent<Patches.FlameOrigin>();
+                                origin.PlayerId = playerId;
+                                origin.HostImpactOnly = true;
+                                origin.WeaponType = msg.ItemType;
+                            }
+                        }
                         Rigidbody body = flame.GetComponent<Rigidbody>();
                         if (body != null)
                             body.velocity = aimUp * 700f;

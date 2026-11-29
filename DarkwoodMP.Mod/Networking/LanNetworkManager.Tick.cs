@@ -95,6 +95,7 @@ namespace DWMPHorde.Networking
             NightHandlers.TryFlushPendingScenario();
             LockHandlers.TryFlushPendingLocks();
             Sync.WorldPhysicsSyncService.TryFlushPendingLights();
+            Patches.NightmareLocationMutations.FlushPending(this);
             Sync.TrapNetworkId.FlushPending(
                 (p, n) => Sync.WorldPhysicsSyncService.FindTrapByPos(p, n),
                 (go, trig, silent) => Sync.WorldPhysicsSyncService.ApplyTrapState(go, trig, silentDisarm: silent));
@@ -135,7 +136,8 @@ namespace DWMPHorde.Networking
             CombatFxImpactHandlers?.TickMeleeHitDebounceCleanup();
             if (perf) ClientPerfProbe.EndUpdateSegment();
 
-            if (!IsConnected || !_session.Link.HandshakeComplete)
+            if (!IsConnected || !_session.Link.HandshakeComplete
+                || (_role == NetworkRole.Client && Sync.ChapterSessionResume.AwaitingAuthoritativeChapter > 0))
             {
                 if (!IsConnected)
                     Players.PlayerCorpses.ClearAll();
