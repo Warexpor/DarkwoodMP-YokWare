@@ -82,6 +82,7 @@ namespace DWMPHorde.Patches
             if (ModRuntime.Network == null || !ModRuntime.Network.IsConnected) return;
             if (ModRuntime.Network.Role == NetworkRole.Offline) return;
             if (TraverseHack.ApplyingFromNetwork) return;
+            if (PersonalPads.Contains(__instance.transform)) return;
 
             // Vanilla throwItem always flips the held copy's ThrownItem.thrown when it really
             // throws. If it did not (a swing that never released, a cancelled windup), there is
@@ -164,11 +165,17 @@ namespace DWMPHorde.Patches
                 recDurability = thrownItem.durability;
                 recUpgrades = Sync.InvItemUpgradeWire.CollectNames(thrownItem);
             }
+            uint throwId = NightmareThrowableLandingPatch.TrackNew(capture.HeldItem, ModRuntime.Network.LocalPlayerId,
+                ModRuntime.Network.Role == NetworkRole.Client);
             ModRuntime.Network.SendThrowableSpawn(new ThrowableSpawnMessage
             {
                 Recoverable = recoverable,
                 Durability = recDurability,
                 Upgrades = recUpgrades,
+                ThrowId = throwId,
+                KnifeInCombat = __instance.InCombat,
+                ReboundEligible = __instance.Hotbar?.hasFreeSlots() == true && PlayerPrefs.GetInt("BeatBoth") == 1,
+                RecoverableExtras = InvItemTransferApply.CaptureExtras(thrownItem),
                 ItemType = capture.ItemType,
                 PosX = pos.x,
                 PosY = pos.y,
@@ -251,7 +258,7 @@ namespace DWMPHorde.Patches
             // and a second explosion prefab), and a thrower's copy that landed before the host's
             // set the host's copy off mid-air, where its puddles were never sent.
             ThrownItem ti = __instance.GetComponent<ThrownItem>();
-            if (Sync.WorldPhysicsSyncService.IsPlayerThrowCopy(ti))
+            if (NightmareThrowableLandingPatch.IsTracked(ti) || Sync.WorldPhysicsSyncService.IsPlayerThrowCopy(ti))
             {
                 if (ModRuntime.VerboseLogging)
                     ModRuntime.LegacyInfo($"[ExplosionSync] player throw lands on every peer's copy, not sent: {__instance.name} at {__instance.transform.position}");

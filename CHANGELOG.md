@@ -3,8 +3,89 @@
 ## Versioning
 
 The current product line is `0.9.x`. The product version is
-**0.9.6-RO**. The current Horde wire protocol is **82**. Every install in a session
+**0.9.7-RO**. The current Horde wire protocol is **85**. Every install in a session
 needs the same DLL; the protocol is checked on join.
+
+## 0.9.7-RO — Reoccurring Nightmare v1.1g co-op parity
+
+- **Protocol 85:** Trader rolls use the acting player's position, gear and
+  vital upgrades. Shared tool use validates the target and consumes one
+  source item before publishing storage state. Strong stack capacity follows
+  the actor without changing item prefabs.
+- **Combat:** The host computes gunshot alert radius from the fired weapon
+  and its silencer. Clients use the host's landing result for shared
+  Nightmare throws, including water, explosion and recovery outcomes. New
+  player proxies discard copied timed effects so an active host burn cannot
+  leave an ownerless effect on reconnect.
+- **World and workbench:** Chomper Bride door damage uses the attacked door's
+  location when the host is away. First-open container changes preserve the
+  host's fixtures and gas spawns. The host seeds shared bench storage and
+  validates perk crafts before rolling bonuses or allowing refunds.
+- **Client inventory crafting:** Restoring a client backup with an empty recipe
+  list (for example captured during the prologue or before the hideout starting
+  recipes) no longer wipes basic inventory recipes like bandages and lockpicks,
+  and recipe restore now resets recipe initialization flags and rebuilds the
+  personal crafting menu slots cleanly.
+- **Verification:** All 637 regression tests passed. The hidden, muted
+  two-player pilot entered the shared world with 731 Harmony patches per
+  instance, zero patch failures and zero exception entries.
+
+- **World and story:** Radio Tower entry and examination use the acting player's
+  breather. Padlock 8684 shares its church and safe changes. The host owns shared
+  expiry and overworld rolls so clients do not spawn their own meat lures or
+  darkness vortexes.
+- **Night warnings:** Clients see the Dread Night and Weak Oven cues against the
+  host's clock and track when the oven warning has already been shown.
+- **Traders and inventory:** Cripple's wheel hand-in shares stock and reputation.
+  Remote trades use host stock and prices. The host validates and consumes a
+  shared container item before a guest receives dismantling rewards. Workbench
+  updates carry level-dependent effects and rejected upgrades restore more of
+  the original item's state.
+- **Combat and presentation:** Player state now carries worn Shadow Armor health
+  and RN combat gear flags. Bullet impacts carry their size so observers see
+  the same effect. The Cook duration hook uses the RN method signature, and
+  replicated flames keep their native fade timer. Session joins require Protocol
+  84 for these wire changes.
+
+- **Chapter 2 handoff and world identity:** Clients transitioning to Chapter 2
+  now hold their reserved slots and wait for the host's generated Chapter 2
+  world package before resuming gameplay instead of generating divergent local
+  maps offline (`ChapterProgressionPatches`, `ChapterCommitHandshake`,
+  `ChapterSessionResume`, `WorldSaveShareService.SlotCommit`).
+- **Authoritative doors, windows, locks, and location mutations:** Host bulk
+  door snapshots now send pristine and modified RN health, door type, barrier,
+  and lock state (`BarricadeNetHandlers.Bulk`, `BarricadeNetHandlers`). Added
+  host-authoritative `NightmareLocationMutation` (183) replication for
+  `Location.initializeLocation`, `Location.enter`, and `Padlock.Start` spawns,
+  removals, activation toggles, and fixture refreshes
+  (`NightmareLocationMutationPatch`, `NightmareWorldStartupRngPatch`).
+- **Remote trade capacity and key follow-ups:** Host trade commit now
+  preflights actual trader stock capacity (including Mutator 10 limits) before
+  mutating stock, and defers RN key-conversion consequences until the host
+  commit receipt (`TradeCommit`, `TradeSyncPatches`).
+- **Combat, melee, and lingering fires:** Remote melee hits now report true
+  flaming-sensor and multi-contact state, with host-authoritative pitchfork pin
+  (`NightmareMeleePin`, 181) and shovel follow-ups (`ClientCombatPatches`,
+  `CombatAttackNetHandlers`). Homemade Flamethrower impacts now resolve
+  lingering campfires on the host and replicate them via `NightmareFloorFire`
+  (182) (`NightmareFloorFire`, `FlameOriginPatches`,
+  `NightmareCombatUtilityPatches`).
+- **EMP lights, Kamikaze spores, and generators:** `LightStateMessage` now
+  carries temporary EMP blackout duration separately from manual switch state so
+  Moth and shadow outages recover cleanly (`DoorSyncPatches`,
+  `WorldPhysicsSyncService.Lights`). Kamikaze poison spores follow the native
+  animation frame with scene-scoped delivery (`NightmareCombatUtilityPatches`).
+  In Reoccurring Nightmare co-op, Electrician fuel savings scope to living players
+  at the generator's hideout (`GeneratorSkillPatch`).
+- **Split-hideout night events, ambushes, and dawn rewards:** Night event
+  anchoring scopes rolls across occupied hideouts (`NightmareNightEventAnchorPatch`),
+  Hunter's Cottage ambient world mutations run authoritatively for remote
+  visitors, and the Talking Tree burning midnight ambush routes both the
+  immediate Tanks and the delayed backer Swamper to an eligible overworld peer
+  when the host is unavailable (`NightmareAmbientAndAmbushPatches`). Dawn
+  rewards now apply a fallen Vigilant player's reputation and signed Survival
+  Pittance independently once per day and deliver Wolfman morning reputation to
+  living clients (`MorningRepPatch`, `CombatDeathStateNetHandlers`).
 
 ## 0.9.6-RO — Reoccurring Nightmare v1.1g native co-op parity
 

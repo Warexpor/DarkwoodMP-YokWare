@@ -4,6 +4,7 @@ using DWMPHorde.Patches;
 using DWMPHorde.Sync;
 using HarmonyLib;
 using LiteNetLib;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace DWMPHorde.Networking
@@ -16,6 +17,8 @@ namespace DWMPHorde.Networking
         {
             if (_net.Role != NetworkRole.Host) return 0;
             int sent = 0;
+            var pristine = InstalledGame.IsNightmare ? new List<Door>() : null;
+            var currentBoards = InstalledGame.IsNightmare ? new HashSet<string>() : null;
             Door[] doors = WorldQueryHelper.GetCachedSceneComponents<Door>();
             for (int i = 0; i < doors.Length && sent < maxSend; i++)
             {
@@ -25,69 +28,54 @@ namespace DWMPHorde.Networking
                 if (PersonalPads.Contains(door.transform)) continue;
                 // The live twin at this position owns the state.
                 if (WorldQueryHelper.IsInactiveTwin(door, doors)) continue;
+                if (door.barricaded && !door.destroyed)
+                    currentBoards?.Add(BarricadeSyncHelpers.RemovedBoardKey(WorldPos.Key(door.transform.position), 0));
 
-                Vector3 p = door.transform.position;
-                Vector3 key = new Vector3(
-                    (float)System.Math.Round(p.x, 1),
-                    (float)System.Math.Round(p.y, 1),
-                    (float)System.Math.Round(p.z, 1));
                 int reinforcedHealth = NightmareDoorReinforcementPatch.BaseHealthForWire(door);
-
-                if (door.destroyed)
+                if (door.destroyed || door.barricaded || reinforcedHealth > 0
+                    || (door.baseHealth > 0 && door.health < door.baseHealth))
                 {
-                    var msg = new BarricadeEventMessage
-                    {
-                        PosX = key.x, PosY = key.y, PosZ = key.z,
-                        IsWindow = 0,
-                        Action = BarricadeAction.Destroyed,
-                        Health = 0,
-                        PlayerBarricade = false,
-                        // Real health (<= 0): the joiner's door matches the host's, digest included.
-                        MainHealth = BarricadeSyncHelpers.DoorMainHealthForWire(door),
-                        ReinforcedBaseHealth = reinforcedHealth,
-                        DamageAmount = -1
-                    };
-                    _net.SendBulkOrAll(NetMessageType.BarricadeEvent, w => msg.Serialize(w), targetPlayerId);
+                    SendDoorSnapshot(door, reinforcedHealth, targetPlayerId);
                     sent++;
                 }
-                else if (door.barricaded)
+                else if (door.health > 0 && door.baseHealth > 0)
                 {
-                    var msg = new BarricadeEventMessage
-                    {
-                        PosX = key.x, PosY = key.y, PosZ = key.z,
-                        IsWindow = 0,
-                        Action = BarricadeAction.Built,
-                        Health = door.barricadeHealth,
-                        PlayerBarricade = door.playerBarricade,
-                        MainHealth = door.health,
-                        ReinforcedBaseHealth = reinforcedHealth,
-                        DamageAmount = -1
-                    };
-                    _net.SendBulkOrAll(NetMessageType.BarricadeEvent, w => msg.Serialize(w), targetPlayerId);
-                    sent++;
-                }
-                else if (reinforcedHealth > 0 || door.baseHealth > 0 && door.health < door.baseHealth)
-                {
-                    var msg = new BarricadeEventMessage
-                    {
-                        PosX = key.x, PosY = key.y, PosZ = key.z,
-                        IsWindow = 0,
-                        Action = BarricadeAction.Damaged,
-                        Health = 0,
-                        PlayerBarricade = false,
-                        MainHealth = door.health,
-                        ReinforcedBaseHealth = reinforcedHealth,
-                        DamageAmount = -1
-                    };
-                    _net.SendBulkOrAll(NetMessageType.BarricadeEvent, w => msg.Serialize(w), targetPlayerId);
-                    sent++;
+                    pristine?.Add(door);
                 }
             }
             if (sent > 0)
                 ModRuntime.LegacyInfo($"[BulkSync] Barricade doors → p{targetPlayerId}: {sent}");
-            // Mid-session board removals (door.destroyed stays false) — not in scan above.
-            sent += BarricadeSyncHelpers.SendRemovedBoardsTo(_net, targetPlayerId, isWindow: 0, maxSend: maxSend - sent);
+            sent += BarricadeSyncHelpers.SendRemovedBoardsTo(_net, targetPlayerId, isWindow: 0, maxSend: maxSend - sent, currentBoards);
+            // RN load and initialization can give a replica damage the authoritative door lacks.
+            // Send whole doors after changes so these baselines cannot consume their capacity.
+            if (pristine != null)
+            {
+                int count = System.Math.Min(maxSend - sent, pristine.Count);
+                for (int i = 0; i < count; i++)
+                    SendDoorSnapshot(pristine[i], 0, targetPlayerId);
+                ModRuntime.LegacyInfo($"[BulkSync] RN intact doors → p{targetPlayerId}: {count}/{pristine.Count}");
+                sent += count;
+            }
             return sent;
+        }
+
+        private void SendDoorSnapshot(Door door, int reinforcedHealth, int targetPlayerId)
+        {
+            Vector3 p = WorldPos.Key(door.transform.position);
+            bool boarded = !door.destroyed && door.barricaded;
+            var msg = new BarricadeEventMessage
+            {
+                PosX = p.x, PosY = p.y, PosZ = p.z,
+                IsWindow = 0,
+                Action = door.destroyed ? BarricadeAction.Destroyed : boarded ? BarricadeAction.Built : BarricadeAction.Damaged,
+                Health = boarded ? door.barricadeHealth : 0,
+                PlayerBarricade = boarded && door.playerBarricade,
+                MainHealth = BarricadeSyncHelpers.DoorMainHealthForWire(door),
+                ReinforcedBaseHealth = reinforcedHealth,
+                DamageAmount = -1,
+                Fixture = InstalledGame.IsNightmare ? DoorFixture(door) : default
+            };
+            _net.SendBulkOrAll(NetMessageType.BarricadeEvent, w => msg.Serialize(w), targetPlayerId);
         }
 
         /// <summary>Host join bulk: Window barricade state.</summary>
@@ -95,40 +83,101 @@ namespace DWMPHorde.Networking
         {
             if (_net.Role != NetworkRole.Host) return 0;
             int sent = 0;
+            var currentBoards = InstalledGame.IsNightmare ? new HashSet<string>() : null;
             Window[] windows = WorldQueryHelper.GetCachedSceneComponents<Window>();
             for (int i = 0; i < windows.Length && sent < maxSend; i++)
             {
                 Window window = windows[i];
-                if (window == null || !window.barricaded) continue;
+                if (window == null || (!window.barricaded && !InstalledGame.IsNightmare)) continue;
                 if (PersonalPads.Contains(window.transform)) continue;
                 // The live twin at this position owns the state (an inactive twin keeps its
                 // authored boards and would re-board a window torn open on the host).
                 if (WorldQueryHelper.IsInactiveTwin(window, windows)) continue;
+                if (window.barricaded)
+                    currentBoards?.Add(BarricadeSyncHelpers.RemovedBoardKey(WorldPos.Key(window.transform.position), 1));
 
-                Vector3 p = window.transform.position;
-                Vector3 key = new Vector3(
-                    (float)System.Math.Round(p.x, 1),
-                    (float)System.Math.Round(p.y, 1),
-                    (float)System.Math.Round(p.z, 1));
-
-                var msg = new BarricadeEventMessage
-                {
-                    PosX = key.x, PosY = key.y, PosZ = key.z,
-                    IsWindow = 1,
-                    Action = BarricadeAction.Built,
-                    Health = window.barricadeHealth,
-                    PlayerBarricade = window.playerBarricade,
-                    MainHealth = BarricadeEventMessage.NoMainHealth,
-                    DamageAmount = -1
-                };
-                _net.SendBulkOrAll(NetMessageType.BarricadeEvent, w => msg.Serialize(w), targetPlayerId);
+                SendWindowSnapshot(window, targetPlayerId);
                 sent++;
             }
             if (sent > 0)
                 ModRuntime.LegacyInfo($"[BulkSync] Barricade windows → p{targetPlayerId}: {sent}");
             // Soft-reconnect / late-join: torn window boards (scan only sends Built).
-            sent += BarricadeSyncHelpers.SendRemovedBoardsTo(_net, targetPlayerId, isWindow: 1, maxSend: maxSend - sent);
+            sent += BarricadeSyncHelpers.SendRemovedBoardsTo(_net, targetPlayerId, isWindow: 1, maxSend: maxSend - sent, currentBoards);
             return sent;
+        }
+
+        internal void SendNightmareLocationFixtures(Location location, int targetPlayerId = -1)
+        {
+            if (!InstalledGame.IsNightmare || _net.Role != NetworkRole.Host || location == null
+                || PersonalPads.Contains(location.transform))
+                return;
+            if (location.doorsList != null)
+                foreach (Door door in location.doorsList)
+                    if (door != null)
+                        SendDoorSnapshot(door, NightmareDoorReinforcementPatch.BaseHealthForWire(door), targetPlayerId);
+            if (location.windowsList != null)
+                foreach (Window window in location.windowsList)
+                    if (window != null)
+                        SendWindowSnapshot(window, targetPlayerId);
+        }
+
+        private void SendWindowSnapshot(Window window, int targetPlayerId)
+        {
+            Vector3 p = WorldPos.Key(window.transform.position);
+            var msg = new BarricadeEventMessage
+            {
+                PosX = p.x, PosY = p.y, PosZ = p.z,
+                IsWindow = 1,
+                Action = window.barricaded ? BarricadeAction.Built : BarricadeAction.Damaged,
+                Health = window.barricaded ? window.barricadeHealth : 0,
+                PlayerBarricade = window.playerBarricade,
+                MainHealth = BarricadeEventMessage.NoMainHealth,
+                DamageAmount = -1,
+                Fixture = InstalledGame.IsNightmare ? WindowFixture(window) : default
+            };
+            _net.SendBulkOrAll(NetMessageType.BarricadeEvent, w => msg.Serialize(w), targetPlayerId);
+        }
+
+        internal static NightmareFixtureState CaptureFixture(GameObject owner)
+        {
+            Locked locked = owner.GetComponent<Locked>();
+            Padlock padlock = owner.GetComponent<Padlock>();
+            return new NightmareFixtureState
+            {
+                Present = true,
+                ObjectId = owner.GetComponent<SaveableObject>()?.uniqueId ?? 0,
+                HasLock = locked != null,
+                Locked = locked != null && locked.locked,
+                NoLockedSound = locked != null && locked.noLockedSound,
+                LockKey = locked?.keyType,
+                LockedText = locked?.tryToOpenMessage,
+                HasPadlock = padlock != null,
+                PadlockLocked = padlock != null && padlock.locked,
+                PadlockCombination = padlock?.combination
+            };
+        }
+
+        private static NightmareFixtureState DoorFixture(Door door)
+        {
+            NightmareFixtureState state = CaptureFixture(door.gameObject);
+            state.Type = (int)door.type;
+            state.BaseHealth = door.baseHealth;
+            state.BoardMaxHealth = door.maxBarricadeHealth;
+            state.BoardState = door.barricadeState;
+            state.Blocked = door.blocked;
+            state.Opened = door.opened;
+            state.HingeY = door.body != null ? door.body.eulerAngles.y : 0f;
+            return state;
+        }
+
+        private static NightmareFixtureState WindowFixture(Window window)
+        {
+            NightmareFixtureState state = CaptureFixture(window.gameObject);
+            state.Type = (int)window.type;
+            state.BoardMaxHealth = window.barricadeMaxHealth;
+            state.BoardState = window.barricadeState;
+            state.Blocked = window.blocked;
+            return state;
         }
 
         /// <summary>Host join bulk: destructible Item state.</summary>

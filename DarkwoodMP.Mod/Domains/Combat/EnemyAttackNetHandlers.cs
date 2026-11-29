@@ -175,6 +175,7 @@ namespace DWMPHorde.Networking
             ThrownItem thrown = go.GetComponent<ThrownItem>();
             if (thrown != null && m.Thrown)
             {
+                NightmareThrowableLandingPatch.Track(go, 0, m.ThrowId, clientCopy: true);
                 // Fly-only copy: no pickup, land spawn or blast side effects on this client.
                 WorldPhysicsSyncService.MuteThrownCombat(go);
                 Rigidbody rb = go.GetComponent<Rigidbody>();

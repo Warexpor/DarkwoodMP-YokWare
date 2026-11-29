@@ -37,7 +37,9 @@ namespace DWMPHorde.Networking
                     continue;
                 if (!item.isLight && !item.switchable)
                     continue;
-                if (!item.isOn)
+                float empRemaining = InstalledGame.NightmareCoopEnabled
+                    ? WorldPhysicsSyncService.RemainingLightEmp(item) : 0f;
+                if (!item.isOn && empRemaining <= 0f)
                     continue;
                 if (scope.HasValue && !scope.Value.Contains(item.transform))
                     continue;
@@ -56,11 +58,17 @@ namespace DWMPHorde.Networking
                         PosX = p.x,
                         PosY = p.y,
                         PosZ = p.z,
-                        IsOn = true,
+                        IsOn = item.isOn,
                         ItemName = itemName,
                         ItemType = itemType
                     }.Serialize(w),
                     DeliveryMethod.ReliableOrdered);
+                if (empRemaining > 0f)
+                {
+                    LightStateMessage emp = WorldPhysicsSyncService.LightEmpMessage(item, empRemaining);
+                    _net.SendToPlayer(targetPlayerId, NetMessageType.LightState, w => emp.Serialize(w),
+                        DeliveryMethod.ReliableOrdered);
+                }
                 sent++;
             }
 
@@ -207,8 +215,19 @@ namespace DWMPHorde.Networking
             if (PersonalPads.Contains(loc.transform))
                 return;
 
-            int barrDoors = _net.BarricadeHandlers.SendBarricadeDoorsTo(targetPlayerId);
-            int barrWindows = _net.BarricadeHandlers.SendBarricadeWindowsTo(targetPlayerId);
+            int barrDoors, barrWindows;
+            if (InstalledGame.IsNightmare)
+            {
+                Patches.NightmareLocationMutations.SendTo(_net, targetPlayerId, loc);
+                _net.BarricadeHandlers.SendNightmareLocationFixtures(loc, targetPlayerId);
+                barrDoors = loc.doorsList?.Count ?? 0;
+                barrWindows = loc.windowsList?.Count ?? 0;
+            }
+            else
+            {
+                barrDoors = _net.BarricadeHandlers.SendBarricadeDoorsTo(targetPlayerId);
+                barrWindows = _net.BarricadeHandlers.SendBarricadeWindowsTo(targetPlayerId);
+            }
             int barrItems = _net.BarricadeHandlers.SendBarricadeItemsTo(targetPlayerId);
             int opened = SendOpenedDoorStatesNearLocationTo(targetPlayerId, loc);
             int padlocks = SendUnlockedPadlocksNearLocationTo(targetPlayerId, loc);

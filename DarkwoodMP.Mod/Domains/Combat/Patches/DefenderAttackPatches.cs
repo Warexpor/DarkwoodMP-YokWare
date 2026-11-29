@@ -186,6 +186,7 @@ namespace DWMPHorde.Patches
                 Rigidbody rb = go.GetComponent<Rigidbody>();
                 Vector3 v = rb != null ? rb.velocity : Vector3.zero;
                 msg.Thrown = true;
+                msg.ThrowId = NightmareThrowableLandingPatch.TrackNew(go, 0, clientCopy: false);
                 msg.VelX = v.x; msg.VelY = v.y; msg.VelZ = v.z;
                 msg.LandX = thrown.landTarget.x;
                 msg.LandY = thrown.landTarget.y;
@@ -547,6 +548,8 @@ namespace DWMPHorde.Patches
             __state = false;
             if (!DefenderAttackMarker.TryGetActive(__instance, out DefenderAttackMarker m))
                 return true;
+            if (NightmareThrowableLandingPatch.IsTracked(__instance))
+                return true;
             if (m.ClientCopy)
             {
                 ClientLand(__instance, __0, m);
@@ -574,7 +577,7 @@ namespace DWMPHorde.Patches
             CharBase hit = null;
             if (col == null)
             {
-                if (!ti.stayOnWaterAfterFalling)
+                if (!ti.stayOnWaterAfterFalling && (!InstalledGame.IsNightmare || ti.damage < 30))
                 {
                     Ground ground = Ground.getGround(pos);
                     if (ground != null && ground.groundType == GroundType.water)
@@ -597,6 +600,11 @@ namespace DWMPHorde.Patches
             Player local = Player.Instance;
             if (hit != null && local != null && hit == local && local.alive && !DeathStateTracker.LocalDown)
             {
+                if (InstalledGame.IsNightmare && dmg > 0 && local.Hotbar != null
+                    && !InvItemClass.isNull(local.Hotbar.getItem("sweater", 0.01f)))
+                {
+                    dmg = Mathf.Max(1, Mathf.RoundToInt(dmg * 0.75f));
+                }
                 local.getHit(dmg, ti.objectThatSpawnedMe, CanCutInHalf: false, byPlayer: false, canInterrupt: ti.canInterrupt);
                 EnemyAttackNetHandlers.SendHitConfirm(m.EntityId, m.Kind, dmg, pos);
                 EntitySyncLog.Damage("[EnemyAttack] local hit by throw id=" + m.EntityId + " dmg=" + dmg);

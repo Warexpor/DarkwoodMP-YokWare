@@ -26,6 +26,8 @@ namespace DWMPHorde.Patches
 
             if (string.IsNullOrEmpty(path))
                 return;
+            if (NightmareLocationMutations.CapturePrefab(__result, path))
+                return;
             if (NightmareMapMarkers.CreatingMarker && path == "Items/Meat_marker")
                 return;
 

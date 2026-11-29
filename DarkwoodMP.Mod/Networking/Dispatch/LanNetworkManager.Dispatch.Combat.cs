@@ -16,6 +16,8 @@ namespace DWMPHorde.Networking
         {
             On(NetMessageType.PlayerAttack, PlayerAttackMessage.Deserialize, m => CombatAttackHandlers.HandlePlayerAttack(m));
             On(NetMessageType.NightmareHitMutator, _ => true, _ => Patches.NightmareHitMutator.Apply());
+            On(NetMessageType.NightmareMeleePin, r => r.GetUInt(), Patches.NightmareMeleeContact.ApplyPin);
+            On(NetMessageType.NightmareFloorFire, NightmareFloorFireMessage.Deserialize, Patches.NightmareFloorFire.Receive);
             On(NetMessageType.DamagePlayer, DamagePlayerMessage.Deserialize, m => CombatAttackHandlers.HandleDamagePlayer(m));
             On(NetMessageType.EnemyAttack, EnemyAttackMessage.Deserialize, m => EnemyAttackNetHandlers.HandleEnemyAttack(m));
             On(NetMessageType.EnemyHitConfirm, EnemyHitConfirmMessage.Deserialize, m => EnemyAttackNetHandlers.HandleEnemyHitConfirm(m));
@@ -27,6 +29,7 @@ namespace DWMPHorde.Networking
             On(NetMessageType.MorningReward, MorningRewardMessage.Deserialize, m => CombatDeathStateHandlers.HandleMorningReward(m));
             On(NetMessageType.FriendlyFire, FriendlyFireMessage.Deserialize, m => CombatAttackHandlers.HandleFriendlyFire(m));
             On(NetMessageType.ThrowableSpawn, ThrowableSpawnMessage.Deserialize, m => CombatFxImpactHandlers.HandleThrowableSpawn(m));
+            On(NetMessageType.ThrowableLand, ThrowableLandMessage.Deserialize, Patches.NightmareThrowableLandingPatch.Receive);
             On(NetMessageType.ExplosionTrigger, ExplosionTriggerMessage.Deserialize, m => CombatFxImpactHandlers.HandleExplosionTrigger(m));
             On(NetMessageType.GasTrailSpawn, GasTrailSpawnMessage.Deserialize, m => CombatFxGasBurnHandlers.HandleGasTrailSpawn(m));
             On(NetMessageType.GasIgnite, GasIgniteMessage.Deserialize, m => CombatFxGasBurnHandlers.HandleGasIgnite(m));

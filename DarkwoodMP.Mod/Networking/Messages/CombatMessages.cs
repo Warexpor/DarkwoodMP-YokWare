@@ -99,6 +99,10 @@ namespace DWMPHorde.Networking
         /// <summary>Reoccurring Nightmare Nail Bomb fuse, already running before release.</summary>
         internal float? BombFuseRemaining;
         internal bool BombCookoff;
+        internal uint ThrowId;
+        internal bool ReboundEligible;
+        internal bool KnifeInCombat;
+        internal NightmareItemExtras RecoverableExtras;
 
         public void Serialize(NetWriter w)
         {
@@ -117,6 +121,14 @@ namespace DWMPHorde.Networking
             w.Put(BombFuseRemaining.HasValue);
             if (BombFuseRemaining.HasValue)
                 w.Put(BombFuseRemaining.Value);
+            w.Put(ThrowId);
+            if (ThrowId != 0)
+            {
+                w.Put(ReboundEligible);
+                w.Put(KnifeInCombat);
+            }
+            if (Recoverable)
+                RecoverableExtras.Write(w);
         }
 
         public static ThrowableSpawnMessage Deserialize(NetReader r)
@@ -144,6 +156,55 @@ namespace DWMPHorde.Networking
             msg.BombCookoff = r.GetBool();
             if (r.GetBool())
                 msg.BombFuseRemaining = r.GetFloat();
+            msg.ThrowId = r.GetUInt();
+            if (msg.ThrowId != 0)
+            {
+                msg.ReboundEligible = r.GetBool();
+                msg.KnifeInCombat = r.GetBool();
+            }
+            if (msg.Recoverable)
+                msg.RecoverableExtras = NightmareItemExtras.Read(r);
+            return msg;
+        }
+    }
+
+    internal struct ThrowableLandMessage
+    {
+        internal uint ThrowId;
+        internal int OwnerId;
+        internal float X, Y, Z, Yaw, BurnRadius, GasolineScale;
+        internal byte GasolineCount;
+        internal bool Water, SwamperGas, Destroyed, Stick, Rebound;
+        internal int GrantRecipient;
+        internal string ImpactItem;
+        internal string CollideSound, ExplosionPrefab, ExplosionSound;
+
+        internal void Serialize(NetWriter w)
+        {
+            w.Put(ThrowId); w.Put(OwnerId);
+            w.Put(X); w.Put(Y); w.Put(Z); w.Put(Yaw);
+            w.Put(BurnRadius); w.Put(GasolineScale); w.Put(GasolineCount);
+            w.Put(Water); w.Put(SwamperGas); w.Put(Destroyed); w.Put(Stick); w.Put(Rebound);
+            w.Put(GrantRecipient);
+            if (GrantRecipient > 0)
+                w.Put(ImpactItem ?? "");
+            w.Put(CollideSound ?? ""); w.Put(ExplosionPrefab ?? ""); w.Put(ExplosionSound ?? "");
+        }
+
+        internal static ThrowableLandMessage Deserialize(NetReader r)
+        {
+            var msg = new ThrowableLandMessage
+            {
+                ThrowId = r.GetUInt(), OwnerId = r.GetInt(),
+                X = r.GetFloat(), Y = r.GetFloat(), Z = r.GetFloat(), Yaw = r.GetFloat(),
+                BurnRadius = r.GetFloat(), GasolineScale = r.GetFloat(), GasolineCount = r.GetByte(),
+                Water = r.GetBool(), SwamperGas = r.GetBool(), Destroyed = r.GetBool(), Stick = r.GetBool(), Rebound = r.GetBool(),
+                GrantRecipient = r.GetInt()
+            };
+            msg.ImpactItem = msg.GrantRecipient > 0 ? r.GetString() : null;
+            msg.CollideSound = r.GetString();
+            msg.ExplosionPrefab = r.GetString();
+            msg.ExplosionSound = r.GetString();
             return msg;
         }
     }
@@ -246,6 +307,7 @@ namespace DWMPHorde.Networking
         public float LandX, LandY, LandZ;
         public float FlyTime;
         public float Drag;
+        public uint ThrowId;
 
         public void Serialize(NetWriter w)
         {
@@ -265,6 +327,7 @@ namespace DWMPHorde.Networking
                 w.Put(LandX); w.Put(LandY); w.Put(LandZ);
                 w.Put(FlyTime);
                 w.Put(Drag);
+                w.Put(ThrowId);
             }
         }
 
@@ -291,6 +354,7 @@ namespace DWMPHorde.Networking
                 m.LandX = r.GetFloat(); m.LandY = r.GetFloat(); m.LandZ = r.GetFloat();
                 m.FlyTime = r.GetFloat();
                 m.Drag = r.GetFloat();
+                m.ThrowId = r.GetUInt();
             }
             return m;
         }

@@ -56,6 +56,7 @@ namespace DWMPHorde.Patches
             public int MirrorBoard;
             public int MirrorPortrait;
             public bool MirrorOverlay;
+            public NightmareCrippleWheelsSync.BoardState CrippleWheels;
         }
 
         private static bool InSession()
@@ -104,6 +105,7 @@ namespace DWMPHorde.Patches
                 __state.PeerTrip = true;
             }
             TryBeginMirror(__instance, ref __state);
+            __state.CrippleWheels = NightmareCrippleWheelsSync.CaptureBoard(__instance);
             DialogOutcomeIndexPatch.ResetCounter();
             return true;
         }
@@ -128,7 +130,8 @@ namespace DWMPHorde.Patches
                 DialogMirror.OwnerSimple(dw, DialogMirrorMessage.KindPortrait, state.MirrorPortrait, state.MirrorOverlay);
             if (!dw.displayingDialogue || dw.currentDialogue == null || dw.currentDialogue != state.MirrorDialogue)
                 return;
-            if (Traverse.Create(dw).Field("currentBoard").GetValue<int>() != state.MirrorBoard)
+            if (Traverse.Create(dw).Field("currentBoard").GetValue<int>() != state.MirrorBoard
+                && state.CrippleWheels.Npc == null)
                 return;
             DialogMirror.OwnerBoard(dw, state.MirrorBefore);
         }
@@ -201,6 +204,7 @@ namespace DWMPHorde.Patches
                 }
             }
 
+            NightmareCrippleWheelsSync.AfterBoard(__state.CrippleWheels);
             TrySendBoardCommit(__state);
             TrySuppressHostCook(__instance);
             TrySendMirror(__instance, __state);
@@ -259,6 +263,7 @@ namespace DWMPHorde.Patches
 
             string name = state.DialogueName;
             if (string.IsNullOrEmpty(name)) return;
+            if (InstalledGame.NightmareCoopEnabled && name.EndsWith("_CUSTOM", System.StringComparison.Ordinal)) return;
             if (DialogBoardCommit.IsRecentDest(name))
                 return;
 

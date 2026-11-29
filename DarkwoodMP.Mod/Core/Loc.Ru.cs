@@ -215,6 +215,7 @@ namespace DWMPHorde
             { "Verifying host world package…", "Проверка мира хоста…" },
             { "Checking for matching local world…", "Поиск такого же мира на этом компьютере…" },
             { "Chapter world received — waiting for the host", "Мир главы получен — ждем хоста" },
+            { "Chapter load did not finish. Rejoin from the title screen.", "Загрузка главы не завершилась. Переподключитесь с главного экрана." },
             { "Pick a profile slot for permanent world copy", "Выберите профиль для постоянной копии мира" },
             { "Multiplayer disabled: game patches were not applied (see log).", "Сетевая игра отключена: патчи игры не применились (см. лог)." },
             { "Multiplayer disabled: Harmony patching crashed (see log).", "Сетевая игра отключена: сбой при установке патчей (см. лог)." },

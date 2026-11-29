@@ -308,18 +308,29 @@ namespace DWMPHorde.Patches
                 return;
             }
 
-            if (!_clientAwaitingGo)
+            if (!_clientAwaitingGo || msg.ChapterId != _clientChapterId)
             {
-                ModLog.Warn(LogCat.Session, "[Chapter] Host go ignored — no committed chapter world is waiting");
+                ModLog.Warn(LogCat.Session, $"[Chapter] Host go ch{msg.ChapterId} ignored — no matching verified chapter package");
                 return;
             }
             _clientAwaitingGo = false;
-            _clientGoGen++;
-            ModLog.Event(LogCat.Session, $"[Chapter] Host go for chapter{msg.ChapterId} — committing the held world and entering it");
+            int generation = ++_clientGoGen;
             // The slot is written only now (atomic swap), then entering drops the link. Do it on the
             // next frame, not inside the packet handler.
             Defer(() =>
             {
+                if (generation != _clientGoGen || net.Role != NetworkRole.Client || !net.IsConnected)
+                    return;
+                if (InstalledGame.IsNightmare && msg.ChapterId == 2)
+                {
+                    // The first RN Chapter 2 package is a native transition checkpoint. Its
+                    // static world is empty until the host completes generation and saves.
+                    ModLog.Event(LogCat.Session, "[Chapter] Chapter 2 transition package verified — awaiting the generated host world");
+                    ChapterSessionResume.ReconnectForAuthoritativeChapter(net, msg.ChapterId);
+                    return;
+                }
+
+                ModLog.Event(LogCat.Session, $"[Chapter] Host go for chapter{msg.ChapterId} — committing the held world and entering it");
                 var share = net.WorldSaveShare;
                 string commitError = "no network";
                 if (share == null || !share.TryCommitBufferedChapterAndEnter(out commitError))
@@ -345,7 +356,7 @@ namespace DWMPHorde.Patches
         /// Client: leave the session with a visible reason instead of carrying on in a world the
         /// host has moved past (host migration on that disconnect would promote a stale world).
         /// </summary>
-        private static void ClientLeaveSession(string message)
+        internal static void ClientLeaveSession(string message)
         {
             // Called from packet handlers: tear the transport on the next frame, not inside PollEvents.
             Defer(() => ClientLeaveSessionNow(message));
@@ -360,7 +371,7 @@ namespace DWMPHorde.Patches
                 action();
         }
 
-        private static void ClientLeaveSessionNow(string message)
+        internal static void ClientLeaveSessionNow(string message)
         {
             ModLog.Error(LogCat.Session, "[Chapter] Leaving session: " + message);
             ChapterWaitScreen.Release();

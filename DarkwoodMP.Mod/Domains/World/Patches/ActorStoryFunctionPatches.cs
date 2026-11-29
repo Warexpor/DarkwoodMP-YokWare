@@ -37,8 +37,24 @@ namespace DWMPHorde.Patches
         {
             if (NightmareClockHold.HandleClientMessage(net, msg.Method))
                 return;
+            if (InstalledGame.IsNightmare && NightmareCrippleWheelsSync.HandleHostMessage(net, msg.Method))
+                return;
+            if (InstalledGame.IsNightmare && NightmareDeathDropSelectablePatch.HandleMessage(net, msg.Method))
+                return;
             if (net.Role == NetworkRole.Host || Player.Instance == null)
                 return;
+            if (InstalledGame.NightmareCoopEnabled && net.CurrentReceivePlayerId == net.HostPlayerId
+                && msg.Method?.StartsWith(NightmareSharedDismantlePatch.GrantPrefix, System.StringComparison.Ordinal) == true)
+            {
+                NightmareSharedDismantlePatch.ApplyGrant(msg.Method);
+                return;
+            }
+            if (InstalledGame.IsNightmare && net.CurrentReceivePlayerId == net.HostPlayerId
+                && msg.Method?.StartsWith(NightmareNightEventAnchorPatch.CueText, System.StringComparison.Ordinal) == true)
+            {
+                Player.Instance.displayMessage(msg.Method.Substring(NightmareNightEventAnchorPatch.CueText.Length));
+                return;
+            }
             if (InstalledGame.IsNightmare && net.CurrentReceivePlayerId == net.HostPlayerId
                 && msg.Method?.StartsWith(NightmareContainerOpenPatch.MessagePrefix, System.StringComparison.Ordinal) == true)
             {
@@ -49,6 +65,18 @@ namespace DWMPHorde.Patches
                 && msg.Method?.StartsWith(NightmareEnemyBarkPatch.PrefixTag, System.StringComparison.Ordinal) == true)
             {
                 NightmareEnemyBarkPatch.ApplyClientBark(msg.Method);
+                return;
+            }
+            if (InstalledGame.IsNightmare && net.CurrentReceivePlayerId == net.HostPlayerId
+                && msg.Method?.StartsWith(NightmareWaitAndDieSync.StripPrefix, System.StringComparison.Ordinal) == true)
+            {
+                NightmareWaitAndDieSync.ApplyClientStripSelectable(msg.Method);
+                return;
+            }
+            if (InstalledGame.IsNightmare && net.CurrentReceivePlayerId == net.HostPlayerId
+                && msg.Method?.StartsWith(NightmareRadioTowerGate.GateMsgPrefix, System.StringComparison.Ordinal) == true)
+            {
+                NightmareRadioTowerGate.ApplyClientGateMessage(msg.Method);
                 return;
             }
             if (msg.Method != null && msg.Method.StartsWith(AuraShakePrefix, System.StringComparison.Ordinal))
@@ -67,6 +95,14 @@ namespace DWMPHorde.Patches
             }
             switch (msg.Method)
             {
+                case NightmareNightEventAnchorPatch.BrightenCue:
+                case NightmareNightEventAnchorPatch.ClearCue:
+                    if (InstalledGame.IsNightmare && net.CurrentReceivePlayerId == net.HostPlayerId)
+                    {
+                        bool flash = msg.Method == NightmareNightEventAnchorPatch.BrightenCue;
+                        Singleton<UI>.Instance?.tweenBlackScreenTop(flash ? Color.white : Color.clear, flash ? 5f : 1f);
+                    }
+                    break;
                 case NightmareLocationEnterPatch.DrainTableLegs:
                     if (InstalledGame.IsNightmare && net.CurrentReceivePlayerId == net.HostPlayerId)
                         Player.Instance.special_drainAllTableLegDurability();

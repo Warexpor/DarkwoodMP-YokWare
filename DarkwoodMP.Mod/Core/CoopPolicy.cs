@@ -445,4 +445,20 @@ namespace DWMPHorde
             return along > came + BackMargin;
         }
     }
+
+    /// <summary>
+    /// Personal inventory crafting recipe restore rules for joining/reconnecting clients.
+    /// An empty backup recipe list (e.g. captured during the prologue or before the hideout
+    /// starting-recipe trigger) must not wipe the basic recipes already loaded onto the body,
+    /// and the crafting UI slots should only be force-repopulated once they exist so prefab
+    /// initialized flags are not latched while getNextFreeSlot() would still return null.
+    /// </summary>
+    public static class ClientRecipeRestorePolicy
+    {
+        public static bool ShouldKeepExistingRecipes(int backupRecipeCount, int existingRecipeCount)
+            => backupRecipeCount <= 0 && existingRecipeCount > 0;
+
+        public static bool ShouldRepopulateCraftingSlots(int craftingSlotCount)
+            => craftingSlotCount > 0;
+    }
 }

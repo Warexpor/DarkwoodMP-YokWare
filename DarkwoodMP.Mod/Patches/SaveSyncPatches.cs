@@ -21,6 +21,8 @@ namespace DWMPHorde.Patches
         [HarmonyPriority(Priority.High)]
         private static bool Prefix(bool showSavingIndicator)
         {
+            if (ChapterSessionResume.AwaitingAuthoritativeChapter > 0)
+                return false;
             if (!ClientWorldSavePolicy.ShouldBlockClientWorldSave(
                     clientRole: AddOnApi.IsClient,
                     hostCoordinatedSaveInProgress: LanNetworkManager.RemoteSaveInProgress))

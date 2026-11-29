@@ -18,7 +18,7 @@ namespace DWMPHorde.Patches
         private const float OpenReplyWindow = 8f;
         internal static readonly AccessTools.FieldRef<Item, Inventory> Contents =
             AccessTools.FieldRefAccess<Item, Inventory>("inventory");
-        private static readonly AccessTools.FieldRef<Player, float> SelectableDistance =
+        internal static readonly AccessTools.FieldRef<Player, float> SelectableDistance =
             AccessTools.FieldRefAccess<Player, float>("selectableMaxDistance");
 
         private static Inventory _pending; // reset-in: Reset
@@ -40,6 +40,7 @@ namespace DWMPHorde.Patches
         {
             LanNetworkManager net = ModRuntime.Network;
             if (net?.Role != NetworkRole.Client || __instance.searched || Blocked(__instance)
+                || NightmareRadioTowerGate.LocalTankChasingBlocked()
                 || PersonalPads.Contains(__instance.transform))
                 return true;
             Inventory inv = Contents(__instance);
@@ -64,7 +65,7 @@ namespace DWMPHorde.Patches
             return false;
         }
 
-        private static bool Blocked(Item item) => item.shadowArmor != null
+        private static bool Blocked(Item item) => (item.shadowArmor != null && item.shadowArmor.health > 0f)
             || (item.destroyToAccessInventory && !item.destroyed) || (!item.searched && item.disarmTime > 0f)
             || item.GetComponent<Locked>()?.locked == true;
 
@@ -84,6 +85,8 @@ namespace DWMPHorde.Patches
             Vector3 nearest = collider != null ? collider.ClosestPoint(at) : item.transform.position;
             if (Vector3.Distance(at, nearest) > SelectableDistance(local))
                 return false;
+            if (IsTankChasingActor(actor))
+                return false;
             if (item.searched)
                 return true;
 
@@ -98,6 +101,22 @@ namespace DWMPHorde.Patches
             {
                 _actor = previous;
             }
+        }
+
+        internal static bool IsTankChasingActor(RemotePlayerProxy actor)
+        {
+            if (actor == null || Core.currentProfile == null || Core.currentProfile.chapter != 2)
+                return false;
+            Character[] chars = WorldQueryHelper.GetCachedSceneComponents<Character>();
+            for (int i = 0; i < chars.Length; i++)
+            {
+                Character c = chars[i];
+                if (c != null && c.alive && c.gameObject.name == "Tank"
+                    && c.behaviour == Character.Behaviour.chasingTarget
+                    && c.target == actor.transform)
+                    return true;
+            }
+            return false;
         }
 
         internal static void FinishClientOpen(int id, Inventory inv, bool allowed)
@@ -205,6 +224,39 @@ namespace DWMPHorde.Patches
             if (creature != null && attackPlayer && _actor != null)
                 PlayerTargetArbiter.Commit(creature, _actor.transform, "Nightmare container opened");
             return creature;
+        }
+    }
+
+    [HarmonyPatch(typeof(Item), nameof(Item.openInventory))]
+    internal static class NightmareFirstOpenMutationPatch
+    {
+        private static bool Prepare() => InstalledGame.NightmareCoopEnabled;
+
+        private static void Prefix(Item __instance, out NightmareLocationMutations.Run __state)
+        {
+            __state = null;
+            if (__instance.searched || !NetGuard.ConnectedHost(out var net)
+                || PersonalPads.Contains(__instance.transform))
+                return;
+            Vector3 at = __instance.transform.position;
+            Location location = Location.getSubAtPos(at) ?? Location.getAtPos(at);
+            if (location != null)
+            {
+                __state = NightmareLocationMutations.Begin(net, location, captureObjects: false);
+                __state.RefreshPreviousName = __instance.gameObject.name;
+            }
+        }
+
+        private static void Finalizer(Item __instance, NightmareLocationMutations.Run __state, Exception __exception)
+        {
+            if (__state == null)
+                return;
+            NightmareLocationMutations.Current = __state.Previous;
+            if (__exception == null && __instance.searched)
+            {
+                __state.RefreshItem = __instance.gameObject;
+                __state.SchedulePublish(initialized: false);
+            }
         }
     }
 }

@@ -256,7 +256,10 @@ namespace DWMPHorde.Networking
             }
 
             // Vanilla Player: playFootHitGround(1.5) running, (0.5) aiming, () walking.
-            float volumeModifier = running ? 1.5f : (aiming ? 0.5f : 1f);
+            // RN: running 1.6 (or 1.4 with LessHealth1).
+            float volumeModifier = running
+                ? (InstalledGame.IsNightmare ? (proxy.RemoteSkills.Contains("lessHealth1") ? 1.4f : 1.6f) : 1.5f)
+                : (aiming ? 0.5f : 1f);
             float vol = cs.footstepVolume * volumeModifier;
 
             // Local playback of a remote peer's steps must not re-enter AudioController
@@ -358,6 +361,14 @@ namespace DWMPHorde.Networking
             Transform proxyT = proxy.transform;
             Vector3 proxyPos = proxyT.position;
             float range = msg.Range;
+            if (msg.Gunshot)
+            {
+                InvItem weapon = Singleton<ItemsDatabase>.Instance?.getItem(msg.FirearmType, instantiate: false);
+                if (weapon == null || !weapon.isFirearm)
+                    return;
+                range = NightmareCampaignPolicy.FirearmAlertRange(weapon.attackSoundRange, InstalledGame.IsNightmare,
+                    msg.Silenced, weapon.projectileAmount, weapon.clipSize);
+            }
 
             // Vanilla Character.alertInArea, as for the local player's own sounds. Characters culled
             // out of the world (inactive) do not hear, exactly as they would not for the host.

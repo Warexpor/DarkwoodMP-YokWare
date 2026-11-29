@@ -329,11 +329,38 @@ namespace DWMPHorde.Networking
                     if (flame != null)
                     {
                         Flame[] parts = flame.GetComponentsInChildren<Flame>(true);
+                        bool authoritativelyResolveCampfire = InstalledGame.IsNightmare
+                            && _net.Role == NetworkRole.Host && _net.IsPeerReadyForGameplay(playerId)
+                            && msg.ItemType == "weapon_flamethrower_homeMade"
+                            && Core.trueDistance(firePos, proxyT.position) <= GameplayConstants.MaxAttackerPositionDrift;
+                        bool betterMat = InstalledGame.IsNightmare
+                            && (_net.GetOrCreateState(playerId).NightmareFlags & PlayerStateMessage.NightmareFlagFlameBetterMaterials) != 0;
+                        bool homeMade = InstalledGame.IsNightmare && msg.ItemType == "weapon_flamethrower_homeMade";
                         for (int i = 0; i < parts.Length; i++)
-                            parts[i].isActive = false;
+                        {
+                            parts[i].isActive = authoritativelyResolveCampfire;
+                            if (homeMade && parts[i].contactDamage < 15)
+                                parts[i].contactDamage++;
+                            var origin = parts[i].gameObject.GetComponent<Patches.FlameOrigin>()
+                                ?? parts[i].gameObject.AddComponent<Patches.FlameOrigin>();
+                            origin.PlayerId = playerId;
+                            origin.HostImpactOnly = authoritativelyResolveCampfire;
+                            origin.WeaponType = msg.ItemType;
+                            origin.LocalShot = false;
+                        }
                         Rigidbody body = flame.GetComponent<Rigidbody>();
                         if (body != null)
+                        {
+                            if (betterMat && Mathf.Abs(body.drag - 1.5f) < 0.01f)
+                            {
+                                body.drag = 0.75f;
+                                body.mass = 0.75f;
+                                WaitAndDie wad = flame.GetComponent<WaitAndDie>();
+                                if (wad != null)
+                                    wad.longevity += 0.6f;
+                            }
                             body.velocity = aimUp * 700f;
+                        }
                         Collider own = flame.GetComponent<Collider>();
                         Collider shooter = proxy.GetComponent<Collider>();
                         if (own != null && shooter != null)

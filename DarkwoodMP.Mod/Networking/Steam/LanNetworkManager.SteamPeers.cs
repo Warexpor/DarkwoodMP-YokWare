@@ -148,7 +148,8 @@ namespace DWMPHorde.Networking
                     CampaignId = worldCampaignId,
                     ChapterId = worldChapterId,
                     ConnectionKey = IsSteamSession ? Config.ModConfig.GetConnectionKey() : string.Empty,
-                    WorldGeneratedLocally = alreadyInWorld && Patches.ClientChapterWorld.GeneratedLocally,
+                    WorldGeneratedLocally = alreadyInWorld && (Patches.ClientChapterWorld.GeneratedLocally
+                        || Sync.ChapterSessionResume.AwaitingAuthoritativeChapter > 0),
                     Edition = InstalledGame.Edition,
                 }.Serialize(w);
             }, DeliveryMethod.ReliableOrdered);
@@ -157,8 +158,11 @@ namespace DWMPHorde.Networking
                 ModLog.Event(LogCat.Session,
                     "Join pipeline phase 3: co-op reconnect (AlreadyInWorld) — host should skip share");
 
-            SyncCurrentLightState();
-            SyncCurrentAnimLibrary();
+            if (Sync.ChapterSessionResume.AwaitingAuthoritativeChapter == 0)
+            {
+                SyncCurrentLightState();
+                SyncCurrentAnimLibrary();
+            }
             Connected?.Invoke();
         }
 

@@ -53,7 +53,11 @@ namespace DWMPHorde.Patches
             _lastSentEventIndex = int.MinValue;
         }
 
-        private static void Postfix(NightScenario __instance) => SendCurrent(__instance);
+        private static void Postfix(NightScenario __instance)
+        {
+            if (!NightmareNightEventAnchorPatch.IsRegionalPass)
+                SendCurrent(__instance);
+        }
 
         /// <summary>Host: send the scenario's current event once (also right after a forced start).</summary>
         internal static void SendCurrent(NightScenario __instance)

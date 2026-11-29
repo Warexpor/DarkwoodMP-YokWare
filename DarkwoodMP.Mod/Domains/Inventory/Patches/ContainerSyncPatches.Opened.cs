@@ -278,35 +278,61 @@ namespace DWMPHorde.Patches
     [HarmonyPatch(typeof(InvSlot), "controllerPlaceItem")]
     public static class ContainerControllerPlaceItemPatch
     {
-        private static void Prefix(InvSlot __instance, bool force, ref ContainerSlotActionState __state)
+        private struct State
+        {
+            internal ContainerSlotActionState Destination;
+            internal InvSlot Source;
+            internal ContainerSlotActionState Origin;
+        }
+
+        private static void Prefix(InvSlot __instance, bool force, out State __state)
         {
             __state = default;
-            if (!ContainerSyncHelpers.IsContainer(__instance)) return;
             // Vanilla controllerPlaceItem is a no-op for a death-drop bag unless forced.
             if (!force && __instance.inventory.invType == Inventory.InvType.deathDrop) return;
 
             var pickedUp = Singleton<Controller>.Instance?.pickedUpItem;
             if (pickedUp == null || InvItemClass.isNull(pickedUp)) return;
+            if (pickedUp.slot == __instance) return;
 
-            __state.Active = true;
-            __state.IsRecipe = pickedUp.isRecipe;
-            __state.Type = __state.IsRecipe ? pickedUp.recipeFor : pickedUp.type;
-            __state.Amount = pickedUp.amount;
-            __state.Dur = pickedUp.durability;
-            __state.Ammo = pickedUp.ammo;
-            __state.Upgrades = Sync.InvItemUpgradeWire.CollectNames(pickedUp);
-            __state.ShouldBeActive = pickedUp.shouldBeActive;
-            __state.MountedLightCharge = InvItemTransferApply.MountedLightCharge(pickedUp);
-            __state.NightmareExtras = InvItemTransferApply.CaptureExtras(pickedUp);
-            __state.Pos = __instance.inventory.transform.position;
-            __state.Idx = __instance.inventory.slots.IndexOf(__instance);
+            if (ContainerSyncHelpers.IsContainer(__instance))
+                __state.Destination = Capture(__instance, pickedUp);
+            if (ContainerSyncHelpers.IsContainer(pickedUp.slot) && !InvItemClass.isNull(pickedUp.slot.invItem))
+            {
+                __state.Source = pickedUp.slot;
+                __state.Origin = Capture(pickedUp.slot, pickedUp.slot.invItem);
+                __state.Origin.PreTakePlayerCount = ContainerSyncHelpers.CountPlayerItem(__state.Origin.Type, __state.Origin.IsRecipe);
+            }
         }
 
-        private static void Postfix(InvSlot __instance, bool __runOriginal, ContainerSlotActionState __state)
+        private static ContainerSlotActionState Capture(InvSlot slot, InvItemClass item)
         {
-            if (!__state.Active || !__runOriginal) return;
-            ContainerSyncHelpers.SendContainerAction(ContainerAction.PlaceItem, __state.Pos, __state.Idx, __state.Type, __state.Amount, __state.Dur, __state.Ammo, isPlayerPlaced: true, isRecipe: __state.IsRecipe, upgrades: __state.Upgrades, shouldBeActive: __state.ShouldBeActive,
-                mountedLightCharge: __state.MountedLightCharge, nightmareExtras: __state.NightmareExtras);
+            return new ContainerSlotActionState
+            {
+                Active = true, IsRecipe = item.isRecipe, Type = item.isRecipe ? item.recipeFor : item.type,
+                Amount = item.amount, Dur = item.durability, Ammo = item.ammo, ShouldBeActive = item.shouldBeActive,
+                Upgrades = InvItemUpgradeWire.CollectNames(item), MountedLightCharge = InvItemTransferApply.MountedLightCharge(item),
+                NightmareExtras = InvItemTransferApply.CaptureExtras(item),
+                Pos = slot.inventory.transform.position, Idx = slot.inventory.slots.IndexOf(slot)
+            };
+        }
+
+        private static void Postfix(bool __runOriginal, State __state)
+        {
+            if (!__runOriginal) return;
+            var origin = __state.Origin;
+            if (origin.Active && InvItemClass.isNull(__state.Source.invItem))
+                ContainerSyncHelpers.SendContainerAction(ContainerAction.RemoveItem, origin.Pos, origin.Idx, origin.Type,
+                    origin.Amount, origin.Dur, origin.Ammo, preTakePlayerCount: origin.PreTakePlayerCount,
+                    isRecipe: origin.IsRecipe, upgrades: origin.Upgrades, shouldBeActive: origin.ShouldBeActive,
+                    mountedLightCharge: origin.MountedLightCharge, nightmareExtras: origin.NightmareExtras);
+
+            var target = __state.Destination;
+            if (target.Active)
+                ContainerSyncHelpers.SendContainerAction(ContainerAction.PlaceItem, target.Pos, target.Idx, target.Type,
+                    target.Amount, target.Dur, target.Ammo, isPlayerPlaced: true, isRecipe: target.IsRecipe,
+                    upgrades: target.Upgrades, shouldBeActive: target.ShouldBeActive,
+                    mountedLightCharge: target.MountedLightCharge, nightmareExtras: target.NightmareExtras);
         }
     }
 

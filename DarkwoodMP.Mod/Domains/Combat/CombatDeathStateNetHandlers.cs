@@ -271,11 +271,14 @@ namespace DWMPHorde.Networking
             if (player == null || (!settlePittance && DeathStateTracker.LocalNightDeath))
                 return;
 
-            int reputation = settlePittance ? PlayerPrefs.GetInt("Pittance") : msg.Reputation;
+            if (nightmare && !ClientStateBackup.TrySetNightmareMorningReward(player, msg.Day))
+                return;
+
+            int pittance = settlePittance ? PlayerPrefs.GetInt("Pittance") : 0;
             if (nightmare)
                 PlayerPrefs.SetInt("Pittance", 0);
 
-            if (!string.IsNullOrEmpty(msg.TraderName) && reputation != 0)
+            if (!string.IsNullOrEmpty(msg.TraderName) && (msg.Reputation != 0 || pittance != 0))
             {
                 Flags flags = Singleton<Flags>.Instance;
                 if (flags != null)
@@ -286,21 +289,15 @@ namespace DWMPHorde.Networking
                         state = new Flags.NPCState { name = msg.TraderName, wantsToTalk = true };
                         flags.npcStates.Add(state);
                     }
-                    state.reputation += reputation;
+                    state.reputation += msg.Reputation;
+                    state.reputation += pittance;
 
                     string traderName = msg.TraderName;
-                    string repText = nightmare ? reputation.ToString("+0;-0") : reputation.ToString();
                     Controller ctrl = Singleton<Controller>.Instance;
-                    if (ctrl != null)
-                    {
-                        ctrl.Invoke(delegate
-                        {
-                            UI ui = Singleton<UI>.Instance;
-                            if (ui != null && ui.journal != null)
-                                ui.journal.showJournalInfoPopup("Reputation",
-                                    Language.Get(traderName, "Objects") + ": " + repText);
-                        }, 3f, timeScaleDependent: true);
-                    }
+                    if (ctrl != null && msg.Reputation != 0)
+                        ScheduleMorningReputationPopup(ctrl, traderName, msg.Reputation, nightmare);
+                    if (ctrl != null && pittance != 0)
+                        ScheduleMorningReputationPopup(ctrl, traderName, pittance, nightmare);
                 }
             }
 
@@ -316,7 +313,18 @@ namespace DWMPHorde.Networking
             }
 
             ModRuntime.LegacyInfo(
-                $"[MorningRep] client reward: {msg.TraderName} {reputation:+0;-0;0} sat {msg.Saturation}, Pittance={settlePittance}");
+                $"[MorningRep] client reward: {msg.TraderName} {msg.Reputation:+0;-0;0} sat {msg.Saturation}, Pittance={pittance:+0;-0;0}");
+        }
+
+        private static void ScheduleMorningReputationPopup(Controller controller, string trader, int reputation, bool nightmare)
+        {
+            string repText = nightmare ? reputation.ToString("+0;-0") : reputation.ToString();
+            controller.Invoke(delegate
+            {
+                UI ui = Singleton<UI>.Instance;
+                if (ui != null && ui.journal != null)
+                    ui.journal.showJournalInfoPopup("Reputation", Language.Get(trader, "Objects") + ": " + repText);
+            }, 3f, timeScaleDependent: true);
         }
 
         internal void HandleFinalDreamsceneDeath(FinalDreamsceneDeathMessage msg)

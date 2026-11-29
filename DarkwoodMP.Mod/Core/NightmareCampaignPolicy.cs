@@ -7,6 +7,88 @@ namespace DWMPHorde
         internal const int Hard = 10;
         internal const int Nightmare = 20;
 
+        internal static float FirearmAlertRange(float baseRange, bool nightmare, bool silenced, int pellets, int clipSize)
+            => nightmare && silenced && (pellets >= 8 || clipSize == 1) ? baseRange * 0.6f : baseRange;
+
+        internal static bool ShouldSeedWorkbench(int day, int chapter, int level, int hideout)
+            => day == 1 && chapter < 2 && level <= 1 && hideout == 1;
+
+        internal static int WorkbenchCapacity(int level, int preference, int capacity)
+            => level >= 4 && level != 5 && level != 7 && preference == 0 && capacity < 60
+                ? Math.Min(capacity + 6, 60) : capacity;
+
+        internal static bool BenchBonusEligible(int level, int preference, bool firearm, int value, string product)
+            => level > 1 && preference == 1 && ((firearm && value < 200) || product == "torch");
+
+        internal static int BenchRefundAmount(int level, int preference, string product)
+        {
+            if (level <= 5 || preference != 2)
+                return 0;
+            return product == "noiseLure" ? 5 : product == "barrelExploding" || product == "gasBottle" ? 1 : 0;
+        }
+
+        internal static bool ThrowableSinks(bool waterRipple, int damage) => waterRipple && damage < 30;
+
+        internal static float ThrowableImpactDamage(float scaledDamage, int baseDamage, bool upgradedSweater)
+            => upgradedSweater ? baseDamage * 0.75f : scaledDamage;
+
+        internal static int StackCapacity(int baseCapacity, bool stackable, bool ammo, bool strong)
+        {
+            if (!stackable)
+                return 1;
+            if (!strong)
+                return Math.Max(1, baseCapacity);
+            if (baseCapacity < 5)
+                return ammo ? 3 : 4;
+            switch (baseCapacity)
+            {
+                case 5: return 6;
+                case 10: return 12;
+                case 15: return 20;
+                case 50: return 60;
+                default: return baseCapacity;
+            }
+        }
+
+        internal readonly struct ToolMutation
+        {
+            internal readonly bool IsApplicable;
+            internal readonly float? Durability;
+            internal readonly float? Charge;
+            internal readonly string RecipeTag;
+
+            internal ToolMutation(float? durability = null, float? charge = null, string recipeTag = null)
+            {
+                IsApplicable = true;
+                Durability = durability;
+                Charge = charge;
+                RecipeTag = recipeTag;
+            }
+
+            internal bool ChangesItem => Durability.HasValue || Charge.HasValue || RecipeTag != null;
+        }
+
+        internal static ToolMutation ResolveToolMutation(string tool, string target, bool meleeOrArmor,
+            bool firearm, bool flashlight, bool mountedFlashlight, float durability, float maxDurability,
+            float charge, string recipeTag)
+        {
+            switch (tool)
+            {
+                case "toolbox" when meleeOrArmor || target == "rubberBoots" || target == "gasmask":
+                    bool partialRepair = target == "axe" || target == "shovel" || target == "sweater";
+                    return new ToolMutation(durability: durability == maxDurability ? (float?)null
+                        : partialRepair ? Math.Min(maxDurability, durability + maxDurability * 0.7f) : maxDurability);
+                case "acid" when firearm:
+                    return new ToolMutation(recipeTag: recipeTag == "upgradeTool" ? null : "upgradeTool");
+                case "battery9v" when mountedFlashlight:
+                    return new ToolMutation(charge: charge < 97f ? 100f : (float?)null);
+                case "battery9v" when flashlight || target == "electronics":
+                    return new ToolMutation(durability: durability < maxDurability - 6f ? maxDurability : (float?)null);
+                default:
+                    return default;
+            }
+        }
+
         internal static bool IsIronman(int difficulty, bool backerOnlyContent)
             => difficulty == Nightmare && backerOnlyContent;
 

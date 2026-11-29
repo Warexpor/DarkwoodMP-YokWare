@@ -232,6 +232,26 @@ namespace DWMPHorde.Networking
 
         internal void HandleLightState(LightStateMessage ls)
         {
+            if (ls.EmpSeconds != 0f)
+            {
+                if (!InstalledGame.NightmareCoopEnabled || float.IsNaN(ls.EmpSeconds)
+                    || ls.EmpSeconds < -1f || ls.EmpSeconds > 9999f)
+                {
+                    _net.SuppressRelay();
+                    return;
+                }
+                if (_net.Role == NetworkRole.Host)
+                {
+                    int sender = _net.CurrentReceivePlayerId;
+                    _net.SuppressRelay();
+                    if (_net.IsPeerReadyForGameplay(sender)
+                        && Sync.WorldPhysicsSyncService.TryApplyClientLightEmp(ls, _net.GetProxy(sender)))
+                        _net.SendToAllExcept(sender, NetMessageType.LightState, w => ls.Serialize(w),
+                            LiteNetLib.DeliveryMethod.ReliableOrdered);
+                    return;
+                }
+            }
+
             string fromPeer = (_net.Role == NetworkRole.Host) ? "client" : "host";
             if (_net.Role == NetworkRole.Host)
                 Sync.WorldPhysicsSyncService.HostNoteLightState(ls);

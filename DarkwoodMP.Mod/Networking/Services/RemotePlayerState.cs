@@ -38,6 +38,12 @@ namespace DWMPHorde.Networking
         /// <summary>Peer's walkie (PlayerState trailer, <see cref="WalkieStates"/>): radio talk plays from it for whoever stands near.</summary>
         public byte WalkieState;
 
+        /// <summary>Peer's worn ShadowArmor health (0 = none).</summary>
+        public float ShadowArmorHealth;
+
+        /// <summary>Reoccurring Nightmare per-player combat/gear flags (<see cref="PlayerStateMessage.NightmareFlags"/>).</summary>
+        public byte NightmareFlags;
+
         // Dreams
         public bool IsDeadInDream;
 

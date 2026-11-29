@@ -29,10 +29,15 @@ namespace DWMPHorde.Patches
             public Inventory Pile;
             public string Product;
             public int ProductBefore;
+            public string RefundType;
+            public int RefundBefore;
             public InvItemClass Repaired;
             public float DurabilityBefore;
             public InvItemClass Upgraded;
             public ItemUpgrade Upgrade;
+            public int UpgradeAmmoBefore;
+            public int UpgradeClipSizeBefore;
+            public float UpgradeTimeDeactivatedBefore;
         }
 
         private static void Prefix(Player __instance, out State __state)
@@ -63,6 +68,19 @@ namespace DWMPHorde.Patches
                         InvItem inv = recipes.GetComponent<InvItem>();
                         __state.Product = inv != null ? inv.type : null;
                         __state.ProductBefore = CountWithPile(__state.Product);
+                        if (InstalledGame.IsNightmare && PlayerPrefs.GetInt("bench2") == 2
+                            && Singleton<Controller>.Instance != null && Singleton<Controller>.Instance.workbenchLevel > 5)
+                        {
+                            string refund = __state.Product == "gasBottle" ? "junk"
+                                : __state.Product == "barrelExploding" ? "wood"
+                                : __state.Product == "noiseLure" ? "nail"
+                                : null;
+                            if (refund != null)
+                            {
+                                __state.RefundType = refund;
+                                __state.RefundBefore = CountWithPile(refund);
+                            }
+                        }
                     }
                 }
             }
@@ -89,7 +107,10 @@ namespace DWMPHorde.Patches
             if (__instance.upgradingItem && __instance.itemUpgradeBeingAdded != null && !InvItemClass.isNull(__instance.itemBeingUpgraded))
             {
                 __instance.itemUpgradeBeingAdded.refresh();
-                if (!__instance.itemUpgradeBeingAdded.requirementsMet())
+                bool canUpgrade = InstalledGame.IsNightmare
+                    ? NightmareUpgradeEligible(__instance.itemBeingUpgraded, __instance.itemUpgradeBeingAdded)
+                    : __instance.itemUpgradeBeingAdded.requirementsMet();
+                if (!canUpgrade)
                 {
                     __instance.upgradingItem = false;
                     ModRuntime.LegacyInfo("[Workbench] upgrade dropped — its materials left the pile meanwhile");
@@ -98,10 +119,30 @@ namespace DWMPHorde.Patches
                 {
                     __state.Upgraded = __instance.itemBeingUpgraded;
                     __state.Upgrade = __instance.itemUpgradeBeingAdded;
+                    __state.UpgradeAmmoBefore = __instance.itemBeingUpgraded.ammo;
+                    __state.UpgradeClipSizeBefore = __instance.itemBeingUpgraded.baseClass != null
+                        ? __instance.itemBeingUpgraded.baseClass.clipSize
+                        : 0;
+                    __state.UpgradeTimeDeactivatedBefore = __instance.itemBeingUpgraded.timeDeactivated;
                 }
             }
             __state.Pile = pile;
             __state.Active = __state.Product != null || __state.Repaired != null || __state.Upgraded != null;
+        }
+
+        private static bool NightmareUpgradeEligible(InvItemClass item, ItemUpgrade upgrade)
+        {
+            UpgradeItemMenu menu = Singleton<UI>.Instance?.upgradeItemMenu;
+            if (menu != null)
+            {
+                UpgradeItemBtn[] btns = menu.GetComponentsInChildren<UpgradeItemBtn>(true);
+                for (int i = 0; i < btns.Length; i++)
+                {
+                    if (btns[i] != null && btns[i].invItem == item && btns[i].itemUpgrade == upgrade)
+                        return btns[i].canUpgrade(displayMsg: false);
+                }
+            }
+            return upgrade.requirementsMet();
         }
 
         private static void Postfix(State __state)
@@ -109,8 +150,11 @@ namespace DWMPHorde.Patches
             if (!__state.Active || __state.Pile == null)
                 return;
             int produced = __state.Product != null ? CountWithPile(__state.Product) - __state.ProductBefore : 0;
+            int refunded = __state.RefundType != null ? Mathf.Max(0, CountWithPile(__state.RefundType) - __state.RefundBefore) : 0;
             WorkbenchUndo.Note(__state.Pile.transform.position, __state.Product, produced,
-                __state.Repaired, __state.DurabilityBefore, __state.Upgraded, __state.Upgrade);
+                __state.RefundType, refunded,
+                __state.Repaired, __state.DurabilityBefore, __state.Upgraded, __state.Upgrade,
+                __state.UpgradeAmmoBefore, __state.UpgradeClipSizeBefore, __state.UpgradeTimeDeactivatedBefore);
         }
 
         internal static int CountWithPile(string type)
@@ -137,10 +181,15 @@ namespace DWMPHorde.Patches
         private static float _at;            // reset-in: Reset
         private static string _product;      // reset-in: Reset
         private static int _produced;        // reset-in: Reset
+        private static string _refundType;   // reset-in: Reset
+        private static int _refunded;        // reset-in: Reset
         private static InvItemClass _repaired; // reset-in: Reset
         private static float _durabilityBefore; // reset-in: Reset
         private static InvItemClass _upgraded; // reset-in: Reset
         private static ItemUpgrade _upgrade;   // reset-in: Reset
+        private static int _upgradeAmmoBefore; // reset-in: Reset
+        private static int _upgradeClipSizeBefore; // reset-in: Reset
+        private static float _upgradeTimeDeactivatedBefore; // reset-in: Reset
 
         internal static void Reset()
         {
@@ -148,25 +197,36 @@ namespace DWMPHorde.Patches
             _pilePos = Vector3.zero;
             _at = 0f;
             _produced = 0;
+            _refundType = null;
+            _refunded = 0;
             _durabilityBefore = 0f;
             _product = null;
             _repaired = null;
             _upgraded = null;
             _upgrade = null;
+            _upgradeAmmoBefore = 0;
+            _upgradeClipSizeBefore = 0;
+            _upgradeTimeDeactivatedBefore = 0f;
         }
 
-        internal static void Note(Vector3 pilePos, string product, int produced, InvItemClass repaired, float durabilityBefore,
-            InvItemClass upgraded, ItemUpgrade upgrade)
+        internal static void Note(Vector3 pilePos, string product, int produced, string refundType, int refunded,
+            InvItemClass repaired, float durabilityBefore, InvItemClass upgraded, ItemUpgrade upgrade,
+            int upgradeAmmoBefore, int upgradeClipSizeBefore, float upgradeTimeDeactivatedBefore)
         {
             _armed = true;
             _pilePos = pilePos;
             _at = Time.unscaledTime;
             _product = product;
             _produced = produced;
+            _refundType = refundType;
+            _refunded = refunded;
             _repaired = repaired;
             _durabilityBefore = durabilityBefore;
             _upgraded = upgraded;
             _upgrade = upgrade;
+            _upgradeAmmoBefore = upgradeAmmoBefore;
+            _upgradeClipSizeBefore = upgradeClipSizeBefore;
+            _upgradeTimeDeactivatedBefore = upgradeTimeDeactivatedBefore;
         }
 
         /// <summary>
@@ -186,6 +246,11 @@ namespace DWMPHorde.Patches
                 p.Inventory.removeItemAmountFromPlayer(_product, _produced, includeAdditionalInventory: true);
                 ModRuntime.LegacyInfo($"[Workbench] host refused the materials — took back {_product} x{_produced}");
             }
+            if (!string.IsNullOrEmpty(_refundType) && _refunded > 0)
+            {
+                p.Inventory.removeItemAmountFromPlayer(_refundType, _refunded, includeAdditionalInventory: true);
+                ModRuntime.LegacyInfo($"[Workbench] host refused the materials — took back bench2 refund {_refundType} x{_refunded}");
+            }
             if (!InvItemClass.isNull(_repaired))
             {
                 _repaired.durability = _durabilityBefore;
@@ -194,6 +259,10 @@ namespace DWMPHorde.Patches
             }
             if (!InvItemClass.isNull(_upgraded) && _upgrade != null && _upgraded.upgrades.Remove(_upgrade))
             {
+                _upgraded.ammo = _upgradeAmmoBefore;
+                _upgraded.timeDeactivated = _upgradeTimeDeactivatedBefore;
+                if (_upgraded.baseClass != null && _upgradeClipSizeBefore > 0)
+                    _upgraded.baseClass.clipSize = _upgradeClipSizeBefore;
                 _upgraded.refresh();
                 p.refreshRecipes();
                 ModRuntime.LegacyInfo("[Workbench] host refused the materials — upgrade undone");

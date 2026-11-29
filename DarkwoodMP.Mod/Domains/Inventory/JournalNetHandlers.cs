@@ -72,6 +72,13 @@ namespace DWMPHorde.Networking
                 ModRuntime.LegacyInfo($"[Workbench] Level synced from {prevLevel} to {level}");
             }
 
+            if (InstalledGame.IsNightmare)
+            {
+                if (Player.Instance?.fists != null)
+                    Player.Instance.fists.durability = level;
+                Patches.NightmareWorkbenchSyncPatch.ApplyBench3Light(level);
+            }
+
             // If the workbench inventory is currently open, refresh the display
             // so the player sees the updated level and recipes immediately.
             try

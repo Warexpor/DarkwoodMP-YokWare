@@ -631,5 +631,19 @@ public class CoopPolicyTests
         Assert.False(PartyCharacterPolicy.ShouldAdoptHeldOwn(false, true, t1, default, false));
         Assert.False(PartyCharacterPolicy.ShouldAdoptHeldOwn(true, false, t1, default, false));
     }
+
+    [Fact]
+    public void ClientRecipeRestore_PreservesExistingRecipesWhenBackupEmpty_AndOnlyRepopulatesInitializedSlots()
+    {
+        // Empty backup list (prologue / pre-hideout capture) must not wipe host-loaded recipes.
+        Assert.True(ClientRecipeRestorePolicy.ShouldKeepExistingRecipes(backupRecipeCount: 0, existingRecipeCount: 5));
+        // Non-empty backup restores the client's own learned recipes.
+        Assert.False(ClientRecipeRestorePolicy.ShouldKeepExistingRecipes(backupRecipeCount: 3, existingRecipeCount: 5));
+        // Nothing existing to preserve.
+        Assert.False(ClientRecipeRestorePolicy.ShouldKeepExistingRecipes(backupRecipeCount: 0, existingRecipeCount: 0));
+        // Only force-repopulate once crafting slots exist, otherwise leave initialized=false for Crafting.show().
+        Assert.False(ClientRecipeRestorePolicy.ShouldRepopulateCraftingSlots(0));
+        Assert.True(ClientRecipeRestorePolicy.ShouldRepopulateCraftingSlots(12));
+    }
 }
 

@@ -13,6 +13,35 @@ namespace DWMPHorde.Patches
     {
         private static bool Prepare() => InstalledGame.NightmareCoopEnabled;
 
+        private static void Prefix(Padlock __instance, bool manually, out NightmareLocationMutations.Run __state)
+        {
+            __state = null;
+            if (__instance == null || !__instance.locked || __instance.combination != "8684"
+                || Core.currentProfile == null || Core.currentProfile.chapter != 2)
+                return;
+            if (!NetGuard.ConnectedHost(out LanNetworkManager net) || Core.loadingGame || !Core.worldGenFinished())
+                return;
+            if (PersonalPads.Contains(__instance.transform))
+                return;
+            Location loc = Player.Instance?.whereAmI != null ? ActorLocation(Player.Instance.whereAmI) : null;
+            if (loc == null)
+                loc = Location.getSubAtPos(__instance.transform.position) ?? Location.getAtPos(__instance.transform.position);
+            if (loc != null)
+                __state = NightmareLocationMutations.Begin(net, loc, mirrorActivation: true, captureObjects: false);
+        }
+
+        private static void Postfix(NightmareLocationMutations.Run __state)
+        {
+            if (__state != null)
+                __state.SchedulePublish(initialized: false);
+        }
+
+        private static void Finalizer(NightmareLocationMutations.Run __state)
+        {
+            if (__state != null)
+                NightmareLocationMutations.Current = __state.Previous;
+        }
+
         private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions, ILGenerator generator)
         {
             var code = new List<CodeInstruction>(instructions);

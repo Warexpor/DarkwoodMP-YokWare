@@ -53,6 +53,31 @@ namespace DWMPHorde.Patches
 
         private static void Finalizer(GameObject __state) => _heldBomb = __state;
 
+        private static int TakeHeldBomb(Inventory hotbar, string type, int amount)
+        {
+            if (_heldBomb != null && NetGuard.Connected(out var net) && net.Role == NetworkRole.Client
+                && !PersonalPads.Contains(_heldBomb.transform))
+            {
+                PeerItemPresence.SendLocalChange(ItemType, 0);
+                SendCookoff(net, _heldBomb);
+            }
+            return hotbar.removeItemAmount(type, amount);
+        }
+
+        private static void SendCookoff(LanNetworkManager net, GameObject go)
+        {
+            if (!go.TryGetComponent(out ThrownItem thrown))
+                return;
+            thrown.objectThatSpawnedMe = Player.Instance.transform;
+            Vector3 pos = go.transform.position;
+            uint id = NightmareThrowableLandingPatch.TrackNew(go, net.LocalPlayerId, net.Role == NetworkRole.Client);
+            net.SendThrowableSpawn(new ThrowableSpawnMessage
+            {
+                ItemType = ItemType, PosX = pos.x, PosY = pos.y, PosZ = pos.z,
+                BombCookoff = true, ThrowId = id, FlareAge = -1f
+            });
+        }
+
         private static void Detonate(Explodes bomb)
         {
             var net = ModRuntime.Network;
@@ -68,18 +93,9 @@ namespace DWMPHorde.Patches
                         // only creates one at detonation, so peers need a copy of the projectile.
                         thrown.objectThatSpawnedMe = player.transform;
                         bomb.objectThatSpawnedMe = player.transform;
-                        Vector3 pos = bomb.transform.position;
-                        net.SendThrowableSpawn(new ThrowableSpawnMessage
-                        {
-                            ItemType = ItemType,
-                            PosX = pos.x,
-                            PosY = pos.y,
-                            PosZ = pos.z,
-                            BombCookoff = true,
-                            FlareAge = -1f,
-                        });
                         if (net.Role == NetworkRole.Client)
-                            WorldPhysicsSyncService.MuteThrownCombat(bomb.gameObject);
+                            return;
+                        SendCookoff(net, bomb.gameObject);
                     }
                 }
                 else if (WorldPhysicsSyncService.IsMutedThrownFx(bomb.gameObject))
@@ -89,6 +105,8 @@ namespace DWMPHorde.Patches
                 }
             }
             bomb.onActivate();
+            if (net != null && net.Role == NetworkRole.Host && net.IsConnected)
+                NightmareThrowableLandingPatch.PublishFuse(bomb, net);
         }
 
         internal static bool IsFragment(Explodes bomb, UnityEngine.Object prefab)
@@ -128,6 +146,13 @@ namespace DWMPHorde.Patches
                 throw new InvalidOperationException("Reoccurring Nightmare Nail Bomb detonation hook did not match v1.1g.");
             code[call].opcode = OpCodes.Call;
             code[call].operand = AccessTools.Method(typeof(NightmareNailBombPatch), nameof(Detonate));
+            var debit = AccessTools.Method(typeof(Inventory), nameof(Inventory.removeItemAmount),
+                new[] { typeof(string), typeof(int) });
+            int firstDebit = code.FindIndex(op => op.Calls(debit));
+            if (firstDebit < 0 || firstDebit >= call)
+                throw new InvalidOperationException("Reoccurring Nightmare held bomb debit changed.");
+            code[firstDebit].opcode = OpCodes.Call;
+            code[firstDebit].operand = AccessTools.Method(typeof(NightmareNailBombPatch), nameof(TakeHeldBomb));
             return code;
         }
     }

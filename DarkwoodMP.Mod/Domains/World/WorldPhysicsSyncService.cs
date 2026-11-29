@@ -180,6 +180,8 @@ namespace DWMPHorde.Sync
         /// <summary>Host: a lamp or switch changed for everyone (its own toggle or a client's).</summary>
         internal static void HostNoteLightState(LightStateMessage ls)
         {
+            if (ls.EmpSeconds != 0f)
+                return;
             PosNameKey key = MakePosNameKey(ls.PosX, ls.PosY, ls.PosZ, ls.ItemName);
             if (ls.IsOn)
             {

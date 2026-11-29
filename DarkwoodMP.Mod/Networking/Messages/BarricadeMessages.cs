@@ -31,6 +31,7 @@ namespace DWMPHorde.Networking
         public string ItemName;
         /// <summary>Reoccurring Nightmare's reinforced door maximum health, or zero if absent.</summary>
         public int ReinforcedBaseHealth;
+        public NightmareFixtureState Fixture;
 
         public void Serialize(NetWriter w)
         {
@@ -43,6 +44,7 @@ namespace DWMPHorde.Networking
             w.Put(DamageAmount);
             w.Put(ItemName ?? "");
             w.Put(ReinforcedBaseHealth);
+            Fixture.Write(w);
         }
 
         public static BarricadeEventMessage Deserialize(NetReader r) => new BarricadeEventMessage
@@ -58,6 +60,79 @@ namespace DWMPHorde.Networking
             DamageAmount = r.GetInt(),
             ItemName = r.GetString(),
             ReinforcedBaseHealth = r.GetInt(),
+            Fixture = NightmareFixtureState.Read(r)
         };
+    }
+
+    public struct NightmareFixtureState
+    {
+        public bool Present;
+        public int ObjectId, Type, BaseHealth, BoardMaxHealth, BoardState;
+        public bool Blocked, Opened;
+        public float HingeY;
+        public bool HasLock, Locked, NoLockedSound, HasPadlock, PadlockLocked;
+        public string LockKey, LockedText, PadlockCombination;
+
+        internal void Write(NetWriter w)
+        {
+            w.Put(Present);
+            if (!Present)
+                return;
+            w.Put(ObjectId);
+            w.Put(Type);
+            w.Put(BaseHealth);
+            w.Put(BoardMaxHealth);
+            w.Put(BoardState);
+            w.Put(Blocked);
+            w.Put(Opened);
+            w.Put(HingeY);
+            w.Put(HasLock);
+            if (HasLock)
+            {
+                w.Put(Locked);
+                w.Put(NoLockedSound);
+                w.Put(LockKey ?? "");
+                w.Put(LockedText ?? "");
+            }
+            w.Put(HasPadlock);
+            if (HasPadlock)
+            {
+                w.Put(PadlockLocked);
+                w.Put(PadlockCombination ?? "");
+            }
+        }
+
+        internal static NightmareFixtureState Read(NetReader r)
+        {
+            if (!r.GetBool())
+                return default;
+            var state = new NightmareFixtureState
+            {
+                Present = true,
+                ObjectId = r.GetInt(),
+                Type = r.GetInt(),
+                BaseHealth = r.GetInt(),
+                BoardMaxHealth = r.GetInt(),
+                BoardState = r.GetInt(),
+                Blocked = r.GetBool(),
+                Opened = r.GetBool(),
+                HingeY = r.GetFloat(),
+                HasLock = r.GetBool()
+            };
+            if (state.HasLock)
+            {
+                state.Locked = r.GetBool();
+                state.NoLockedSound = r.GetBool();
+                state.LockKey = r.GetString();
+                state.LockedText = r.GetString();
+            }
+            state.HasPadlock = r.GetBool();
+            if (state.HasPadlock)
+            {
+                state.PadlockLocked = r.GetBool();
+                state.PadlockCombination = r.GetString();
+            }
+            return state;
+        }
     }
 }

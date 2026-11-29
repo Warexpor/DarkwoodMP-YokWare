@@ -58,6 +58,11 @@ namespace DWMPHorde.Networking
                     return;
                 if (!visualOnly)
                 {
+                    if (!NightmareThrowableLandingPatch.AcceptCookoff(playerId, msg.ThrowId))
+                    {
+                        _net.SuppressRelay();
+                        return;
+                    }
                     // A bomb that detonated in the sender's hand detonates at their host-side proxy.
                     Vector3 pos = sourceT.position;
                     msg.PosX = pos.x;
@@ -81,7 +86,7 @@ namespace DWMPHorde.Networking
                 }
             }
 
-            Sync.WorldPhysicsSyncService.SpawnThrownItem(msg, sourceT, visualOnly);
+            Sync.WorldPhysicsSyncService.SpawnThrownItem(msg, sourceT, visualOnly, playerId);
         }
 
         internal void HandleExplosionTrigger(ExplosionTriggerMessage msg)

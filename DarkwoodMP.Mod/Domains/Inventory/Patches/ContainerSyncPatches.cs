@@ -177,7 +177,7 @@ namespace DWMPHorde.Patches
             return string.Equals(item.type, wireType, System.StringComparison.Ordinal);
         }
 
-        internal static void SendContainerAction(ContainerAction action, Vector3 pos, int slotIdx, string itemType, int amount, float durability, int ammo, bool isPlayerPlaced = false, int preTakePlayerCount = -1, bool isRecipe = false, string[] upgrades = null, bool shouldBeActive = false, float mountedLightCharge = -1f, NightmareItemExtras nightmareExtras = default)
+        internal static void SendContainerAction(ContainerAction action, Vector3 pos, int slotIdx, string itemType, int amount, float durability, int ammo, bool isPlayerPlaced = false, int preTakePlayerCount = -1, bool isRecipe = false, string[] upgrades = null, bool shouldBeActive = false, float mountedLightCharge = -1f, NightmareItemExtras nightmareExtras = default, int toolGrabId = 0)
         {
             // Every local put goes through here, whatever made it: the loot bonus must not
             // count the stack as world loot when it is taken back.
@@ -233,7 +233,8 @@ namespace DWMPHorde.Patches
                 ShouldBeActive = shouldBeActive,
                 MountedLightCharge = mountedLightCharge,
                 NightmareExtras = nightmareExtras,
-                SaveId = WorldQueryHelper.ContainerSaveIdAt(pos)
+                SaveId = WorldQueryHelper.ContainerSaveIdAt(pos),
+                ToolGrabId = toolGrabId
             };
             var net = ModRuntime.Network;
             if (net == null) return;
@@ -333,8 +334,9 @@ namespace DWMPHorde.Patches
             // Vanilla grabItem early-outs (item menu / leveling menu / journal note open) leave
             // the slot untouched — only a real grab empties it onto the cursor.
             if (!InvItemClass.isNull(__instance.invItem)) return;
+            int toolGrabId = NightmareSharedToolPatch.RecordLocalGrab(Singleton<Controller>.Instance?.pickedUpItem);
             ContainerSyncHelpers.SendContainerAction(ContainerAction.RemoveItem, __state.Pos, __state.Idx, __state.Type, __state.Amount, __state.Dur, __state.Ammo, preTakePlayerCount: __state.PreTakePlayerCount, isRecipe: __state.IsRecipe, upgrades: __state.Upgrades, shouldBeActive: __state.ShouldBeActive,
-                mountedLightCharge: __state.MountedLightCharge, nightmareExtras: __state.NightmareExtras);
+                mountedLightCharge: __state.MountedLightCharge, nightmareExtras: __state.NightmareExtras, toolGrabId: toolGrabId);
         }
     }
 

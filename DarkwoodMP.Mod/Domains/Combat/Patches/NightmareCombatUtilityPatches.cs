@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 using System.Reflection.Emit;
+using System.Runtime.CompilerServices;
 using DWMPHorde.Networking;
 using DWMPHorde.Players;
 using HarmonyLib;
@@ -162,7 +163,8 @@ namespace DWMPHorde.Patches
 
     /// <summary>
     /// COMBAT-12: Prevents clients from running local ShadowArmor.checkIfInLight ticks on
-    /// shared world armor (non-player); host owns armor health, aggro, and damage particles.
+    /// shared world armor (non-player); on host, measures the 750f flashlight/aggro gate
+    /// against the nearest living player instead of host-only Player.Instance.
     /// </summary>
     [HarmonyPatch(typeof(ShadowArmor), "checkIfInLight")]
     internal static class NightmareClientShadowArmorCheckGuardPatch
@@ -171,65 +173,196 @@ namespace DWMPHorde.Patches
 
         private static bool Prefix(ShadowArmor __instance)
             => !(ClientWorldHelper.IsClient && __instance != null && __instance.GetComponentInParent<Player>() == null);
-    }
-
-    /// <summary>
-    /// COMBAT-08: Prevents clients from running RN's per-frame Flare.Update speedModifier
-    /// and ClipFps slowdown on host-synced enemies; host drives enemy movement and animation.
-    /// </summary>
-    [HarmonyPatch(typeof(Flare), "Update")]
-    internal static class NightmareClientFlareSlowdownGuardPatch
-    {
-        private static bool Prepare() => InstalledGame.NightmareCoopEnabled;
-
-        private static bool Prefix() => !ClientWorldHelper.IsClient;
-    }
-
-    /// <summary>
-    /// COMBAT-06: Suppresses client-side lingering campfire spawns from homemade flamethrower
-    /// flames so only the host rolls and commits them.
-    /// </summary>
-    [HarmonyPatch(typeof(Flame), "onCollideWith")]
-    internal static class NightmareClientFlameCampfireGuardPatch
-    {
-        private static bool Prepare() => InstalledGame.NightmareCoopEnabled;
-
-        private static GameObject SpawnCampfireHostOnly(string path, Vector3 pos, Quaternion rot, GameObject parent, bool worldSpace)
-            => ClientWorldHelper.IsClient ? null : Core.AddPrefab(path, pos, rot, parent, worldSpace);
 
         private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
         {
             var code = new List<CodeInstruction>(instructions);
-            MethodInfo addPrefab = AccessTools.Method(typeof(Core), nameof(Core.AddPrefab),
-                new[] { typeof(string), typeof(Vector3), typeof(Quaternion), typeof(GameObject), typeof(bool) });
-            MethodInfo hook = AccessTools.Method(typeof(NightmareClientFlameCampfireGuardPatch), nameof(SpawnCampfireHostOnly));
+            var trueDist = AccessTools.Method(typeof(Core), nameof(Core.trueDistance), new[] { typeof(Transform), typeof(Transform) });
+            var nearestDist = AccessTools.Method(typeof(NightmareClientShadowArmorCheckGuardPatch), nameof(NearestPlayerDistance));
             for (int i = 0; i < code.Count; i++)
             {
-                if (!code[i].Calls(addPrefab))
-                    continue;
-                code[i].opcode = OpCodes.Call;
-                code[i].operand = hook;
+                if (code[i].Calls(trueDist))
+                {
+                    code[i].opcode = OpCodes.Call;
+                    code[i].operand = nearestDist;
+                    break;
+                }
             }
+            return code;
+        }
+
+        private static float NearestPlayerDistance(Transform a, Transform localPlayer)
+        {
+            float best = localPlayer != null ? Core.trueDistance(a, localPlayer) : float.MaxValue;
+            if (!NetGuard.ConnectedHost(out LanNetworkManager net) || a == null)
+                return best;
+            Vector3 pos = a.position;
+            foreach (RemotePlayerProxy proxy in net.GetAllProxies())
+            {
+                if (proxy == null || proxy.CachedCharBase == null || !proxy.CachedCharBase.alive)
+                    continue;
+                if (NightmareWorldPad.ScopeOf(proxy.transform) != NightmareWorldPad.ScopeOf(a))
+                    continue;
+                float d = Vector3.Distance(pos, proxy.transform.position);
+                if (d < best)
+                    best = d;
+            }
+            return best;
+        }
+    }
+
+    /// <summary>
+    /// COMBAT-07: Prevents clients from running RN's per-frame Flare.Update speedModifier
+    /// and ClipFps slowdown on host-synced enemies; on host, tracks each character's base
+    /// ClipFps so flare slow is non-compounding (0.75x) and restores cleanly on exit/death.
+    /// </summary>
+    [HarmonyPatch(typeof(Flare), "Update")]
+    internal static class NightmareClientFlareSlowdownGuardPatch
+    {
+        private sealed class BaseFpsBox { public float BaseFps; }
+        private static readonly ConditionalWeakTable<Character, BaseFpsBox> BaseFpsByChar = new(); // process-scoped: weak character keys
+
+        private static bool Prepare() => InstalledGame.NightmareCoopEnabled;
+
+        private static bool Prefix() => !ClientWorldHelper.IsClient;
+
+        private static void Postfix(Flare __instance)
+        {
+            if (__instance == null || !NetGuard.ConnectedHost(out _))
+                return;
+            Vector3 pos = __instance.transform.position;
+            Character[] all;
+            int count = Sync.CharacterTracker.CopyAll(out all);
+            for (int i = 0; i < count; i++)
+            {
+                Character c = all[i];
+                if (c == null || c.animator == null || c.animator.CurrentClip == null)
+                    continue;
+                float dist = Core.trueDistance(pos, c.transform.position);
+                if (dist <= 360f && c.alive)
+                {
+                    if (!BaseFpsByChar.TryGetValue(c, out BaseFpsBox box))
+                    {
+                        box = new BaseFpsBox { BaseFps = c.animator.ClipFps > 0f ? c.animator.ClipFps : c.animator.CurrentClip.fps };
+                        BaseFpsByChar.Add(c, box);
+                    }
+                    c.animator.ClipFps = box.BaseFps * 0.75f;
+                }
+                else if (BaseFpsByChar.TryGetValue(c, out BaseFpsBox box))
+                {
+                    c.animator.ClipFps = box.BaseFps;
+                    BaseFpsByChar.Remove(c);
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// The host resolves the homemade flamethrower's persistent impact, including remote shots
+    /// that hit the ground before encountering a creature.
+    /// </summary>
+    [HarmonyPatch(typeof(Flame), "onCollideWith")]
+    internal static class NightmareFlameCampfirePatch
+    {
+        private static bool Prepare() => InstalledGame.NightmareCoopEnabled;
+
+        private static bool UseNativeCampfire(Flame flame)
+            => !NetGuard.Connected(out _) || Sync.PersonalPads.Contains(flame.transform);
+
+        private static bool Prefix(Flame __instance, Transform __0)
+        {
+            if (__instance == null || !__instance.isActive || UseNativeCampfire(__instance)
+                || !NetGuard.ConnectedHost(out var net))
+                return true;
+
+            FlameOrigin origin = __instance.GetComponent<FlameOrigin>();
+            if (origin == null || origin.WeaponType != "weapon_flamethrower_homeMade")
+                return true;
+
+            var collided = Traverse.Create(__instance).Field("transformsAlreadyCollidedWith").GetValue<List<Transform>>();
+            if (collided.Contains(__0))
+                return false;
+            Transform actor = origin.LocalShot ? Player.Instance?.transform : net.GetProxy(origin.PlayerId)?.transform;
+            Vector3 at = __instance.transform.position;
+            if (actor != null && Core.trueDistance(at, actor.position) > 160f && UnityEngine.Random.value < 0.08f)
+            {
+                Collider[] nearby = Sync.WorldQueryHelper.SharedOverlapBuf;
+                int count = Physics.OverlapSphereNonAlloc(at, 80f, nearby);
+                for (int i = 0; i < count; i++)
+                {
+                    Collider collider = nearby[i];
+                    Explodes explosive = collider != null ? collider.GetComponent<Explodes>() : null;
+                    if (explosive != null)
+                    {
+                        collided.Add(__0);
+                        explosive.onActivate();
+                        return false;
+                    }
+                    Liquid liquid = collider != null ? collider.GetComponent<Liquid>() : null;
+                    if (liquid != null && liquid.flammable && collider.GetComponent<Burn>() == null)
+                    {
+                        collided.Add(__0);
+                        liquid.startBurning();
+                        return false;
+                    }
+                }
+                NightmareFloorFire.SpawnFromImpact(net, at, origin.PlayerId);
+            }
+
+            if (!origin.HostImpactOnly)
+                return true;
+            // The shooter's original flame reports direct damage through the normal combat path.
+            collided.Add(__0);
+            return false;
+        }
+
+        private static float NativeCampfireRoll(Flame flame, float min, float max)
+            => UseNativeCampfire(flame) ? UnityEngine.Random.Range(min, max) : max;
+
+        private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
+        {
+            var code = new List<CodeInstruction>(instructions);
+            MethodInfo range = AccessTools.Method(typeof(UnityEngine.Random), nameof(UnityEngine.Random.Range),
+                new[] { typeof(float), typeof(float) });
+            int roll = code.FindIndex(op => op.Calls(range));
+            if (roll < 2 || code[roll - 2].opcode != OpCodes.Ldc_R4 || !Equals(code[roll - 2].operand, 0f)
+                || code[roll - 1].opcode != OpCodes.Ldc_R4 || !Equals(code[roll - 1].operand, 1f))
+                throw new InvalidOperationException("Nightmare Flame impact roll did not match v1.1g.");
+            code[roll].operand = AccessTools.Method(typeof(NightmareFlameCampfirePatch), nameof(NativeCampfireRoll));
+            code.Insert(roll - 2, new CodeInstruction(OpCodes.Ldarg_0).MoveLabelsFrom(code[roll - 2]));
             return code;
         }
     }
 
     /// <summary>
-    /// COMBAT-14: Fans out Kamikaze death spore poison (20s/15s, 0.1f) to eligible living
-    /// remote peers within 200 units when a Kamikaze dies on the host.
+    /// Mirrors the Kamikaze's lethal spore animation frame to every eligible defender.
     /// </summary>
-    [HarmonyPatch(typeof(Character), "die")]
+    [HarmonyPatch(typeof(Character), "processAnims")]
     internal static class NightmareKamikazeSporeFanPatch
     {
         private static bool Prepare() => InstalledGame.NightmareCoopEnabled;
 
-        private static void Postfix(Character __instance)
+        private static readonly ConditionalWeakTable<Character, object> Emitted = new(); // process-scoped: weak character keys
+
+        private static void Postfix(Character __instance, string ___deathAnim)
         {
             if (__instance == null || !__instance.dieOnContactWithTarget || __instance.dieAfterWakingUpTime <= 0f)
                 return;
+            if (__instance.alive)
+            {
+                Emitted.Remove(__instance);
+                return;
+            }
+            var animator = __instance.animator;
+            if (__instance.clipToPlay != ___deathAnim || animator?.CurrentClip == null
+                || animator.CurrentFrame != (___deathAnim == "Boom" ? 1 : 32)
+                || Emitted.TryGetValue(__instance, out _) || Sync.PersonalPads.Contains(__instance.transform))
+                return;
             if (!NetGuard.ConnectedHost(out LanNetworkManager net))
                 return;
+            Emitted.Add(__instance, new object());
             Vector3 at = __instance.transform.position;
+            Location location = __instance.transform.GetLocation();
             float duration = Core.currentProfile != null && Core.currentProfile.difficulty >= GameProfile.Difficulty.hard ? 20f : 15f;
             var poison = new[]
             {
@@ -247,7 +380,11 @@ namespace DWMPHorde.Patches
                 if (proxy == null || !net.IsPeerReadyForGameplay(proxy.PlayerId)
                     || proxy.CachedCharBase?.alive != true || DeathStateTracker.IsRemoteDown(proxy.PlayerId))
                     continue;
-                if (Core.trueDistance(at, proxy.transform.position) <= 200f)
+                if (location != null && location.isOutsideLocation
+                    && !proxy.transform.IsChildOf(location.transform)
+                    && (!net.RemoteOutsideLocation.TryGetValue(proxy.PlayerId, out string pad) || pad != location.name))
+                    continue;
+                if (Core.trueDistance(at, proxy.transform.position) < 200f)
                 {
                     net.SendDamagePlayer(proxy.PlayerId, new DamagePlayerMessage
                     {
@@ -318,11 +455,145 @@ namespace DWMPHorde.Patches
             Vector3 at = new Vector3(x, p.transform.position.y, z);
             if (Core.trueDistance(p.transform.position, at) > 1500f)
                 return;
-            string text = kind == 0 ? "Burn!"
-                : kind == 1 ? "You will burn!"
-                : kind == 2 ? "..."
-                : "You killed her!";
+            LanguageCode lang = Language.CurrentLanguage();
+            string text;
+            if (kind == 0)
+            {
+                text = lang == LanguageCode.ES ? "¡Este es mi refugio. Muere!"
+                    : lang == LanguageCode.RU ? "Это моё убежище. Сдохни!"
+                    : lang == LanguageCode.PL ? "To moja kryjówka. Zdychaj!"
+                    : lang == LanguageCode.DE ? "Das ist mein Versteck. Stirb!"
+                    : lang == LanguageCode.ZH ? "这是我的藏身处。去死吧！"
+                    : "This is my hideout. Die!";
+            }
+            else if (kind == 1)
+            {
+                text = lang == LanguageCode.ES ? "¡Maldito feo de mierda!"
+                    : lang == LanguageCode.RU ? "Ёбаный урод!"
+                    : lang == LanguageCode.PL ? "Ty brzydki skurwysynu!"
+                    : lang == LanguageCode.DE ? "Du hässlicher Scheißkerl!"
+                    : lang == LanguageCode.ZH ? "你这个丑陋的混蛋！"
+                    : "You ugly fuck!";
+            }
+            else if (kind == 2)
+            {
+                text = lang == LanguageCode.ES ? "¡VUELVE A LA CAMA, AHORA MISMO!"
+                    : lang == LanguageCode.RU ? "ВЕРНИСЬ В КРОВАТЬ, ЖИВО!"
+                    : lang == LanguageCode.PL ? "WRACAJ DO ŁÓŻKA, NATYCHMIAST!"
+                    : lang == LanguageCode.DE ? "KOMM SOFORT ZURÜCK INS BETT!"
+                    : lang == LanguageCode.ZH ? "立刻回床上来！"
+                    : "COME BACK TO BED, NOW!";
+            }
+            else
+            {
+                text = lang == LanguageCode.ES ? "¡MATASTE A NUESTRA CERDA!"
+                    : lang == LanguageCode.RU ? "ТЫ УБИЛ НАШУ СВИНЬЮ!"
+                    : lang == LanguageCode.PL ? "ZABIŁEŚ NASZĄ LOCHĘ!"
+                    : lang == LanguageCode.DE ? "DU HAST UNSERE SAU GETÖTET!"
+                    : lang == LanguageCode.ZH ? "你杀了我们的母猪！"
+                    : "YOU KILLED OUR SOW!";
+            }
             Core.displayMessage(text, at, 4f);
+        }
+    }
+
+    /// <summary>
+    /// COMBAT-11: Suppresses client-local RN Character.init random loot and unrequested
+    /// ShadowArmor attachments on host-synced enemies so host snapshots own the outcome.
+    /// </summary>
+    [HarmonyPatch(typeof(Character), "init")]
+    internal static class NightmareClientCharacterInitGuardPatch
+    {
+        private static bool Prepare() => InstalledGame.NightmareCoopEnabled;
+
+        private static void Prefix(Character __instance, out bool __state)
+        {
+            __state = __instance != null && __instance.GetComponent<ShadowArmor>() != null;
+        }
+
+        private static void Postfix(Character __instance, bool __state)
+        {
+            if (__instance == null || !ClientWorldHelper.IsClient || Sync.PersonalPads.Contains(__instance.transform))
+                return;
+            if (__instance.GetComponent<NPC>() != null)
+                return;
+            if (!__state)
+            {
+                ShadowArmor added = __instance.GetComponent<ShadowArmor>();
+                if (added != null)
+                {
+                    if (__instance.shadowArmor == added)
+                        __instance.shadowArmor = null;
+                    UnityEngine.Object.Destroy(added);
+                }
+            }
+            if (__instance.inventory != null)
+                __instance.inventory.clear();
+        }
+    }
+
+    /// <summary>
+    /// COMBAT-03: Preserves RN Cook 1.25x effect duration for remote actors on host.
+    /// </summary>
+    [HarmonyPatch(typeof(CharacterEffects), nameof(CharacterEffects.activate),
+        new[] { typeof(CharacterEffectType), typeof(float), typeof(float) })]
+    internal static class NightmareCookEffectPatch
+    {
+        private static bool Prepare() => InstalledGame.NightmareCoopEnabled;
+
+        private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
+        {
+            var code = new List<CodeInstruction>(instructions);
+            var cook = AccessTools.PropertyGetter(typeof(PlayerSkills), nameof(PlayerSkills.Cook));
+            int call = code.FindIndex(op => op.Calls(cook));
+            if (call < 0)
+                throw new InvalidOperationException("Reoccurring Nightmare Cook duration gate changed.");
+            code[call].opcode = OpCodes.Call;
+            code[call].operand = AccessTools.Method(typeof(NightmareCookEffectPatch), nameof(ActorHasCook));
+            return code;
+        }
+
+        private static bool ActorHasCook(PlayerSkills local)
+        {
+            int actorId = Sync.GeFireActorContext.PeekOr(0);
+            if (actorId > 0 && NetGuard.ConnectedHost(out LanNetworkManager net) && actorId != net.LocalPlayerId)
+                return net.GetProxy(actorId)?.RemoteSkills.Contains("cook") == true;
+            return local != null && local.Cook;
+        }
+    }
+
+    /// <summary>
+    /// COMBAT-06: Prevents remote Flame copies from reading local Player.Instance.currentItem
+    /// in Flame.Start (contactDamage++ / betterMaterials applied authoritatively in PlayerFXNetHandlers).
+    /// </summary>
+    [HarmonyPatch(typeof(Flame), "Start")]
+    internal static class NightmareRemoteFlameStartPatch
+    {
+        private static bool Prepare() => InstalledGame.NightmareCoopEnabled;
+
+        private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions, ILGenerator generator)
+        {
+            var code = new List<CodeInstruction>(instructions);
+            var player = AccessTools.PropertyGetter(typeof(Player), nameof(Player.Instance));
+            int firstPlayerRead = code.FindIndex(op => op.Calls(player));
+            if (firstPlayerRead < 0 || code[code.Count - 1].opcode != OpCodes.Ret)
+                throw new InvalidOperationException("Reoccurring Nightmare flame weapon check changed.");
+
+            Label exit = generator.DefineLabel();
+            code[code.Count - 1].labels.Add(exit);
+            code.InsertRange(firstPlayerRead, new[]
+            {
+                new CodeInstruction(OpCodes.Ldarg_0).MoveLabelsFrom(code[firstPlayerRead]),
+                new CodeInstruction(OpCodes.Call, AccessTools.Method(typeof(NightmareRemoteFlameStartPatch), nameof(UsesLocalWeapon))),
+                new CodeInstruction(OpCodes.Brfalse, exit)
+            });
+            return code;
+        }
+
+        private static bool UsesLocalWeapon(Flame flame)
+        {
+            FlameOrigin origin = flame.GetComponent<FlameOrigin>();
+            return origin == null || origin.LocalShot;
         }
     }
 }

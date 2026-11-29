@@ -69,6 +69,7 @@ namespace DWMPHorde.Networking
         public float[] MountedLightCharges;
         public NightmareItemExtras[] NightmareExtras;
         public int OpenRequestId;
+        public byte ActorVitalUpgrades;
 
         public void Serialize(NetWriter w)
         {
@@ -96,6 +97,7 @@ namespace DWMPHorde.Networking
             if (HasCapacity)
                 w.Put(Capacity);
             w.Put(OpenRequestId);
+            w.Put(ActorVitalUpgrades);
             for (int i = 0; i < ItemCount; i++)
             {
                 w.Put(SlotIndices != null && i < SlotIndices.Length ? SlotIndices[i] : i);
@@ -137,6 +139,7 @@ namespace DWMPHorde.Networking
             msg.HasCapacity = r.GetBool();
             msg.Capacity = msg.HasCapacity ? r.GetInt() : 0;
             msg.OpenRequestId = r.GetInt();
+            msg.ActorVitalUpgrades = r.GetByte();
             if (msg.HasCapacity && (msg.Capacity < n || msg.Capacity > ContainerStateSyncMessage.MaxCapacity))
                 throw new System.IO.InvalidDataException("Invalid trader capacity " + msg.Capacity);
             msg.SlotIndices = new int[n];
@@ -412,6 +415,8 @@ namespace DWMPHorde.Networking
         public int RepDelta;
         public TradeEntry[] Bought;
         public TradeEntry[] Sold;
+        public string RequestId;
+        public byte JournalKeys;
 
         public void Serialize(NetWriter w)
         {
@@ -424,6 +429,8 @@ namespace DWMPHorde.Networking
             w.Put(RepDelta);
             PutEntries(w, Bought);
             PutEntries(w, Sold);
+            w.Put(RequestId ?? "");
+            w.Put(JournalKeys);
         }
 
         private static void PutEntries(NetWriter w, TradeEntry[] entries)
@@ -453,7 +460,9 @@ namespace DWMPHorde.Networking
             Denied = r.GetBool(),
             RepDelta = r.GetInt(),
             Bought = GetEntries(r),
-            Sold = GetEntries(r)
+            Sold = GetEntries(r),
+            RequestId = r.GetString(),
+            JournalKeys = r.GetByte()
         };
     }
 
@@ -862,6 +871,37 @@ namespace DWMPHorde.Networking
 
         public void Serialize(NetWriter w) { w.Put(PrefabName ?? ""); w.Put(PosX); w.Put(PosY); w.Put(PosZ); w.Put(RotX); w.Put(RotY); w.Put(RotZ); }
         public static ExplosionSpawnObjectMessage Deserialize(NetReader r) => new ExplosionSpawnObjectMessage { PrefabName = r.GetString(), PosX = r.GetFloat(), PosY = r.GetFloat(), PosZ = r.GetFloat(), RotX = r.GetFloat(), RotY = r.GetFloat(), RotZ = r.GetFloat() };
+    }
+
+    public struct NightmareFloorFireMessage
+    {
+        public uint Id;
+        public int ActorId;
+        public float X, Y, Z, Scale, Remaining, Fade;
+
+        public void Serialize(NetWriter w)
+        {
+            w.Put(Id);
+            w.Put(ActorId);
+            w.Put(X);
+            w.Put(Y);
+            w.Put(Z);
+            w.Put(Scale);
+            w.Put(Remaining);
+            w.Put(Fade);
+        }
+
+        public static NightmareFloorFireMessage Deserialize(NetReader r) => new NightmareFloorFireMessage
+        {
+            Id = r.GetUInt(),
+            ActorId = r.GetInt(),
+            X = r.GetFloat(),
+            Y = r.GetFloat(),
+            Z = r.GetFloat(),
+            Scale = r.GetFloat(),
+            Remaining = r.GetFloat(),
+            Fade = r.GetFloat()
+        };
     }
 
     public struct WorkbenchLevelMessage

@@ -28,6 +28,64 @@ namespace DWMPHorde.Sync
             ApplyLightStateCore(ls, fromPeer, queueIfMissing: true);
         }
 
+        internal static LightStateMessage LightEmpMessage(Item item, float seconds)
+        {
+            Vector3 pos = item.transform.position;
+            return new LightStateMessage
+            {
+                PosX = pos.x, PosY = pos.y, PosZ = pos.z,
+                ItemName = item.gameObject.name,
+                ItemType = item.invItem?.type,
+                EmpSeconds = seconds
+            };
+        }
+
+        internal static void TrackLightEmp(Item item, float seconds)
+        {
+            _s.LightEmpExpiry[item] = Time.time + seconds;
+        }
+
+        internal static bool RemoveLightEmp(Item item) => _s.LightEmpExpiry.Remove(item);
+
+        internal static float RemainingLightEmp(Item item)
+            => _s.LightEmpExpiry.TryGetValue(item, out float expiry)
+                ? Mathf.Max(0f, expiry - Time.time) : 0f;
+
+        internal static bool TryApplyClientLightEmp(LightStateMessage msg, RemotePlayerProxy actor)
+        {
+            // The client's native Moth skill is the only player-owned source of a world EMP.
+            if (!(msg.EmpSeconds >= 7f && msg.EmpSeconds <= 17f) || actor?.CachedCharBase?.alive != true
+                || !actor.RemoteSkills.Contains("moth"))
+                return false;
+            Vector3 pos = new Vector3(msg.PosX, msg.PosY, msg.PosZ);
+            Item item = FindLightByPos(pos, msg.ItemName, msg.ItemType);
+            if (item == null || !item.isLight || !item.isOn || !item.hasPower
+                || PersonalPads.Contains(item.transform)
+                || Core.trueDistance(actor.transform, item.transform) > 200f)
+                return false;
+            ApplyLightEmp(item, msg.EmpSeconds);
+            return true;
+        }
+
+        private static void ApplyLightEmp(Item item, float seconds)
+        {
+            bool prevNet = TraverseHack.GetExplicitFlag();
+            TraverseHack.SetExplicitFlag(true);
+            try
+            {
+                if (seconds > 0f)
+                {
+                    DialogHostApplyGuard.RunHostWorldFanout(() => item.empDisable(seconds));
+                    TrackLightEmp(item, seconds);
+                }
+                else if (RemoveLightEmp(item) && item.disabled)
+                {
+                    DialogHostApplyGuard.RunHostWorldFanout(item.enable);
+                }
+            }
+            finally { TraverseHack.SetExplicitFlag(prevNet); }
+        }
+
         private const float PendingLightFlushInterval = 3f;
 
         /// <summary>
@@ -65,6 +123,15 @@ namespace DWMPHorde.Sync
             for (int i = _s.PendingLights.Count - 1; i >= 0; i--)
             {
                 LightStateMessage ls = _s.PendingLights[i];
+                if (ls.EmpSeconds > 0f)
+                {
+                    ls.EmpSeconds = ls.PendingEmpExpiry - Time.time;
+                    if (ls.EmpSeconds <= 0f)
+                    {
+                        _s.PendingLights.RemoveAt(i);
+                        continue;
+                    }
+                }
                 Vector3 p = new Vector3(ls.PosX, ls.PosY, ls.PosZ);
                 // Far map lights may be unloaded; retry when the player returns.
                 // Keep all while dreaming (bunker pad is far from forest listen pos).
@@ -112,6 +179,12 @@ namespace DWMPHorde.Sync
                 return false;
             }
 
+            if (ls.EmpSeconds != 0f)
+            {
+                ApplyLightEmp(item, ls.EmpSeconds);
+                return true;
+            }
+
             // Already matching: treat as success (drop pending).
             if (ls.IsOn == item.isOn)
                 return true;
@@ -146,6 +219,8 @@ namespace DWMPHorde.Sync
 
         private static void QueuePendingLight(LightStateMessage ls)
         {
+            if (ls.EmpSeconds > 0f)
+                ls.PendingEmpExpiry = Time.time + ls.EmpSeconds;
             // Dedupe by name and rounded position, keeping the latest isOn value.
             string key = (ls.ItemName ?? "") + "@"
                 + Mathf.Round(ls.PosX) + "," + Mathf.Round(ls.PosY) + "," + Mathf.Round(ls.PosZ);
@@ -154,7 +229,7 @@ namespace DWMPHorde.Sync
                 var p = _s.PendingLights[i];
                 string pk = (p.ItemName ?? "") + "@"
                     + Mathf.Round(p.PosX) + "," + Mathf.Round(p.PosY) + "," + Mathf.Round(p.PosZ);
-                if (pk == key)
+                if (pk == key && (p.EmpSeconds == 0f) == (ls.EmpSeconds == 0f))
                 {
                     _s.PendingLights[i] = ls;
                     return;

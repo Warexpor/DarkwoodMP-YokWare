@@ -56,6 +56,8 @@ namespace DWMPHorde.Networking
                     hostSt.SeesVillager = state.SeesVillager;
                     hostSt.Aiming = state.Aiming;
                     hostSt.WalkieState = state.WalkieState;
+                    hostSt.ShadowArmorHealth = state.ShadowArmorHealth;
+                    hostSt.NightmareFlags = state.NightmareFlags;
                     if (state.InBearTrap && trapChanged)
                         if (ModRuntime.VerboseLogging)
                             ModRuntime.LegacyInfo($"[Trap] host: player {playerId} trapped id={hostSt.TrapNetId} at {hostSt.BearTrapPos}");
@@ -138,6 +140,7 @@ namespace DWMPHorde.Networking
                     proxy.RemoteLocomotion = (SecondPlayerAnimController.LocomotionState)state.LocomotionState;
                     proxy.ApplyNetworkState(netState);
                     _net.PlayerHeldLightApplyHandlers.HandleRemoteContinuousLights(state, playerId);
+                    Sync.NightmarePlayerShadowArmorSync.SyncProxyArmor(proxy, state.ShadowArmorHealth);
 
                     // DISABLED on join path: removeAfterNightEffect() is a full-screen native
                     // morning/event sequence. A joining client's AfterNightActive=false packet
@@ -176,6 +179,8 @@ namespace DWMPHorde.Networking
                 cliSt.SeesVillager = state.SeesVillager;
                 cliSt.Aiming = state.Aiming;
                 cliSt.WalkieState = state.WalkieState;
+                cliSt.ShadowArmorHealth = state.ShadowArmorHealth;
+                cliSt.NightmareFlags = state.NightmareFlags;
                 if (state.InBearTrap && cliTrapChanged)
                     if (ModRuntime.VerboseLogging)
                         ModRuntime.LegacyInfo($"[Trap] client: player {remotePlayerId} trapped id={cliSt.TrapNetId} at {cliSt.BearTrapPos}");
@@ -242,6 +247,7 @@ namespace DWMPHorde.Networking
 
                 proxy.ApplyNetworkState(remoteState);
                 _net.PlayerHeldLightApplyHandlers.HandleRemoteContinuousLights(state, remotePlayerId);
+                Sync.NightmarePlayerShadowArmorSync.SyncProxyArmor(proxy, state.ShadowArmorHealth);
             }
         }
     }

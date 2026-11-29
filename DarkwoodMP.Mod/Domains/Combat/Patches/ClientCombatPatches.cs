@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using DWMPHorde.Config;
 using DWMPHorde.Networking;
 using DWMPHorde.Players;
@@ -196,16 +197,33 @@ namespace DWMPHorde.Patches
                 NormalHit = true
             };
             NightmareAttackWeaponPatch.CaptureAttack(ref msg, local);
-            ModRuntime.Network?.Send(NetMessageType.PlayerAttack, w => msg.Serialize(w), DeliveryMethod.ReliableOrdered);
+            InvItemClass weapon = local?.currentItem;
+            bool nightmare = InstalledGame.IsNightmare && !InvItemClass.isNull(weapon);
+            if (nightmare)
+            {
+                msg.MeleeSwingId = NightmareMeleeContact.SwingId(__instance);
+                msg.FlamingContact = __instance.flaming && weapon.activated;
+                msg.ContactLayer = (byte)go.layer;
+            }
             ClientEntityInterpolationService.ShowHitHealthBar(c);
 
             // Vanilla's remaining Character-hit steps for a player sensor.
             if (local != null && !InvItemClass.isNull(local.currentItem) && local.currentItem.baseClass.isMelee)
                 local.currentItem.drainDurability((float)__instance.itemDurabilityDrain * strengthMod);
+            if (nightmare)
+            {
+                msg.ContactDurability = weapon.durability;
+                if (msg.WeaponType == "pitchfork")
+                    NightmareMeleeContact.AwaitPin(msg.MeleeSwingId, local);
+            }
+            ModRuntime.Network?.Send(NetMessageType.PlayerAttack, w => msg.Serialize(w), DeliveryMethod.ReliableOrdered);
             if (__instance.adrenalineSkillActive)
                 Core.AddPrefab("FX/skills/hit_adrenalin_prefab", c.transform.position,
                     Quaternion.Euler(0f, Random.Range(0, 360), 0f), null);
-            Core.RemovePooledPrefab("Sensors", __instance.transform);
+            if (nightmare && msg.WeaponType == "shovel" && local != null && !local.specialAttacking)
+                __instance.damage /= 2;
+            else
+                Core.RemovePooledPrefab("Sensors", __instance.transform);
             if (local != null && !InvItemClass.isNull(local.currentItem))
                 local.currentItem.refresh();
 
@@ -262,6 +280,54 @@ namespace DWMPHorde.Patches
                 Gunshot = false
             };
             ModRuntime.Network?.Send(NetMessageType.PlayerSound, w => soundMsg.Serialize(w), DeliveryMethod.ReliableOrdered);
+        }
+    }
+
+    [HarmonyPatch(typeof(MeleeSensor), "OnSpawned")]
+    internal static class NightmareMeleeContact
+    {
+        private sealed class Swing
+        {
+            public uint Id;
+        }
+
+        private static readonly ConditionalWeakTable<MeleeSensor, Swing> Swings = new(); // process-scoped: weak sensor keys
+        private static uint _nextSwing; // process-scoped: monotonic wire identity
+        private static uint _pinSwing; // reset-in: ResetPin
+        private static Player _pinPlayer; // reset-in: ResetPin
+
+        private static bool Prepare() => InstalledGame.NightmareCoopEnabled;
+
+        private static void Postfix(MeleeSensor __instance)
+        {
+            Swings.Remove(__instance);
+        }
+
+        internal static uint SwingId(MeleeSensor sensor) => Swings.GetValue(sensor, _ => new Swing { Id = ++_nextSwing }).Id;
+
+        internal static void AwaitPin(uint swingId, Player player)
+        {
+            _pinSwing = swingId;
+            _pinPlayer = player;
+        }
+
+        internal static void ResetPin()
+        {
+            _pinSwing = 0;
+            _pinPlayer = null;
+        }
+
+        internal static void ApplyPin(uint swingId)
+        {
+            Player player = Player.Instance;
+            if (swingId == 0 || swingId != _pinSwing || player == null || player != _pinPlayer
+                || !player.alive || !player.attacking || player.specialAttacking
+                || InvItemClass.isNull(player.currentItem) || player.currentItem.type != "pitchfork")
+                return;
+            ResetPin();
+            player.weaponIsStuck = true;
+            player.performingAction = true;
+            player.GetComponent<Rigidbody>().constraints = player.freezeConstraints;
         }
     }
 }

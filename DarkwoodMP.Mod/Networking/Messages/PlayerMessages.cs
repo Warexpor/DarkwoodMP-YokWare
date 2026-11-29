@@ -189,7 +189,20 @@ namespace DWMPHorde.Networking
         /// that is on for players nearby. Trailer.
         /// </summary>
         public byte WalkieState;
+        /// <summary>Player-worn ShadowArmor health (0 = none). Trailer.</summary>
+        public float ShadowArmorHealth;
+        /// <summary>Reoccurring Nightmare per-player combat/gear flags. Trailer.</summary>
+        public byte NightmareFlags;
         public short CurrentFrame;
+
+        public const byte NightmareFlagBlastSweater = 1;
+        public const byte NightmareFlagFlameBetterMaterials = 2;
+        public const byte NightmareFlagDoubleEdgeShovel = 4;
+        public const byte NightmareFlagSilencedFirearm = 8;
+        public const byte NightmareFlagBeatBoth = 16;
+        public const byte NightmareFlagHealthUpgrade = 32;
+        public const byte NightmareFlagStaminaUpgrade = 64;
+        public const byte NightmareFlagFreeBagSlot = 128;
 
         // Continuous light state uses a conditional LightFlags payload.
         // bit0 Flare/Match held | bit1 Flashlight | bit2 FlareParams | bit3 FlashParams | bit4 ItemType
@@ -278,6 +291,8 @@ namespace DWMPHorde.Networking
             writer.Put(Aiming);
             writer.Put(ClockHeld);
             writer.Put(WalkieState);
+            writer.Put(ShadowArmorHealth);
+            writer.Put(NightmareFlags);
         }
 
         public static PlayerStateMessage Deserialize(NetReader reader)
@@ -349,6 +364,8 @@ namespace DWMPHorde.Networking
             msg.Aiming = reader.GetBool();
             msg.ClockHeld = reader.GetBool();
             msg.WalkieState = reader.GetByte();
+            msg.ShadowArmorHealth = reader.GetFloat();
+            msg.NightmareFlags = reader.GetByte();
             return msg;
         }
     }
@@ -373,6 +390,10 @@ namespace DWMPHorde.Networking
         public string WeaponType;
         public string[] WeaponUpgrades;
         internal byte NightmareAttackFlags;
+        public uint MeleeSwingId;
+        public bool FlamingContact;
+        public byte ContactLayer;
+        public float ContactDurability;
 
         public void Serialize(NetWriter w)
         {
@@ -389,6 +410,10 @@ namespace DWMPHorde.Networking
             w.Put(WeaponType ?? "");
             Sync.InvItemUpgradeWire.Write(w, WeaponUpgrades);
             w.Put(NightmareAttackFlags);
+            w.Put(MeleeSwingId);
+            w.Put(FlamingContact);
+            w.Put(ContactLayer);
+            w.Put(ContactDurability);
         }
 
         public static PlayerAttackMessage Deserialize(NetReader r)
@@ -413,6 +438,10 @@ namespace DWMPHorde.Networking
             msg.WeaponType = r.GetString();
             msg.WeaponUpgrades = Sync.InvItemUpgradeWire.Read(r);
             msg.NightmareAttackFlags = r.GetByte();
+            msg.MeleeSwingId = r.GetUInt();
+            msg.FlamingContact = r.GetBool();
+            msg.ContactLayer = r.GetByte();
+            msg.ContactDurability = r.GetFloat();
             return msg;
         }
     }
@@ -509,6 +538,8 @@ namespace DWMPHorde.Networking
         public bool DangerousSound;
         public float Volume;
         public bool Gunshot;
+        public string FirearmType;
+        public bool Silenced;
 
         public void Serialize(NetWriter w)
         {
@@ -516,15 +547,29 @@ namespace DWMPHorde.Networking
             w.Put(DangerousSound);
             w.Put(Volume);
             w.Put(Gunshot);
+            if (Gunshot)
+            {
+                w.Put(FirearmType ?? "");
+                w.Put(Silenced);
+            }
         }
 
-        public static PlayerSoundMessage Deserialize(NetReader r) => new PlayerSoundMessage
+        public static PlayerSoundMessage Deserialize(NetReader r)
         {
-            Range = r.GetFloat(),
-            DangerousSound = r.GetBool(),
-            Volume = r.GetFloat(),
-            Gunshot = r.GetBool()
-        };
+            var msg = new PlayerSoundMessage
+            {
+                Range = r.GetFloat(),
+                DangerousSound = r.GetBool(),
+                Volume = r.GetFloat(),
+                Gunshot = r.GetBool()
+            };
+            if (msg.Gunshot)
+            {
+                msg.FirearmType = r.GetString();
+                msg.Silenced = r.GetBool();
+            }
+            return msg;
+        }
     }
 
     public struct PlayerScareMessage

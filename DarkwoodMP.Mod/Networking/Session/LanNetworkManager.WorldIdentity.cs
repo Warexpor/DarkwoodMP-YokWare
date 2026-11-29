@@ -63,8 +63,12 @@ namespace DWMPHorde.Networking
         /// <summary>Host: a world of its own is loaded, so a client's claimed world can be checked.</summary>
         private static bool HostHasWorldIdentity()
         {
-            return !GameScreen.AtTitle && Core.currentProfile != null;
+            return !GameScreen.AtTitle && Core.currentProfile != null && NightmareChapterWorldReady();
         }
+
+        private static bool NightmareChapterWorldReady() => !InstalledGame.IsNightmare
+            || (!Patches.ChapterTransitionHelpers.IsChapterTransitionActive && !Core.loadingGame
+                && !Core.doLoadChapterSave && Core.worldGenFinished());
 
         /// <summary>
         /// Host, once in-world: check the AlreadyInWorld claims made while it was still on the
@@ -110,7 +114,7 @@ namespace DWMPHorde.Networking
         {
             reason = null;
             hostChapter = 0;
-            if (GameScreen.AtTitle || Core.currentProfile == null)
+            if (!HostHasWorldIdentity())
                 return PeerWorldVerdict.Match; // host has no world of its own to compare against
 
             GetLocalWorldIdentity(mint: true, out string hostCampaign, out hostChapter);

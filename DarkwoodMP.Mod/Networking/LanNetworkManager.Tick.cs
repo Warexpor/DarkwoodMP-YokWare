@@ -95,6 +95,7 @@ namespace DWMPHorde.Networking
             NightHandlers.TryFlushPendingScenario();
             LockHandlers.TryFlushPendingLocks();
             Sync.WorldPhysicsSyncService.TryFlushPendingLights();
+            Patches.NightmareLocationMutations.FlushPending(this);
             Sync.TrapNetworkId.FlushPending(
                 (p, n) => Sync.WorldPhysicsSyncService.FindTrapByPos(p, n),
                 (go, trig, silent) => Sync.WorldPhysicsSyncService.ApplyTrapState(go, trig, silentDisarm: silent));
@@ -135,7 +136,8 @@ namespace DWMPHorde.Networking
             CombatFxImpactHandlers?.TickMeleeHitDebounceCleanup();
             if (perf) ClientPerfProbe.EndUpdateSegment();
 
-            if (!IsConnected || !_session.Link.HandshakeComplete)
+            if (!IsConnected || !_session.Link.HandshakeComplete
+                || (_role == NetworkRole.Client && Sync.ChapterSessionResume.AwaitingAuthoritativeChapter > 0))
             {
                 if (!IsConnected)
                     Players.PlayerCorpses.ClearAll();
@@ -357,6 +359,8 @@ namespace DWMPHorde.Networking
                 SeesVillager = Sync.NightVillage.LocalSeesVillager,
                 Aiming = local.aiming,
                 WalkieState = Audio.VoiceChatService.LocalWalkieState,
+                ShadowArmorHealth = local.shadowArmor != null && local.shadowArmor.health > 0f ? local.shadowArmor.health : 0f,
+                NightmareFlags = PackNightmarePlayerFlags(local),
                 TrapNetId = local.inBearTrap ? Sync.LocalBearTrap.CurrentId(hostMint: _role == NetworkRole.Host) : 0
             };
 
@@ -541,6 +545,41 @@ namespace DWMPHorde.Networking
                 NotifyLocalDragEnded(_lastDraggedItemName);
             }
             if (perf) ClientPerfProbe.EndUpdateSegment();
+        }
+
+        private static byte PackNightmarePlayerFlags(Player local)
+        {
+            if (!InstalledGame.IsNightmare || local == null)
+                return 0;
+            byte flags = 0;
+            if (local.Hotbar != null)
+            {
+                InvItemClass sweater = local.Hotbar.getItem("sweater", 0.01f);
+                if (!InvItemClass.isNull(sweater) && sweater.durability > 0f
+                    && sweater.upgrades?.Exists(u => u != null && u.name == "itemUpgrade_shovel_doubleEdge") == true)
+                    flags |= PlayerStateMessage.NightmareFlagBlastSweater;
+            }
+            InvItemClass cur = local.currentItem;
+            if (!InvItemClass.isNull(cur) && cur.upgrades != null)
+            {
+                if (cur.type == "weapon_flamethrower_homeMade"
+                    && cur.upgrades.Exists(u => u != null && u.name == "itemUpgrade_betterMaterials"))
+                    flags |= PlayerStateMessage.NightmareFlagFlameBetterMaterials;
+                if (cur.type == "shovel"
+                    && cur.upgrades.Exists(u => u != null && u.name == "itemUpgrade_shovel_doubleEdge"))
+                    flags |= PlayerStateMessage.NightmareFlagDoubleEdgeShovel;
+                if (Patches.ClientFireWeaponSoundPatch.HasNightmareSilencer(cur))
+                    flags |= PlayerStateMessage.NightmareFlagSilencedFirearm;
+            }
+            if (PlayerPrefs.GetInt("BeatBoth") == 1)
+                flags |= PlayerStateMessage.NightmareFlagBeatBoth;
+            if (local.healthUpgrades > 0)
+                flags |= PlayerStateMessage.NightmareFlagHealthUpgrade;
+            if (local.staminaUpgrades > 0)
+                flags |= PlayerStateMessage.NightmareFlagStaminaUpgrade;
+            if (local.Inventory?.hasFreeSlots() == true)
+                flags |= PlayerStateMessage.NightmareFlagFreeBagSlot;
+            return flags;
         }
     }
 }

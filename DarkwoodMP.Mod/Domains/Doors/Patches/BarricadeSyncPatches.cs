@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using System.Reflection.Emit;
 using DWMPHorde.Networking;
 using HarmonyLib;
 using LiteNetLib;
@@ -66,7 +68,8 @@ namespace DWMPHorde.Patches
         }
 
         /// <summary>Host late-join: Destroyed for boards removed this session (door=0 / window=1).</summary>
-        internal static int SendRemovedBoardsTo(LanNetworkManager net, int targetPlayerId, byte isWindow, int maxSend)
+        internal static int SendRemovedBoardsTo(LanNetworkManager net, int targetPlayerId, byte isWindow, int maxSend,
+            HashSet<string> currentBoards = null)
         {
             if (net == null || net.Role != NetworkRole.Host || maxSend <= 0) return 0;
             if (_removedBoards.Count == 0) return 0;
@@ -77,6 +80,7 @@ namespace DWMPHorde.Patches
                 if (kv.Value != isWindow) continue;
                 // id = "x_y_z|w"
                 string id = kv.Key;
+                if (currentBoards?.Contains(id) == true) continue;
                 int pipe = id.LastIndexOf('|');
                 if (pipe <= 0) continue;
                 string[] parts = id.Substring(0, pipe).Split('_');
@@ -482,6 +486,64 @@ namespace DWMPHorde.Patches
             // The blow that broke it pushes the wreck here only: the others get where it rests.
             if (destroyed)
                 Sync.WreckPoseSync.WatchLocalBreak(__instance, pos);
+        }
+    }
+
+    /// <summary>
+    /// Host-authoritative sync for Reoccurring Nightmare's ChomperBride metal-door destruction
+    /// in med_cottageTrailer_01, which calls bare Object.Destroy on Type.metal doors instead of
+    /// destroyDoor(). Broadcasts BarricadeEvent(Destroyed) + WorldObjectRemoved so live peers
+    /// and late-joiners retire the destroyed metal doors.
+    /// </summary>
+    [HarmonyPatch(typeof(Door), "getHit", new[] { typeof(int), typeof(Transform), typeof(bool), typeof(bool) })]
+    internal static class NightmareChomperBrideDoorPatch
+    {
+        private static bool Prepare() => InstalledGame.NightmareCoopEnabled;
+
+        private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
+        {
+            var code = new List<CodeInstruction>(instructions);
+            var destroy = AccessTools.Method(typeof(UnityEngine.Object), nameof(UnityEngine.Object.Destroy), new[] { typeof(UnityEngine.Object) });
+            int marker = code.FindIndex(op => op.opcode == OpCodes.Ldstr && Equals(op.operand, "med_cottageTrailer_01"));
+            int call = marker >= 0 ? code.FindIndex(marker + 1, op => op.Calls(destroy)) : -1;
+            if (call < 0)
+                throw new InvalidOperationException("Reoccurring Nightmare Chomper Bride door destruction changed.");
+            code[call].operand = AccessTools.Method(typeof(NightmareChomperBrideDoorPatch), nameof(DestroyAndBroadcast));
+            var location = AccessTools.Field(typeof(WhereAmI), nameof(WhereAmI.location));
+            int read = code.FindLastIndex(marker, op => op.LoadsField(location));
+            if (read < 0)
+                throw new InvalidOperationException("Reoccurring Nightmare Chomper Bride door location changed.");
+            code.Insert(read, new CodeInstruction(OpCodes.Ldarg_0).MoveLabelsFrom(code[read]));
+            code[read + 1].opcode = OpCodes.Call;
+            code[read + 1].operand = AccessTools.Method(typeof(NightmareChomperBrideDoorPatch), nameof(LocationOfHit));
+            return code;
+        }
+
+        private static Location LocationOfHit(WhereAmI local, Door door)
+        {
+            if (!NetGuard.ConnectedHost(out _) || Sync.PersonalPads.Contains(door.transform))
+                return local.location;
+            Vector3 pos = door.transform.position;
+            return Location.getSubAtPos(pos) ?? Location.getAtPos(pos);
+        }
+
+        private static void DestroyAndBroadcast(UnityEngine.Object target)
+        {
+            if (target is GameObject door && NetGuard.ConnectedHost(out LanNetworkManager net)
+                && !Sync.PersonalPads.Contains(door.transform))
+            {
+                Vector3 pos = door.transform.position;
+                BarricadeSyncHelpers.SendBarricadeEvent(pos, 0, BarricadeAction.Destroyed, 0, false, mainHealth: 0);
+                net.SendWorldObjectRemoved(new WorldObjectRemovedMessage
+                {
+                    PosX = pos.x,
+                    PosY = pos.y,
+                    PosZ = pos.z,
+                    ObjectName = door.name,
+                    Mode = WorldObjectRemovedMessage.ModeRemove
+                });
+            }
+            UnityEngine.Object.Destroy(target);
         }
     }
 }

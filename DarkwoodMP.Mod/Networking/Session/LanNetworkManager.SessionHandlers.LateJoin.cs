@@ -153,6 +153,12 @@ namespace DWMPHorde.Networking
             LateJoinStep(playerId, "traps", () => SendTrapBulkTo(playerId));
             LateJoinStep(playerId, "trapLedger", () => Sync.TrapLedger.SendTo(this, playerId));
             LateJoinStep(playerId, "thrownLights", () => Sync.WorldPhysicsSyncService.SendActiveThrownLightsTo(this, playerId));
+            if (InstalledGame.IsNightmare)
+            {
+                LateJoinStep(playerId, "nightmareFloorFire", () => Patches.NightmareFloorFire.SendActiveTo(this, playerId));
+                LateJoinStep(playerId, "nightmareLocations", () => Patches.NightmareLocationMutations.SendTo(this, playerId));
+                LateJoinStep(playerId, "nightmareRecoverables", () => Patches.NightmareThrowableLandingPatch.SendLandedTo(this, playerId));
+            }
             // Registry-cheap (no FindObjectsOfType scene thrash).
             LateJoinStep(playerId, "locations", () => LocationEnterExitHandlers.SyncExistingLocationsTo(playerId));
             LateJoinStep(playerId, "shadows", () => SendShadowsTo(playerId));
@@ -366,7 +372,8 @@ namespace DWMPHorde.Networking
         /// A world loaded offline before hosting rolled its looks vanilla's way, which a client cannot
         /// copy: it is shared only after the host loads it again (the HOST button opens the load menu).
         /// </summary>
-        private static bool HostHasShareableWorld() => HostInChapter() && Sync.CosmeticRolls.Active;
+        private static bool HostHasShareableWorld() => HostInChapter() && Sync.CosmeticRolls.Active
+            && NightmareChapterWorldReady();
 
         internal static bool HostInChapter()
         {
@@ -538,6 +545,8 @@ namespace DWMPHorde.Networking
         {
             try
             {
+                if (Sync.ChapterSessionResume.AwaitingAuthoritativeChapter > 0)
+                    return false;
                 if (GameScreen.AtTitle)
                     return false;
                 if (Core.loadingGame)

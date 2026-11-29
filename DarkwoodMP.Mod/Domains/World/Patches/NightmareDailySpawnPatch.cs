@@ -160,10 +160,34 @@ namespace DWMPHorde.Patches
             ReplaceSpawnAfterPath(code, "villagertorch", spawn, nameof(SpawnTorchVillager));
             ReplaceAllSpawnsAfterPath(code, "test/light_deadly_01_spawn", addPrefab, nameof(SpawnMushroom));
             ReplaceAllSpawnsAfterPath(code, "notused/doppelganger", spawn, nameof(SpawnTorchVillager));
-            ReplaceAllSpawnsAfterPath(code, "PlayerVortex", addPrefab, nameof(SpawnMushroom));
+            SuppressRandomBeforeString(code, "PlayerVortex",
+                AccessTools.Method(typeof(Random), nameof(Random.Range), new[] { typeof(float), typeof(float) }),
+                nameof(ClientSuppressRandomRange), 30);
+            SuppressRandomBeforeString(code, "Items/Meat_marker",
+                AccessTools.PropertyGetter(typeof(Random), nameof(Random.value)),
+                nameof(ClientSuppressRandomValue), 60);
             ReplaceAllSpawnsAfterPath(code, "characters/fakechars/shadow", addPrefab, nameof(SpawnMushroom));
             return code;
         }
+
+        private static void SuppressRandomBeforeString(List<CodeInstruction> code, string marker,
+            System.Reflection.MethodInfo randomMethod, string replacement, int maxBack)
+        {
+            int markerIndex = code.FindIndex(op => op.opcode == OpCodes.Ldstr && Equals(op.operand, marker));
+            if (markerIndex < 1)
+                throw new InvalidOperationException($"Reoccurring Nightmare WhereAmI marker '{marker}' not found.");
+            int start = Mathf.Max(0, markerIndex - maxBack);
+            int call = code.FindLastIndex(markerIndex - 1, markerIndex - start, op => op.Calls(randomMethod));
+            if (call < 0)
+                throw new InvalidOperationException($"Reoccurring Nightmare WhereAmI random gate before '{marker}' not found.");
+            ReplaceCall(code[call], replacement);
+        }
+
+        private static float ClientSuppressRandomRange(float min, float max)
+            => ClientWorldHelper.IsClient ? max : Random.Range(min, max);
+
+        private static float ClientSuppressRandomValue()
+            => ClientWorldHelper.IsClient ? 1f : Random.value;
 
         private static void ReplaceAllSpawnsAfterPath(List<CodeInstruction> code, string path,
             System.Reflection.MethodInfo original, string replacement)

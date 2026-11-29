@@ -107,6 +107,8 @@ namespace DWMPHorde.Networking
                 DenyFirstOpen(requester, msg.FirstOpenId);
                 return;
             }
+            if (msg.WorkbenchStorage && !NightmareWorkbenchSyncPatch.PrepareRemoteStorage(_net, requester, inv))
+                return;
             if (inv.invType == Inventory.InvType.itemInv || inv.invType == Inventory.InvType.deathDrop)
                 ContainerLootNetHandlers.FireRemoteContainerStoryTrigger(
                     _net, inv, EventTrigger.Type.onOpenContainer, "", false);

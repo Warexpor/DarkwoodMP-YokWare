@@ -26,6 +26,8 @@ namespace DWMPHorde.Patches
 
         private static void Postfix(GameObject __result, string prefab, Vector3 position, Quaternion quaternion)
         {
+            if (NightmareThrowableLandingPatch.CaptureLandingSpawn(__result, prefab))
+                return;
             GasolineTrailSpawnPatch.OnAddPrefab(__result, prefab, position);
             CoreAddPrefabPhysicsSyncPatch.OnAddPrefab(__result, prefab, position, quaternion);
             AddPrefabRecordPathPatch.OnAddPrefab(__result, prefab);
@@ -52,6 +54,8 @@ namespace DWMPHorde.Patches
             GasolineTrailObjectSpawnPatch.OnAddPrefab(__result, __0, __1);
             ExplosionObjectSpawnSyncPatch.OnAddPrefab(__result, __0, __1, __2);
             ScriptedSpawnSync.OnAddPrefab(__result, __0);
+            if (NightmareLocationMutations.Current != null && __0 != null)
+                NightmareLocationMutations.CapturePrefab(__result, ScriptedSpawnSync.PathOf(__0.name));
             AddPrefabRecordPathPatch.OnAddPrefabObject(__result, __0);
             DefenderAttackContext.NoteSpawned(__result);
         }

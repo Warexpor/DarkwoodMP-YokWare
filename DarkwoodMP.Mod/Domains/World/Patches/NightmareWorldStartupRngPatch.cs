@@ -71,8 +71,48 @@ namespace DWMPHorde.Patches
     {
         private static bool Prepare() => InstalledGame.NightmareCoopEnabled;
 
-        private static bool Prefix(Padlock __instance)
-            => !ClientWorldHelper.IsClient || (__instance != null && PersonalPads.Contains(__instance.transform));
+        private static bool Prefix(Padlock __instance, out NightmareLocationMutations.Run __state)
+        {
+            __state = null;
+            if (__instance == null || PersonalPads.Contains(__instance.transform))
+                return true;
+            if (ClientWorldHelper.IsClient || (ChapterSessionResume.IsPending && !ChapterSessionResume.WasHost))
+                return false;
+            if (!Core.loadingGame && NetGuard.ConnectedHost(out var net))
+            {
+                Location location = __instance.transform.GetLocation() ?? Location.getAtPos(__instance.transform.position);
+                if (location != null && !location.isPrologueLocation)
+                {
+                    __state = NightmareLocationMutations.Begin(net, location, captureObjects: __instance.combination == "2919");
+                    if (__instance.GetComponent<Door>() == null && __instance.GetComponent<Window>() == null)
+                        __state.RefreshItem = __instance.gameObject;
+                }
+            }
+            return true;
+        }
+
+        private static void Postfix(NightmareLocationMutations.Run __state) => __state?.SchedulePublish(false);
+
+        private static void Finalizer(NightmareLocationMutations.Run __state)
+        {
+            if (__state != null)
+                NightmareLocationMutations.Current = __state.Previous;
+        }
+
+        private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
+        {
+            var wait = AccessTools.Method(typeof(Controller), nameof(Controller.waitFramesAndRun), new[] { typeof(Action), typeof(int) });
+            var scoped = AccessTools.Method(typeof(NightmareLocationMutations), nameof(NightmareLocationMutations.Schedule));
+            foreach (var instruction in instructions)
+            {
+                if (instruction.Calls(wait))
+                {
+                    instruction.opcode = OpCodes.Call;
+                    instruction.operand = scoped;
+                }
+                yield return instruction;
+            }
+        }
     }
 
     /// <summary>

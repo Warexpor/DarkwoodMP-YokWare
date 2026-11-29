@@ -126,6 +126,12 @@ namespace DWMPHorde.Networking
         /// </param>
         private void TryBeginHostMigration(string reason, bool afterReconnectWindow = false)
         {
+            if (Sync.ChapterSessionResume.AwaitingAuthoritativeChapter > 0)
+            {
+                Patches.ChapterTransitionHelpers.ClientLeaveSession(
+                    WorldSharePolicy.FormatShareFailure("the host disconnected during the chapter handoff"));
+                return;
+            }
             if (!_suppressHostMigration && !_migrationInProgress && _session.Link.HandshakeComplete)
                 SaveHandlers?.PersistOnLinkLoss("host lost: " + reason);
             if (_suppressHostMigration)

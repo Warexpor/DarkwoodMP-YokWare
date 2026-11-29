@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using Steamworks;
 using DWMPHorde.Networking.Steam;
 using DWMPHorde.Sync;
@@ -13,6 +14,29 @@ namespace DWMPHorde.Networking
     /// <summary>Collect live player state and JSON (de)serialize helpers.</summary>
     public static partial class ClientStateBackup
     {
+        private sealed class MorningRewardStamp
+        {
+            public int Day;
+        }
+
+        // The stamp follows the local body and is restored with its own reputation after a scene load.
+        private static readonly ConditionalWeakTable<Player, MorningRewardStamp> NightmareMorningRewards = new(); // process-scoped: weak player keys
+
+        internal static bool TrySetNightmareMorningReward(Player player, int day)
+        {
+            if (NightmareMorningRewards.TryGetValue(player, out var stamp))
+            {
+                if (stamp.Day >= day)
+                    return false;
+                stamp.Day = day;
+            }
+            else
+            {
+                NightmareMorningRewards.Add(player, new MorningRewardStamp { Day = day });
+            }
+            return true;
+        }
+
         public static ClientStateBackupData CollectBackupData()
         {
             var data = new ClientStateBackupData();
@@ -164,6 +188,8 @@ namespace DWMPHorde.Networking
 
             // Persist morning-trader reputation per player rather than in host-shared bulk.
             data.NightTraderReputations = CollectNightTraderReputations();
+            if (InstalledGame.IsNightmare && NightmareMorningRewards.TryGetValue(player, out var rewardStamp))
+                data.NightmareMorningRewardDay = rewardStamp.Day;
             data.PlayerFlags = CollectPlayerFlags();
             data.CraftedItems = CollectCraftedItems(player);
 

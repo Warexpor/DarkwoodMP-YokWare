@@ -529,7 +529,17 @@ namespace DWMPHorde.Networking
         LocationPadSlotPickReport = 179,
         /// <summary>Host to the attacker: a hit triggered the overhaul's personal combat mutator. Protocol 80.</summary>
         [HostOnly] NightmareHitMutator = 180,
+        /// <summary>Host to the attacker: a confirmed Nightmare pitchfork pin froze the weapon.</summary>
+        [HostOnly] NightmareMeleePin = 181,
+        /// <summary>Host-created lingering campfire from a Nightmare flamethrower.</summary>
+        [HostOnly] NightmareFloorFire = 182,
+        /// <summary>Host-authored regional fixture, spawn, removal or initialization marker.</summary>
+        [HostOnly] NightmareLocationMutation = 183,
+        /// <summary>The host's collision result for a Nightmare projectile.</summary>
+        [HostOnly] ThrowableLand = 184,
+        /// <summary>Host commit and receipt for a Nightmare workbench perk craft.</summary>
+        WorkbenchCraft = 185,
         /// <summary>Highest used message type ID.</summary>
-        _Highest = 180
+        _Highest = 185
     }
 }
