@@ -132,6 +132,11 @@ The longer Windows pilots exercised these paths in isolated saves:
   retest loaded the scorch mark on the receiver. The late joiner picked up a
   dropped firearm with its original 42% mounted flashlight charge. The gun
   kept 42% through a shared cabinet transfer and a full client reconnect.
+- Chapter 2 pilots armed existing wardrobes and exercised both initiators.
+  The connected client and a later-joining observer received the Chomper from
+  the host-triggered ambush. On the reverse run, the Chomper started with the
+  triggering client as its target even though the host moved closer before it
+  spawned.
 
 | Area | What still needs verification or implementation |
 |---|---|

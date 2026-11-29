@@ -8,6 +8,10 @@ needs the same DLL; the protocol is checked on join.
 
 ## 0.9.7-RO — Reoccurring Nightmare v1.1g co-op parity
 
+- **Wardrobe ambushes:** The host uses the original flat-distance trigger
+  for every living player in the same area and remembers who set off the
+  trapped wardrobe. The Chomper starts by pursuing that player even if
+  someone else moves closer while the wardrobe is breaking.
 - **Protocol 85:** Trader rolls use the acting player's position, gear and
   vital upgrades. Shared tool use validates the target and consumes one
   source item before publishing storage state. Strong stack capacity follows

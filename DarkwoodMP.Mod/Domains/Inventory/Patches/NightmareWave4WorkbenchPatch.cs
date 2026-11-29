@@ -154,78 +154,129 @@ namespace DWMPHorde.Patches
         }
     }
 
-    /// <summary>
-    /// ITEM-GAP-10: Host-authoritative Item.Update RN timers for Wardrobe 400f ChomperRed ambush
-    /// (measures nearest living player instead of host-only Player.Instance) and suppresses
-    /// client-local crate_inWater_01 / hole_inv_dynamic gas_flamable & Wardrobe ambush triggers.
-    /// </summary>
+    /// <summary>The host runs shared gas and wardrobe timers. Wardrobe ambushes pursue the player who triggered them.</summary>
     [HarmonyPatch(typeof(Item), "Update")]
     internal static class NightmareItemUpdatePatch
     {
+        private const float WardrobeTriggerRadius = 400f;
         private static readonly AccessTools.FieldRef<Item, float> TimeDisabled =
             AccessTools.FieldRefAccess<Item, float>("timeDisabled");
 
         private static bool Prepare() => InstalledGame.NightmareCoopEnabled;
 
-        private static bool Prefix(Item __instance)
+        private static void Prefix(Item __instance)
         {
-            if (__instance == null || !__instance.disabled || !NetGuard.Connected(out LanNetworkManager net))
-                return true;
-            if (PersonalPads.Contains(__instance.transform))
-                return true;
-            if (net.Role == NetworkRole.Client)
-            {
-                string n = __instance.gameObject.name;
-                if ((n == "crate_inWater_01" && !__instance.searched)
-                    || n == "hole_inv_dynamic"
-                    || (n.StartsWith("Wardrobe", StringComparison.Ordinal) && __instance.GetComponent<Locked>() != null
-                        && __instance.health > 39 && __instance.health < 800))
-                {
-                    TimeDisabled(__instance) = Time.time;
-                    return true;
-                }
-            }
-            return true;
+            if (__instance == null || !__instance.disabled || !NetGuard.Connected(out var net)
+                || net.Role != NetworkRole.Client || PersonalPads.Contains(__instance.transform))
+                return;
+            string name = __instance.gameObject.name;
+            if ((name == "crate_inWater_01" && !__instance.searched) || name == "hole_inv_dynamic"
+                || (name.StartsWith("Wardrobe", StringComparison.Ordinal) && __instance.GetComponent<Locked>() != null
+                    && __instance.health > 39 && __instance.health < 800))
+                TimeDisabled(__instance) = Time.time;
         }
 
-        private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
+        private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions, ILGenerator generator)
         {
             var code = new List<CodeInstruction>(instructions);
             var trueDist = AccessTools.Method(typeof(Core), nameof(Core.trueDistance), new[] { typeof(Transform), typeof(Transform) });
-            var nearestDist = AccessTools.Method(typeof(NightmareItemUpdatePatch), nameof(NearestPlayerDistance));
+            var wait = AccessTools.Method(typeof(Controller), nameof(Controller.waitFramesAndRun), new[] { typeof(Action), typeof(int) });
+            var ambush = AccessTools.Method(typeof(Item), "<Update>b__0_1");
             int wardrobeIdx = code.FindIndex(op => op.opcode == OpCodes.Ldstr && Equals(op.operand, "Wardrobe"));
-            if (wardrobeIdx < 0)
-                return code;
-            for (int i = wardrobeIdx + 1; i < code.Count && i < wardrobeIdx + 40; i++)
-            {
-                if (code[i].Calls(trueDist))
-                {
-                    code[i].opcode = OpCodes.Call;
-                    code[i].operand = nearestDist;
-                    break;
-                }
-            }
+            int distance = wardrobeIdx < 0 ? -1 : code.FindIndex(wardrobeIdx + 1, op => op.Calls(trueDist));
+            int callback = distance < 0 || ambush == null ? -1 : code.FindIndex(distance + 1,
+                op => op.opcode == OpCodes.Ldftn && Equals(op.operand, ambush));
+            int schedule = callback + 3;
+            if (callback < 0 || schedule >= code.Count || !code[schedule].Calls(wait)
+                || code[distance + 1].opcode != OpCodes.Ldc_R4 || !Equals(code[distance + 1].operand, WardrobeTriggerRadius))
+                throw new InvalidOperationException("Reoccurring Nightmare wardrobe ambush hooks changed.");
+
+            LocalBuilder actor = generator.DeclareLocal(typeof(Transform));
+            ReplaceCall(schedule, new CodeInstruction(OpCodes.Ldloc, actor), nameof(ScheduleAmbush));
+            ReplaceCall(distance, new CodeInstruction(OpCodes.Ldloca, actor), nameof(FindTriggerDistance));
             return code;
+
+            void ReplaceCall(int index, CodeInstruction loadActor, string hook)
+            {
+                CodeInstruction call = code[index];
+                code.Insert(index, loadActor.MoveLabelsFrom(call));
+                call.opcode = OpCodes.Call;
+                call.operand = AccessTools.Method(typeof(NightmareItemUpdatePatch), hook);
+            }
         }
 
-        private static float NearestPlayerDistance(Transform a, Transform localPlayer)
+        private static float FindTriggerDistance(Transform wardrobe, Transform localPlayer, out Transform actor)
         {
-            float best = localPlayer != null ? Core.trueDistance(a, localPlayer) : float.MaxValue;
-            if (!NetGuard.ConnectedHost(out LanNetworkManager net) || a == null)
-                return best;
-            Vector3 pos = a.position;
-            foreach (var kv in net.RemoteProxies)
+            actor = null;
+            if (!NetGuard.ConnectedHost(out var net) || PersonalPads.Contains(wardrobe))
+                return Core.trueDistance(wardrobe, localPlayer);
+            actor = FindNearestActor(net, wardrobe, out float distance);
+            return distance;
+        }
+
+        private static Transform FindNearestActor(LanNetworkManager net, Transform wardrobe, out float distance)
+        {
+            string scope = NightmareWorldPad.ScopeOf(wardrobe);
+            Transform local = Player.Instance?.transform;
+            Transform nearest = null;
+            float best = WardrobeTriggerRadius;
+            Consider(local);
+            foreach (RemotePlayerProxy proxy in net.GetAllProxies())
+                if (proxy != null)
+                    Consider(proxy.transform);
+            distance = best;
+            return nearest;
+
+            void Consider(Transform body)
             {
-                RemotePlayerProxy proxy = kv.Value;
-                if (proxy == null || proxy.CachedCharBase == null || !proxy.CachedCharBase.alive)
-                    continue;
-                if (NightmareWorldPad.ScopeOf(proxy.transform) != NightmareWorldPad.ScopeOf(a))
-                    continue;
-                float d = Vector3.Distance(pos, proxy.transform.position);
-                if (d < best)
-                    best = d;
+                if (!CanPursue(net, body, scope))
+                    return;
+                float candidate = Core.trueDistance(wardrobe, body);
+                if (candidate < best)
+                {
+                    nearest = body;
+                    best = candidate;
+                }
             }
-            return best;
+        }
+
+        private static bool CanPursue(LanNetworkManager net, Transform actor, string scope)
+        {
+            if (actor == null || !actor.gameObject.activeInHierarchy || NightmareWorldPad.ScopeOf(actor) != scope)
+                return false;
+            if (actor.TryGetComponent(out RemotePlayerProxy proxy))
+                return net.IsPeerReadyForGameplay(proxy.PlayerId) && net.GetProxy(proxy.PlayerId) == proxy
+                    && proxy.CachedCharBase?.alive == true && !DeathStateTracker.IsRemoteDown(proxy.PlayerId);
+            return Player.Instance != null && actor == Player.Instance.transform
+                && Player.Instance.alive && !DeathStateTracker.LocalDown;
+        }
+
+        private static void ScheduleAmbush(Controller controller, Action nativeAmbush, int frames, Transform actor)
+        {
+            if (actor == null || !NetGuard.Host(out var net) || !(nativeAmbush.Target is Item wardrobe))
+            {
+                controller.waitFramesAndRun(nativeAmbush, frames);
+                return;
+            }
+            var profile = Core.currentProfile;
+            controller.waitFramesAndRun(() =>
+            {
+                if (wardrobe == null || Core.loadingGame || controller != Singleton<Controller>.Instance
+                    || Core.currentProfile != profile || !NetGuard.Host(out var current) || current != net)
+                    return;
+                Transform target = CanPursue(net, actor, NightmareWorldPad.ScopeOf(wardrobe.transform))
+                    ? actor : FindNearestActor(net, wardrobe.transform, out _);
+                Character spawned = Singleton<CharacterSpawner>.Instance.spawnCharacterAround(wardrobe.gameObject,
+                    Vector3.zero, 2f, "ChomperRed", !Core.isDay(), attackPlayer: false,
+                    relentlessPursuit: true, canSpawnInside: true);
+                if (spawned != null && !spawned.dummy && target != null)
+                {
+                    if (spawned.aggressiveness != Aggressiveness.defensive)
+                        spawned.aggressiveness = Aggressiveness.attackOnSight;
+                    PlayerTargetArbiter.Commit(spawned, target, "Nightmare wardrobe ambush");
+                }
+                wardrobe.getHit(1000, null);
+            }, frames);
         }
     }
 }

@@ -1262,6 +1262,11 @@ The host publishes persistent landing objects and grounded recoverables to
 late joiners. Player state carries worn Shadow Armor health and gear flags.
 Bullet impacts carry their effect scale.
 
+Trapped wardrobe timers run on the host. A living player within the
+overhaul's 400-unit flat radius can trigger the ambush in their area. The
+Chomper starts by pursuing that player if they are still in the area when
+it breaks out. Clients receive the creature and furniture damage from the host.
+
 Reoccurring Nightmare co-op still requires the playtest opt-in. The coverage
 plan tracks campaign, third-player and platform verification.
 
