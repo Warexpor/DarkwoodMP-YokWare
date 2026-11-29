@@ -123,9 +123,17 @@ namespace DWMPHorde.Networking
                 return;
             }
 
+            if (target.transform == attackingProxy.transform)
+                return;
+
             float maxRange = msg.IsMelee
                 ? GameplayConstants.MaxPlayerMeleeAttackRange
                 : GameplayConstants.MaxPlayerRangedAttackRange;
+            if (InstalledGame.IsNightmare && msg.IsMelee
+                && (_net.GetOrCreateState(playerId).NightmareFlags & PlayerStateMessage.NightmareFlagDoubleEdgeShovel) != 0)
+            {
+                maxRange *= 1.28f;
+            }
             float distSq = Vector3.SqrMagnitude(target.transform.position - attackPos);
             if (distSq > maxRange * maxRange)
             {

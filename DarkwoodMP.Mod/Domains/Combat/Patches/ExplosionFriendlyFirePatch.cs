@@ -135,7 +135,9 @@ namespace DWMPHorde.Patches
                 float falloff = (radius - dist) / radius;
                 if (falloff <= 0f) continue;
 
-                float rnScale = InstalledGame.IsNightmare ? 0.70f : 1f;
+                bool blastSweater = InstalledGame.IsNightmare
+                    && (net.GetOrCreateState(proxy.PlayerId).NightmareFlags & PlayerStateMessage.NightmareFlagBlastSweater) != 0;
+                float rnScale = InstalledGame.IsNightmare ? (blastSweater ? 0.45f : 0.70f) : 1f;
                 int damage = Mathf.Max(1, Mathf.RoundToInt(baseDamage * rnScale * falloff));
                 // Match peer attack clamp so griefy/exploding stacks stay bounded.
                 int max = ModConfig.MaxPeerDamage != null ? ModConfig.MaxPeerDamage.Value : 200;

@@ -359,6 +359,8 @@ namespace DWMPHorde.Networking
                 SeesVillager = Sync.NightVillage.LocalSeesVillager,
                 Aiming = local.aiming,
                 WalkieState = Audio.VoiceChatService.LocalWalkieState,
+                ShadowArmorHealth = local.shadowArmor != null && local.shadowArmor.health > 0f ? local.shadowArmor.health : 0f,
+                NightmareFlags = PackNightmarePlayerFlags(local),
                 TrapNetId = local.inBearTrap ? Sync.LocalBearTrap.CurrentId(hostMint: _role == NetworkRole.Host) : 0
             };
 
@@ -543,6 +545,36 @@ namespace DWMPHorde.Networking
                 NotifyLocalDragEnded(_lastDraggedItemName);
             }
             if (perf) ClientPerfProbe.EndUpdateSegment();
+        }
+
+        private static byte PackNightmarePlayerFlags(Player local)
+        {
+            if (!InstalledGame.IsNightmare || local == null)
+                return 0;
+            byte flags = 0;
+            if (local.Hotbar != null)
+            {
+                InvItemClass sweater = local.Hotbar.getItem("sweater", 0.01f);
+                if (!InvItemClass.isNull(sweater) && sweater.durability > 0f
+                    && sweater.upgrades?.Exists(u => u != null && u.name == "itemUpgrade_shovel_doubleEdge") == true)
+                    flags |= PlayerStateMessage.NightmareFlagBlastSweater;
+            }
+            InvItemClass cur = local.currentItem;
+            if (!InvItemClass.isNull(cur) && cur.upgrades != null)
+            {
+                if (cur.type == "weapon_flamethrower_homeMade"
+                    && cur.upgrades.Exists(u => u != null && u.name == "itemUpgrade_betterMaterials"))
+                    flags |= PlayerStateMessage.NightmareFlagFlameBetterMaterials;
+                if (cur.type == "shovel"
+                    && cur.upgrades.Exists(u => u != null && u.name == "itemUpgrade_shovel_doubleEdge"))
+                    flags |= PlayerStateMessage.NightmareFlagDoubleEdgeShovel;
+                if (cur.baseClass != null && cur.baseClass.isFirearm
+                    && cur.upgrades.Exists(u => u != null && u.name == "itemUpgrade_lighter"))
+                    flags |= PlayerStateMessage.NightmareFlagSilencedFirearm;
+            }
+            if (PlayerPrefs.GetInt("BeatBoth") == 1)
+                flags |= PlayerStateMessage.NightmareFlagBeatBoth;
+            return flags;
         }
     }
 }

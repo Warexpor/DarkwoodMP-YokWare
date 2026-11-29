@@ -138,7 +138,8 @@ namespace DWMPHorde.Patches
                 else if (now.Amount == kv.Value.Amount
                     && (System.Math.Abs(now.Durability - kv.Value.Durability) > 0.001f
                         || (InstalledGame.IsNightmare && (now.Ammo != kv.Value.Ammo
-                            || now.ShouldBeActive != kv.Value.ShouldBeActive))))
+                            || now.ShouldBeActive != kv.Value.ShouldBeActive
+                            || !string.Equals(now.NightmareExtras.RecipeTag ?? "", kv.Value.NightmareExtras.RecipeTag ?? "", System.StringComparison.Ordinal)))))
                 {
                     // Recipes drain durability and the overhaul can recharge a shared item in place.
                     ContainerSyncHelpers.SendContainerAction(

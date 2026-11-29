@@ -50,6 +50,7 @@ namespace DWMPHorde.Sync
 
         internal static bool IsSharedArmor(ShadowArmor armor)
             => armor != null && armor.GetComponentInParent<Player>() == null
+                && armor.GetComponentInParent<Players.RemotePlayerProxy>() == null
                 && !PersonalPads.Contains(armor.transform);
 
         /// <summary>A connected client's own (not network-applied) armor damage / break.</summary>
@@ -194,5 +195,99 @@ namespace DWMPHorde.Sync
             ModRuntime.LegacyInfo(
                 $"[ShadowArmorSync] send die at ({__state.PosX:F1},{__state.PosZ:F1})");
         }
+    }
+
+    /// <summary>
+    /// Visual and state mirror for player-worn ShadowArmor (Reoccurring Nightmare specialAttack)
+    /// on RemotePlayerProxy. Driven by PlayerStateMessage.ShadowArmorHealth so live peers and
+    /// late-joiners see the particles and host combat/aggro checks see the wearer's armor HP.
+    /// </summary>
+    internal static class NightmarePlayerShadowArmorSync
+    {
+        internal static void SyncProxyArmor(Players.RemotePlayerProxy proxy, float armorHealth)
+        {
+            if (proxy == null || !InstalledGame.NightmareCoopEnabled)
+                return;
+
+            ShadowArmor existing = proxy.GetComponent<ShadowArmor>();
+            if (armorHealth > 0f)
+            {
+                if (existing == null)
+                {
+                    bool prev = TraverseHack.GetExplicitFlag();
+                    TraverseHack.SetExplicitFlag(true);
+                    try
+                    {
+                        existing = proxy.gameObject.AddComponent<ShadowArmor>();
+                        existing.maxHealth = Mathf.Max(100f, armorHealth);
+                        existing.health = armorHealth;
+                        Traverse.Create(existing).Field("destHealth").SetValue(armorHealth);
+                    }
+                    finally
+                    {
+                        TraverseHack.SetExplicitFlag(prev);
+                    }
+                }
+                else
+                {
+                    existing.health = armorHealth;
+                    Traverse.Create(existing).Field("destHealth").SetValue(armorHealth);
+                }
+
+                if (proxy.CachedCharBase != null)
+                    proxy.CachedCharBase.shadowArmor = existing;
+            }
+            else if (existing != null)
+            {
+                ClearProxyArmor(proxy, existing);
+            }
+        }
+
+        private static void ClearProxyArmor(Players.RemotePlayerProxy proxy, ShadowArmor armor)
+        {
+            try
+            {
+                if (armor.damageAO != null)
+                {
+                    armor.damageAO.Stop(0.5f);
+                    armor.damageAO = null;
+                }
+                if (armor.damageGO != null)
+                {
+                    UnityEngine.Object.Destroy(armor.damageGO);
+                    armor.damageGO = null;
+                }
+                if (armor.effectGO != null)
+                {
+                    UnityEngine.Object.Destroy(armor.effectGO);
+                    armor.effectGO = null;
+                }
+                if (proxy.CachedCharBase != null && proxy.CachedCharBase.shadowArmor == armor)
+                    proxy.CachedCharBase.shadowArmor = null;
+                UnityEngine.Object.Destroy(armor);
+            }
+            catch (System.Exception ex)
+            {
+                ModLog.Swallowed(ex);
+            }
+        }
+    }
+
+    [HarmonyPatch(typeof(ShadowArmor), nameof(ShadowArmor.checkIfInLight))]
+    internal static class NightmareProxyShadowArmorLightSuppressPatch
+    {
+        private static bool Prepare() => InstalledGame.NightmareCoopEnabled;
+
+        private static bool Prefix(ShadowArmor __instance)
+            => __instance == null || __instance.GetComponent<Players.RemotePlayerProxy>() == null;
+    }
+
+    [HarmonyPatch(typeof(ShadowArmor), nameof(ShadowArmor.Update))]
+    internal static class NightmareProxyShadowArmorUpdateSuppressPatch
+    {
+        private static bool Prepare() => InstalledGame.NightmareCoopEnabled;
+
+        private static bool Prefix(ShadowArmor __instance)
+            => __instance == null || __instance.GetComponent<Players.RemotePlayerProxy>() == null;
     }
 }

@@ -189,7 +189,17 @@ namespace DWMPHorde.Networking
         /// that is on for players nearby. Trailer.
         /// </summary>
         public byte WalkieState;
+        /// <summary>Player-worn ShadowArmor health (0 = none). Trailer.</summary>
+        public float ShadowArmorHealth;
+        /// <summary>Reoccurring Nightmare per-player combat/gear flags. Trailer.</summary>
+        public byte NightmareFlags;
         public short CurrentFrame;
+
+        public const byte NightmareFlagBlastSweater = 1;
+        public const byte NightmareFlagFlameBetterMaterials = 2;
+        public const byte NightmareFlagDoubleEdgeShovel = 4;
+        public const byte NightmareFlagSilencedFirearm = 8;
+        public const byte NightmareFlagBeatBoth = 16;
 
         // Continuous light state uses a conditional LightFlags payload.
         // bit0 Flare/Match held | bit1 Flashlight | bit2 FlareParams | bit3 FlashParams | bit4 ItemType
@@ -278,6 +288,8 @@ namespace DWMPHorde.Networking
             writer.Put(Aiming);
             writer.Put(ClockHeld);
             writer.Put(WalkieState);
+            writer.Put(ShadowArmorHealth);
+            writer.Put(NightmareFlags);
         }
 
         public static PlayerStateMessage Deserialize(NetReader reader)
@@ -349,6 +361,8 @@ namespace DWMPHorde.Networking
             msg.Aiming = reader.GetBool();
             msg.ClockHeld = reader.GetBool();
             msg.WalkieState = reader.GetByte();
+            msg.ShadowArmorHealth = reader.GetFloat();
+            msg.NightmareFlags = reader.GetByte();
             return msg;
         }
     }

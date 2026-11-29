@@ -40,7 +40,8 @@ namespace DWMPHorde.Patches
                 PosZ = position.z,
                 RotX = quaternion.eulerAngles.x,
                 RotY = quaternion.eulerAngles.y,
-                RotZ = quaternion.eulerAngles.z
+                RotZ = quaternion.eulerAngles.z,
+                Scale = InstalledGame.IsNightmare && prefab == "bullet_hit_1" ? 1.2f : 1f
             });
         }
     }
@@ -73,7 +74,7 @@ namespace DWMPHorde.Patches
         /// Shared by Core.AddPrefab prefix and Character.getHit postfix so melee/hitscan
         /// entity blood (Shotsplat_stay) always reaches peers even if one path is skipped.
         /// </summary>
-        internal static void TryForwardBlood(string prefab, Vector3 position, Quaternion quaternion)
+        internal static void TryForwardBlood(string prefab, Vector3 position, Quaternion quaternion, float scale = 1f)
         {
             var net = ModRuntime.Network;
             if (net == null || net.Role == NetworkRole.Offline) return;
@@ -145,7 +146,8 @@ namespace DWMPHorde.Patches
                 PosZ = position.z,
                 RotX = quaternion.eulerAngles.x,
                 RotY = quaternion.eulerAngles.y,
-                RotZ = quaternion.eulerAngles.z
+                RotZ = quaternion.eulerAngles.z,
+                Scale = Mathf.Clamp(scale, 0.5f, 2f)
             });
         }
     }
@@ -218,7 +220,8 @@ namespace DWMPHorde.Patches
                 PosZ = hitPoint.z,
                 RotX = fxRot.eulerAngles.x,
                 RotY = fxRot.eulerAngles.y,
-                RotZ = fxRot.eulerAngles.z
+                RotZ = fxRot.eulerAngles.z,
+                Scale = InstalledGame.IsNightmare ? 1.2f : 1f
             });
         }
 
@@ -250,7 +253,8 @@ namespace DWMPHorde.Patches
                     PosZ = hitPoint.z,
                     RotX = e.x,
                     RotY = e.y,
-                    RotZ = e.z
+                    RotZ = e.z,
+                    Scale = InstalledGame.IsNightmare ? Mathf.Clamp(t.localScale.x > 0.5f ? t.localScale.x : 1.3f, 0.5f, 2f) : 1f
                 });
                 return;
             }

@@ -36,6 +36,14 @@ namespace DWMPHorde.Networking
                         return;
                     }
 
+                    int requesterId = _net.CurrentReceivePlayerId;
+                    if (NightmareRadioTowerGate.IsBlocked(best.gameObject, requesterId, checkChurchSpot: false, out string gateReason))
+                    {
+                        NightmareRadioTowerGate.SendGateMessageToPeer(_net, requesterId, gateReason);
+                        ModRuntime.LegacyInfo($"[ExamineSync] RN Radio Tower gate blocked p{requesterId} on {best.name} ({gateReason})");
+                        return;
+                    }
+
                     // Run full host examine (triggers → GameEvents). Suppress HUD so the
                     // host does not see the client's personal flavor text; client already
                     // displayed locally. World-only + actor stamp: bag/teleport land on
@@ -43,7 +51,7 @@ namespace DWMPHorde.Networking
                     ExaminableExamineSync.SuppressHostExamineHud++;
                     try
                     {
-                        DialogHostApplyGuard.RunHostWorldFanout(() => best.examine());
+                        DialogHostApplyGuard.RunHostWorldFanoutForPlayer(requesterId, () => best.examine());
                     }
                     finally
                     {

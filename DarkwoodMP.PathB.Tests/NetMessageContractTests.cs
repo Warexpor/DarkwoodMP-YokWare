@@ -106,6 +106,42 @@ public class NetMessageContractTests
         Assert.Equal(103, (byte)NetMessageType.WorldSaveBegin);
     }
 
+    [Fact]
+    public void Protocol84_PlayerStateCarriesWornArmorAndGearFlags()
+    {
+        var writer = new NetWriter();
+        const byte flags = PlayerStateMessage.NightmareFlagBlastSweater | PlayerStateMessage.NightmareFlagDoubleEdgeShovel;
+        new PlayerStateMessage { WalkieState = 2, ShadowArmorHealth = 27.5f, NightmareFlags = flags }.Serialize(writer);
+        byte[] data = writer.CopyData();
+        Assert.Equal(new byte[] { 2, 0, 0, 220, 65, flags }, data[^6..]);
+
+        var reader = new NetReader(data);
+        PlayerStateMessage message = PlayerStateMessage.Deserialize(reader);
+        Assert.Equal(27.5f, message.ShadowArmorHealth);
+        Assert.Equal(flags, message.NightmareFlags);
+        Assert.Equal(0, reader.AvailableBytes);
+    }
+
+    [Fact]
+    public void Protocol84_BulletImpactCarriesScale()
+    {
+        var writer = new NetWriter();
+        new BulletImpactMessage { PrefabName = "BloodSplat", Scale = 1.3f }.Serialize(writer);
+        var reader = new NetReader(writer.CopyData());
+        BulletImpactMessage message = BulletImpactMessage.Deserialize(reader);
+        Assert.Equal("BloodSplat", message.PrefabName);
+        Assert.Equal(1.3f, message.Scale);
+        Assert.Equal(0, reader.AvailableBytes);
+    }
+
+    [Fact]
+    public void Protocol84_SharedDismantleKeepsExistingContainerActionIds()
+    {
+        Assert.Equal(2, (byte)ContainerAction.RemoveItem);
+        Assert.Equal(5, (byte)ContainerAction.RechargeMountedLight);
+        Assert.Equal(6, (byte)ContainerAction.DismantleItem);
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(1)]

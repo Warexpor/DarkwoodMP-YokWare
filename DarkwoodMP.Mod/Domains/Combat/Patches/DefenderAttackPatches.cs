@@ -574,7 +574,7 @@ namespace DWMPHorde.Patches
             CharBase hit = null;
             if (col == null)
             {
-                if (!ti.stayOnWaterAfterFalling)
+                if (!ti.stayOnWaterAfterFalling && (!InstalledGame.IsNightmare || ti.damage < 30))
                 {
                     Ground ground = Ground.getGround(pos);
                     if (ground != null && ground.groundType == GroundType.water)
@@ -597,6 +597,11 @@ namespace DWMPHorde.Patches
             Player local = Player.Instance;
             if (hit != null && local != null && hit == local && local.alive && !DeathStateTracker.LocalDown)
             {
+                if (InstalledGame.IsNightmare && dmg > 0 && local.Hotbar != null
+                    && !InvItemClass.isNull(local.Hotbar.getItem("sweater", 0.01f)))
+                {
+                    dmg = Mathf.Max(1, Mathf.RoundToInt(dmg * 0.75f));
+                }
                 local.getHit(dmg, ti.objectThatSpawnedMe, CanCutInHalf: false, byPlayer: false, canInterrupt: ti.canInterrupt);
                 EnemyAttackNetHandlers.SendHitConfirm(m.EntityId, m.Kind, dmg, pos);
                 EntitySyncLog.Damage("[EnemyAttack] local hit by throw id=" + m.EntityId + " dmg=" + dmg);

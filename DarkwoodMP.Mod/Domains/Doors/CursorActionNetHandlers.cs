@@ -38,6 +38,14 @@ namespace DWMPHorde.Networking
             string actionName = best.name ?? msg.ObjectName ?? "";
             int requesterId = _net.CurrentReceivePlayerId;
 
+            if (Patches.NightmareRadioTowerGate.IsBlocked(best.gameObject, requesterId, checkChurchSpot: true, out string gateReason))
+            {
+                Patches.NightmareRadioTowerGate.SendGateMessageToPeer(_net, requesterId, gateReason);
+                ModRuntime.LegacyInfo(
+                    $"[CursorActionSync] RN Radio Tower gate blocked p{requesterId} on {actionName} ({gateReason})");
+                return;
+            }
+
             // Location enter is per-player transport — never activate() on host (TPs host).
             // Only when the action's live triggers do move its user: a locked entrance's
             // "can't open" was dropped here with "could not resolve dest". Any action that carries

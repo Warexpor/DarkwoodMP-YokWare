@@ -75,12 +75,14 @@ namespace DWMPHorde.Patches
                 NPC previous = window.npc;
                 window.npc = npc;
                 _initializingStock = true;
+                GeFireActorContext.Push(actor);
                 try
                 {
                     window.openTrade();
                 }
                 finally
                 {
+                    GeFireActorContext.Pop();
                     _initializingStock = false;
                     window.npc = previous;
                 }

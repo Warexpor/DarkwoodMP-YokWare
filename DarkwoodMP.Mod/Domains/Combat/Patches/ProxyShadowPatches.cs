@@ -52,7 +52,12 @@ namespace DWMPHorde.Patches
         {
             if (_shadow == null)
                 _shadow = GetComponent<ShadowCreature>();
-            if (_shadow == null || !OwnerGone())
+            if (_shadow == null)
+                return;
+            bool nightmareCleanup = InstalledGame.IsNightmare
+                && ((Dreams.Instance != null && Dreams.Instance.dreaming)
+                    || (Core.isDay() && Singleton<Controller>.Instance != null && Singleton<Controller>.Instance.isAfterNight));
+            if (!nightmareCleanup && !OwnerGone())
                 return;
             enabled = false;
             PeerShadows.Die(_shadow);

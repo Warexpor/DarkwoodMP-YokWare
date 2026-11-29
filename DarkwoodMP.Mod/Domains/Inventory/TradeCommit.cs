@@ -150,14 +150,19 @@ namespace DWMPHorde.Patches
             else if (nightmare && net.GetOrCreateState(sender).LastLight is PlayerLightStateMessage light
                 && light.LightOn && light.HasLightEmitter && System.Array.Exists(msg.Sold, item => item.Type == "torch"))
                 why = "the trader refuses a lit torch";
-            else if (nightmare && !TryPlanNightmareSales(stock, reserved, msg.Sold, out salePlan))
+            else if (nightmare && !TryPlanNightmareSales(stock, npc.name, reserved, msg.Sold, out salePlan))
                 why = "no room in the trader's stock";
 
             bool sharedRep = !ReputationSyncUtil.IsPerPlayerReputationNpcName(msg.NpcName);
             Flags flags = Singleton<Flags>.Instance;
             Flags.NPCState standing = sharedRep && flags != null ? flags.getNPCState(msg.NpcName) : null;
-            if (why == null && standing != null && !DialogApplyPolicy.SharedStandingCovers(standing.reputation, msg.RepDelta))
-                why = "standing " + standing.reputation + " does not cover " + msg.RepDelta;
+            int authoritativeRepDelta = msg.RepDelta;
+            if (why == null && nightmare && standing != null && stock != null && reserved != null && salePlan != null)
+            {
+                authoritativeRepDelta = ComputeAuthoritativeNightmareRepDelta(npc, stock, reserved, salePlan);
+            }
+            if (why == null && standing != null && !DialogApplyPolicy.SharedStandingCovers(standing.reputation, authoritativeRepDelta))
+                why = "standing " + standing.reputation + " does not cover " + authoritativeRepDelta;
 
             if (why != null)
             {
@@ -224,13 +229,13 @@ namespace DWMPHorde.Patches
                 }
                 Create(slot, msg.Sold[i]);
             }
-            if (standing != null && msg.RepDelta != 0)
+            if (standing != null && authoritativeRepDelta != 0)
             {
-                standing.reputation += msg.RepDelta;
+                standing.reputation += authoritativeRepDelta;
                 // Everyone, the trading client too: its own number was a guess from its copy.
                 NpcAttackedIdSync.BroadcastFromHost(msg.NpcName, standing.reputation, standing.attackedID,
                     hasDead: true, dead: standing.dead, deadId: standing.deadID);
-                ModRuntime.LegacyInfo($"[RepSync] p{sender}'s trade: shared rep '{msg.NpcName}' {msg.RepDelta:+0;-0;0} → {standing.reputation}");
+                ModRuntime.LegacyInfo($"[RepSync] p{sender}'s trade: shared rep '{msg.NpcName}' {authoritativeRepDelta:+0;-0;0} → {standing.reputation}");
             }
             // The host's own trade screen on this trader (another trader's, or none: vanilla
             // refreshReputation reads the talked-to NPC).
@@ -317,12 +322,45 @@ namespace DWMPHorde.Patches
             return true;
         }
 
-        private static bool TryPlanNightmareSales(Inventory stock, int[] bought, TradeEntry[] sold,
+        private static int ComputeAuthoritativeNightmareRepDelta(NPC npc, Inventory stock, int[] bought, List<SalePlacement> sales)
+        {
+            int boughtVal = 0;
+            int soldVal = 0;
+            DialogueWindow dw = Singleton<UI>.Instance?.dialogueWindow;
+            NPC prevNpc = dw != null ? dw.npc : null;
+            if (dw != null) dw.npc = npc;
+            try
+            {
+                for (int i = 0; i < bought.Length; i++)
+                {
+                    if (bought[i] <= 0) continue;
+                    InvItemClass item = stock.slots[i]?.invItem;
+                    if (InvItemClass.isNull(item)) continue;
+                    boughtVal += item.getSellValue() * bought[i];
+                }
+                for (int i = 0; i < sales.Count; i++)
+                {
+                    SalePlacement sale = sales[i];
+                    if (sale == null || InvItemClass.isNull(sale.Item) || sale.Amount <= 0) continue;
+                    soldVal += sale.Item.getSellValue() * sale.Amount;
+                }
+            }
+            finally
+            {
+                if (dw != null) dw.npc = prevNpc;
+            }
+            return soldVal - boughtVal;
+        }
+
+        private static bool TryPlanNightmareSales(Inventory stock, string npcName, int[] bought, TradeEntry[] sold,
             out List<SalePlacement> placements)
         {
             placements = new List<SalePlacement>(sold.Length);
-            var counts = new int[bought.Length];
-            var definitions = new InvItem[bought.Length];
+            bool mutator10Cap = Core.currentProfile != null && Core.currentProfile.int4 == 10
+                && npcName != "piotrek" && npcName != "cripple" && npcName != "doctor";
+            int maxSlots = mutator10Cap ? Mathf.Min(bought.Length, 30) : bought.Length;
+            var counts = new int[maxSlots];
+            var definitions = new InvItem[maxSlots];
             for (int i = 0; i < counts.Length; i++)
             {
                 InvItemClass current = stock.slots[i].invItem;
@@ -348,7 +386,8 @@ namespace DWMPHorde.Patches
                     InvItem target = definitions[i];
                     if (counts[i] <= 0 || target == null || !target.stackable || target.type != definition.type)
                         continue;
-                    int amount = Mathf.Min(remaining, target.maxAmount - counts[i]);
+                    int cap = NightmareStrongStackPatch.EffectiveMaxAmount(target);
+                    int amount = Mathf.Min(remaining, cap - counts[i]);
                     if (amount <= 0)
                         continue;
                     placements.Add(new SalePlacement { Slot = i, Item = item, Amount = amount, Stack = true });

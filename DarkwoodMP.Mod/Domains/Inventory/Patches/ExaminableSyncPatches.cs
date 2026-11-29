@@ -154,16 +154,22 @@ namespace DWMPHorde.Patches
     [HarmonyPatch(typeof(Examinable), "examine")]
     public static class ExaminableExaminePatch
     {
-        private static void Prefix(Examinable __instance)
+        private static void Prefix(Examinable __instance, out bool __state)
         {
+            __state = false;
             if (__instance == null) return;
             if (ModRuntime.Network == null || !ModRuntime.Network.IsConnected) return;
             // A host re-run of a client's examine already holds that client's draw.
             if (LanNetworkManager.IsApplyingRemoteState) return;
+            if (ModRuntime.Network.Role == NetworkRole.Client)
+            {
+                __state = NightmareRadioTowerGate.LocalTankChasingBlocked()
+                    || NightmareRadioTowerGate.IsBlocked(__instance.gameObject, ModRuntime.Network.LocalPlayerId, checkChurchSpot: false, out _);
+            }
             DescriptionDeck.BeginExamine();
         }
 
-        private static void Postfix(Examinable __instance)
+        private static void Postfix(Examinable __instance, bool __state)
         {
             if (__instance == null) return;
             if (ModRuntime.Network == null || !ModRuntime.Network.IsConnected) return;
@@ -182,6 +188,11 @@ namespace DWMPHorde.Patches
             if (net.Role == NetworkRole.Client)
             {
                 if (LanNetworkManager.IsApplyingRemoteState) return;
+                if (__state)
+                {
+                    DescriptionDeck.TakeDraw(out _, out _, out _);
+                    return;
+                }
                 Vector3 cp = __instance.transform.position;
                 var request = new ExamineObjectMessage
                 {

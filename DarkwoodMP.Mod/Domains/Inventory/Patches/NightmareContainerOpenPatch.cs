@@ -18,7 +18,7 @@ namespace DWMPHorde.Patches
         private const float OpenReplyWindow = 8f;
         internal static readonly AccessTools.FieldRef<Item, Inventory> Contents =
             AccessTools.FieldRefAccess<Item, Inventory>("inventory");
-        private static readonly AccessTools.FieldRef<Player, float> SelectableDistance =
+        internal static readonly AccessTools.FieldRef<Player, float> SelectableDistance =
             AccessTools.FieldRefAccess<Player, float>("selectableMaxDistance");
 
         private static Inventory _pending; // reset-in: Reset
@@ -40,6 +40,7 @@ namespace DWMPHorde.Patches
         {
             LanNetworkManager net = ModRuntime.Network;
             if (net?.Role != NetworkRole.Client || __instance.searched || Blocked(__instance)
+                || NightmareRadioTowerGate.LocalTankChasingBlocked()
                 || PersonalPads.Contains(__instance.transform))
                 return true;
             Inventory inv = Contents(__instance);
@@ -64,7 +65,7 @@ namespace DWMPHorde.Patches
             return false;
         }
 
-        private static bool Blocked(Item item) => item.shadowArmor != null
+        private static bool Blocked(Item item) => (item.shadowArmor != null && item.shadowArmor.health > 0f)
             || (item.destroyToAccessInventory && !item.destroyed) || (!item.searched && item.disarmTime > 0f)
             || item.GetComponent<Locked>()?.locked == true;
 
@@ -84,6 +85,8 @@ namespace DWMPHorde.Patches
             Vector3 nearest = collider != null ? collider.ClosestPoint(at) : item.transform.position;
             if (Vector3.Distance(at, nearest) > SelectableDistance(local))
                 return false;
+            if (IsTankChasingActor(actor))
+                return false;
             if (item.searched)
                 return true;
 
@@ -98,6 +101,22 @@ namespace DWMPHorde.Patches
             {
                 _actor = previous;
             }
+        }
+
+        internal static bool IsTankChasingActor(RemotePlayerProxy actor)
+        {
+            if (actor == null || Core.currentProfile == null || Core.currentProfile.chapter != 2)
+                return false;
+            Character[] chars = WorldQueryHelper.GetCachedSceneComponents<Character>();
+            for (int i = 0; i < chars.Length; i++)
+            {
+                Character c = chars[i];
+                if (c != null && c.alive && c.gameObject.name == "Tank"
+                    && c.behaviour == Character.Behaviour.chasingTarget
+                    && c.target == actor.transform)
+                    return true;
+            }
+            return false;
         }
 
         internal static void FinishClientOpen(int id, Inventory inv, bool allowed)

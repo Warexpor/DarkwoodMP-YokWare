@@ -370,16 +370,46 @@ namespace DWMPHorde.Networking
             Player p = Player.Instance;
             if (p == null || p.whereAmI == null)
                 return;
+            bool nightmare = InstalledGame.IsNightmare;
             Location big = p.whereAmI.bigLocation;
-            if (ctrl.isHardNight
-                && CoopTimePolicy.LiveStepCrossedMinute(prevTime, newTime, (int)ctrl.nightTime - 130)
-                && (big == null || !big.playerBase))
-                p.displayMessage(Language.Get("Playermsg_nightComing", "UI"));
+            if (CoopTimePolicy.LiveStepCrossedMinute(prevTime, newTime, (int)ctrl.nightTime - 130))
+            {
+                if (ctrl.isHardNight)
+                {
+                    if (big == null || !big.playerBase)
+                        p.displayMessage(Language.Get("Playermsg_nightComing", "UI"));
+                    if (nightmare && Core.currentProfile != null
+                        && Core.currentProfile.int3 == 1 && Core.currentProfile.backerOnlyContent
+                        && Core.currentProfile.day % 7 == 0)
+                    {
+                        p.displayMessage(GetNightmareDreadNightCue(Core.currentProfile.day));
+                    }
+                }
+                if (nightmare)
+                {
+                    ctrl.skipTutorial = true;
+                    p.fedToday = false;
+                }
+            }
             if (ctrl.isHardNight
                 && CoopTimePolicy.LiveStepCrossedMinute(prevTime, newTime, (int)ctrl.nightTime - 20)
-                && big != null && big.playerBase && big.shadowWard != null && !big.shadowWard.activeInHierarchy)
-                p.displayMessage(Language.Get("Playermsg_nightMustLightOven", "UI"));
-            bool nightmare = InstalledGame.IsNightmare;
+                && big != null && big.playerBase)
+            {
+                if (big.shadowWard != null && !big.shadowWard.activeInHierarchy)
+                {
+                    p.displayMessage(Language.Get("Playermsg_nightMustLightOven", "UI"));
+                }
+                else if (nightmare && Core.currentProfile != null
+                    && NightmareCampaignPolicy.IsWeakOvenNight(
+                        Core.currentProfile.day,
+                        p.whereAmI.location != null ? p.whereAmI.location.hideoutId : big.hideoutId,
+                        (int)Core.currentProfile.difficulty,
+                        System.DateTime.Today.Month))
+                {
+                    p.displayMessage(GetNightmareWeakOvenCue());
+                    p.fedToday = true;
+                }
+            }
             int preDawn = nightmare && Core.currentProfile.difficulty == GameProfile.Difficulty.nightmare ? 1373 : 1360;
             if (CoopTimePolicy.LiveStepCrossedMinute(prevTime, newTime, preDawn))
             {
@@ -388,6 +418,37 @@ namespace DWMPHorde.Networking
                 else
                     AudioController.Play("endOfNight_pre");
             }
+        }
+
+        private static string GetNightmareDreadNightCue(int day)
+        {
+            LanguageCode lang = Language.CurrentLanguage();
+            if (day == 14)
+            {
+                return lang == LanguageCode.ES ? "Temo a la oscuridad que desciende sobre mí esta noche. Debo hacer lo que sea necesario para sobrevivir."
+                    : lang == LanguageCode.RU ? "Меня пугает тьма, что окутывает эту ночь. Мне нужно использовать любые средства, чтобы выжить."
+                    : lang == LanguageCode.PL ? "Przeraża mnie ciemność, która tej nocy ma mnie ogarnąć. Muszę zrobić wszystko, co konieczne, by przetrwać."
+                    : lang == LanguageCode.DE ? "Die Dunkelheit scheint diese Nacht noch schrecklicher. Ich muss alles geben um zu überleben."
+                    : lang == LanguageCode.ZH ? "我害怕今晚黑暗的降临。我必须采取一切必要手段才能活下去。"
+                    : "I am dreading the darkness descending upon me this night. I must take any means necessary to survive.";
+            }
+            return lang == LanguageCode.ES ? "La noche viene por mí más oscura que nunca. Puedo sentirlo."
+                : lang == LanguageCode.RU ? "Ночь темна как никогда. Я чувствую это."
+                : lang == LanguageCode.PL ? "Noc nadciąga, mroczniejsza niż kiedykolwiek. Czuję to."
+                : lang == LanguageCode.DE ? "Die Nacht wird dunkler als zuvor. Ich kann es fühlen."
+                : lang == LanguageCode.ZH ? "夜幕降临，比以往任何时候都更加黑暗。我能感觉到。"
+                : "The night comes for me darker than ever. I can feel it.";
+        }
+
+        private static string GetNightmareWeakOvenCue()
+        {
+            LanguageCode lang = Language.CurrentLanguage();
+            return lang == LanguageCode.ES ? "La potencia del horno es débil esta noche. Debo quedarme dentro del refugio."
+                : lang == LanguageCode.RU ? "Влияние печи сегодня слабее. Мне стоит оставаться внутри убежища."
+                : lang == LanguageCode.PL ? "Piec słabo dziś grzeje. Powinienem zostać w kryjówce."
+                : lang == LanguageCode.DE ? "Der Ofen scheint diese Nacht sehr schwach zu sein. Ich sollte nicht nach draußen gehen."
+                : lang == LanguageCode.ZH ? "今晚气炉的输出似乎变弱了。我应该待在避难所内部。"
+                : "The oven's output seems weak tonight. I should remain inside the hideout.";
         }
 
         private static float _dawnUntil; // process-scoped: one dawn sequence's end, realtime

@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using System.Reflection.Emit;
 using DWMPHorde.Networking;
 using HarmonyLib;
 using LiteNetLib;
@@ -484,6 +486,49 @@ namespace DWMPHorde.Patches
             // The blow that broke it pushes the wreck here only: the others get where it rests.
             if (destroyed)
                 Sync.WreckPoseSync.WatchLocalBreak(__instance, pos);
+        }
+    }
+
+    /// <summary>
+    /// Host-authoritative sync for Reoccurring Nightmare's ChomperBride metal-door destruction
+    /// in med_cottageTrailer_01, which calls bare Object.Destroy on Type.metal doors instead of
+    /// destroyDoor(). Broadcasts BarricadeEvent(Destroyed) + WorldObjectRemoved so live peers
+    /// and late-joiners retire the destroyed metal doors.
+    /// </summary>
+    [HarmonyPatch(typeof(Door), "getHit", new[] { typeof(int), typeof(Transform), typeof(bool), typeof(bool) })]
+    internal static class NightmareChomperBrideDoorPatch
+    {
+        private static bool Prepare() => InstalledGame.NightmareCoopEnabled;
+
+        private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
+        {
+            var code = new List<CodeInstruction>(instructions);
+            var destroy = AccessTools.Method(typeof(UnityEngine.Object), nameof(UnityEngine.Object.Destroy), new[] { typeof(UnityEngine.Object) });
+            int marker = code.FindIndex(op => op.opcode == OpCodes.Ldstr && Equals(op.operand, "med_cottageTrailer_01"));
+            int call = marker >= 0 ? code.FindIndex(marker + 1, op => op.Calls(destroy)) : -1;
+            if (call < 0)
+                throw new InvalidOperationException("Reoccurring Nightmare Chomper Bride door destruction changed.");
+            code[call].operand = AccessTools.Method(typeof(NightmareChomperBrideDoorPatch), nameof(DestroyAndBroadcast));
+            return code;
+        }
+
+        private static void DestroyAndBroadcast(UnityEngine.Object target)
+        {
+            if (target is GameObject door && NetGuard.ConnectedHost(out LanNetworkManager net)
+                && !Sync.PersonalPads.Contains(door.transform))
+            {
+                Vector3 pos = door.transform.position;
+                BarricadeSyncHelpers.SendBarricadeEvent(pos, 0, BarricadeAction.Destroyed, 0, false, mainHealth: 0);
+                net.SendWorldObjectRemoved(new WorldObjectRemovedMessage
+                {
+                    PosX = pos.x,
+                    PosY = pos.y,
+                    PosZ = pos.z,
+                    ObjectName = door.name,
+                    Mode = WorldObjectRemovedMessage.ModeRemove
+                });
+            }
+            UnityEngine.Object.Destroy(target);
         }
     }
 }

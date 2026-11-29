@@ -46,6 +46,7 @@ namespace DWMPHorde.Patches
             _repBefore = 0;
             Accepting = false;
             TradeCommit.Reset();
+            NightmareCrippleWheelsSync.Reset();
         }
 
         // Finalizer (not Postfix): a throw in acceptTrade would leave the flag set and the next

@@ -175,6 +175,9 @@ namespace DWMPHorde.Patches
                     state.PrefabPath = entry.Value;
                     CaptureItem(ref state, obj);
                     Record(_net, state, obj);
+                    ShadowArmor armor = obj.GetComponent<ShadowArmor>();
+                    if (armor != null)
+                        ShadowArmorSyncHelpers.SendState(armor, destroyed: false, "location mutation");
                 }
                 Spawns.Clear();
                 if (RefreshItem != null)
@@ -424,7 +427,10 @@ namespace DWMPHorde.Patches
                 else
                 {
                     if (msg.Kind == NightmareLocationMutationKind.Spawn)
+                    {
                         target.transform.localScale = new Vector3(msg.Sx, msg.Sy, msg.Sz);
+                        ApplyStorySpawnPresentation(target, msg);
+                    }
                     if (msg.Kind == NightmareLocationMutationKind.Spawn || msg.Kind == NightmareLocationMutationKind.RefreshItem)
                     {
                         if (msg.ItemHealth != NoItemHealth && target.GetComponent<Item>() is Item item)
@@ -460,6 +466,47 @@ namespace DWMPHorde.Patches
                 if (IsTarget(child.gameObject, at, msg.ObjectName))
                     return child.gameObject;
             return null;
+        }
+
+        private static void ApplyStorySpawnPresentation(GameObject target, NightmareLocationMutationMessage msg)
+        {
+            if (target == null)
+                return;
+            if (string.Equals(msg.ObjectName, "spot_sub_church_ruins_01", StringComparison.OrdinalIgnoreCase))
+            {
+                Selectable sel = target.GetComponent<Selectable>();
+                if (sel != null)
+                    UnityEngine.Object.Destroy(sel);
+                Transform[] children = target.GetComponentsInChildren<Transform>(includeInactive: true);
+                for (int i = 0; i < children.Length; i++)
+                {
+                    if (children[i] == null) continue;
+                    children[i].gameObject.SetActive(true);
+                    MeshRenderer mr = children[i].GetComponent<MeshRenderer>();
+                    if (mr != null) mr.enabled = true;
+                    tk2dSprite sp = children[i].GetComponent<tk2dSprite>();
+                    if (sp != null) sp.enabled = true;
+                    tk2dSpriteAnimator anim = children[i].GetComponent<tk2dSpriteAnimator>();
+                    if (anim != null) anim.enabled = true;
+                }
+            }
+            else if (string.Equals(msg.ObjectName, "safeFloor_01", StringComparison.OrdinalIgnoreCase)
+                && string.Equals(msg.LocationName, "sub_radioTower", StringComparison.OrdinalIgnoreCase))
+            {
+                Renderer[] renderers = target.GetComponentsInChildren<Renderer>(includeInactive: true);
+                for (int i = 0; i < renderers.Length; i++)
+                {
+                    if (renderers[i] != null)
+                        renderers[i].enabled = false;
+                }
+                if (target.GetComponent<ShadowArmor>() == null)
+                {
+                    bool prev = TraverseHack.GetExplicitFlag();
+                    TraverseHack.SetExplicitFlag(true);
+                    try { target.AddComponent<ShadowArmor>(); }
+                    finally { TraverseHack.SetExplicitFlag(prev); }
+                }
+            }
         }
 
         private static bool IsTarget(GameObject obj, Vector3 at, string name)

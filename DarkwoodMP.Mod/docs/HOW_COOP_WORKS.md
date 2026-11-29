@@ -1240,6 +1240,22 @@ By design:
 
 ## 20. Known gaps and parked items
 
+### Reoccurring Nightmare v1.1g
+
+The host evaluates Radio Tower gates against the player attempting entry and
+publishes shared location changes from padlock 8684. Clients use the host's
+clock for Dread Night and Weak Oven warnings and defer shared expiry and
+overworld spawns to the host.
+
+Trader stock and reputation are shared. The host prices remote trades from its
+stock and consumes a shared item before granting a guest's dismantling rewards.
+Peers receive workbench level updates and use them for the associated light
+and fists state. Player updates carry worn Shadow Armor health and combat gear
+flags, while bullet impacts include the effect scale.
+
+Reoccurring Nightmare co-op still requires the playtest opt-in. The coverage
+plan tracks campaign, third-player and platform verification.
+
 Explicitly parked or left as is:
 
 - A client whose chapter load failed has to rejoin by hand.

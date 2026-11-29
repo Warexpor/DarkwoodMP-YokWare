@@ -136,6 +136,15 @@ namespace DWMPHorde.Networking
             Inventory inv = msg.Action == ContainerAction.CloseContainer ? FindTraderShop(pos) : null;
             if (inv == null)
                 inv = WorldQueryHelper.FindInventory(pos, msg.SaveId);
+            if (msg.Action == ContainerAction.DismantleItem)
+            {
+                if (_net.Role == NetworkRole.Host)
+                {
+                    _net.SuppressRelay();
+                    NightmareSharedDismantlePatch.Commit(_net, inv, msg);
+                }
+                return;
+            }
             if (inv == null)
             {
                 ModRuntime.Log?.LogWarning($"[Container] HandleContainerItem: no inventory at {pos} for {msg.Action} slot={msg.SlotIndex} type={msg.ItemType}");

@@ -23,6 +23,9 @@ namespace DWMPHorde.Patches
         /// <summary>Maps Sniffer → playerId of the target that triggered the current/next sniff.</summary>
         private static readonly Dictionary<Sniffer, int> _sniffTargetPlayerId = new Dictionary<Sniffer, int>();
 
+        /// <summary>Maps Sniffer → adjusted smell radius captured at sniff start.</summary>
+        private static readonly Dictionary<Sniffer, float> _sniffTargetRadius = new Dictionary<Sniffer, float>();
+
         /// <summary>Sniffer instance id → owning Character (Update runs every frame).</summary>
         private static readonly Dictionary<int, Character> _characterBySniffer = new Dictionary<int, Character>();
 
@@ -32,6 +35,7 @@ namespace DWMPHorde.Patches
         public static void Reset()
         {
             _sniffTargetPlayerId.Clear();
+            _sniffTargetRadius.Clear();
             _characterBySniffer.Clear();
         }
 
@@ -106,6 +110,7 @@ namespace DWMPHorde.Patches
                     return false;
 
                 _sniffTargetPlayerId[__instance] = sniffedId; // -1 = host
+                _sniffTargetRadius[__instance] = radius;
 
                 __instance.sniffing = true;
                 TimeStartedSniffing(__instance) = Time.time;
@@ -125,7 +130,11 @@ namespace DWMPHorde.Patches
             __instance.sniffing = false;
             __instance.canSniff = false;
             bool hadTarget = _sniffTargetPlayerId.TryGetValue(__instance, out int targetPlayerId);
+            float effectiveRadius = _sniffTargetRadius.TryGetValue(__instance, out float storedRadius)
+                ? storedRadius
+                : __instance.radius;
             _sniffTargetPlayerId.Remove(__instance);
+            _sniffTargetRadius.Remove(__instance);
 
             if (charComponent == null || !charComponent.alive || !hadTarget)
                 return;
@@ -154,7 +163,7 @@ namespace DWMPHorde.Patches
                     return;
 
                 // Vanilla stopSniffing: the sniffed body must still be within smell range.
-                if (Core.trueDistance(__instance.transform.position, proxy.transform.position) >= __instance.radius)
+                if (Core.trueDistance(__instance.transform.position, proxy.transform.position) >= effectiveRadius)
                     return;
 
                 PlayerTargetArbiter.Commit(charComponent, proxy.transform, "sniff");
@@ -169,7 +178,7 @@ namespace DWMPHorde.Patches
                     return;
 
                 // Vanilla stopSniffing: the sniffed body must still be within smell range.
-                if (Core.trueDistance(__instance.transform.position, host._transform.position) >= __instance.radius)
+                if (Core.trueDistance(__instance.transform.position, host._transform.position) >= effectiveRadius)
                     return;
 
                 // Attack the sniffed body. attackPlayer() retargets to the nearest

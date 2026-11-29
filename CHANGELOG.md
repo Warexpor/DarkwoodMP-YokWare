@@ -3,10 +3,27 @@
 ## Versioning
 
 The current product line is `0.9.x`. The product version is
-**0.9.7-RO**. The current Horde wire protocol is **83**. Every install in a session
+**0.9.7-RO**. The current Horde wire protocol is **84**. Every install in a session
 needs the same DLL; the protocol is checked on join.
 
-## 0.9.7-RO — Reoccurring Nightmare v1.1g Protocol 83 co-op parity
+## 0.9.7-RO — Reoccurring Nightmare v1.1g co-op parity
+
+- **World and story:** Radio Tower entry and examination use the acting player's
+  breather. Padlock 8684 shares its church and safe changes. The host owns shared
+  expiry and overworld rolls so clients do not spawn their own meat lures or
+  darkness vortexes.
+- **Night warnings:** Clients see the Dread Night and Weak Oven cues against the
+  host's clock and track when the oven warning has already been shown.
+- **Traders and inventory:** Cripple's wheel hand-in shares stock and reputation.
+  Remote trades use host stock and prices. The host validates and consumes a
+  shared container item before a guest receives dismantling rewards. Workbench
+  updates carry level-dependent effects and rejected upgrades restore more of
+  the original item's state.
+- **Combat and presentation:** Player state now carries worn Shadow Armor health
+  and RN combat gear flags. Bullet impacts carry their size so observers see
+  the same effect. The Cook duration hook uses the RN method signature, and
+  replicated flames keep their native fade timer. Session joins require Protocol
+  84 for these wire changes.
 
 - **Chapter 2 handoff and world identity:** Clients transitioning to Chapter 2
   now hold their reserved slots and wait for the host's generated Chapter 2

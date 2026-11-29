@@ -10,6 +10,7 @@ namespace DWMPHorde.Networking
         CloseContainer = 4,
         /// <summary>Reoccurring Nightmare: a battery refilled the mounted light on an existing item.</summary>
         RechargeMountedLight = 5,
+        DismantleItem = 6,
     }
 
     public struct ContainerItemMessage

@@ -12,6 +12,26 @@ Single source of truth for reaching **100% native co-op coverage** of Reoccurrin
   - **345 / 345 serialized objects** are accounted for (**SHARED_IDENTICAL_ASSET** or **COVERED** via host-authoritative worldgen, loot, scenario, and event sync; guaranteed identical on all peers by `GameEdition.NightmareResourcesSha256`).
   - **38 concrete code gaps** remain across **38 distinct mechanics** (2 Core, 4 World, 4 Night, 13 Items/Trade/Workbench, 15 Combat/AI/FX). Closing these 38 gaps brings RN v1.1g to **100% code coverage**.
 
+## Protocol 84 verification
+
+The gap descriptions below record the audit baseline. The current candidate
+contains work for Waves 1–5. The full suite passed 575 tests. Both hidden, muted
+GOG copies of RN v1.1g loaded 724 Harmony patches with zero failures, joined
+over LAN, entered the shared world and shut down cleanly. The logs contained
+Unity scene errors and no unhandled exceptions. Campaign scenarios and late
+joins within individual mechanics still require Wave 6 verification.
+
+| Wave | Status after code review |
+| --- | --- |
+| 1 | Code landed. Verify remote lure expiry and its inventory debit, the church safe snapshot, and host-away door destruction. |
+| 2 | Code landed for both warnings and both client spawn guards. Verify the triggers during play. |
+| 3 | Shared dismantling uses a host commit. Trader variant rolls still need acting-player inputs, and shared tool changes and stack limits still need authoritative handling. |
+| 4 | Workbench level, refund and rollback hooks landed. Verify starter stock, first-open mutations and the bench perk combinations. |
+| 5 | Worn armor, effect scale and several combat hooks landed. Remaining code includes remote silencer alert ranges and host-resolved throwable landing outcomes. |
+
+Waves 1–5 remain open for the checks and implementation gaps above. The
+experimental opt-in stays enabled as a requirement for RN co-op.
+
 ---
 
 ## Execution Contract
