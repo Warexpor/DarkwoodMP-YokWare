@@ -1262,6 +1262,14 @@ The host publishes persistent landing objects and grounded recoverables to
 late joiners. Player state carries worn Shadow Armor health and gear flags.
 Bullet impacts carry their effect scale.
 
+The host combines overlapping flares using the overhaul's creature and
+range checks. Eligible creatures keep their slowdown while any flare still
+reaches them. Clients play the host's slowdown at the matching point in
+the creature's animation. The flare leaves the creature's underlying speed
+and animation settings intact, so those rates resume when coverage ends.
+Clients discard the cached rate when the creature leaves sync range and
+use the host's current rate when the creature returns.
+
 The host shares which players a Tank is chasing. The item menu and Chapter 2
 examination warnings follow that player's chase. The host checks the
 requesting player again before applying a shared examination or first-open

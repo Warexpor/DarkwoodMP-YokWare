@@ -70,6 +70,8 @@ The shared wardrobe ambush now uses the native flat trigger range for
 same-area players and carries the triggering player into the delayed spawn.
 Tank interaction restrictions now follow the host's actual chase target,
 including when the host replays a client's examination.
+Overlapping flares now share one host slowdown, and creature snapshots
+carry the animation slowdown to clients and late joiners.
 See the [coverage record](COOP_COVERAGE.md#reoccurring-nightmare-v11g) for
 the scenarios exercised in Unity.
 

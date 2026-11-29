@@ -142,6 +142,14 @@ The longer Windows pilots exercised these paths in isolated saves:
   observer could still examine. The host rejected a request sent with stale
   chase state and restored the requester's examine flags. Examination worked
   for that player again when the chase ended.
+- In a three-player LAN pilot, the host lit a flare before either client joined.
+  Both clients saw the creature animate at 75% speed after joining and return
+  to normal when the last flare was removed. Overlapping flares applied the
+  slowdown once, and burning out the first left the slowdown in place. A
+  nearby neutral creature kept its original movement and animation rates.
+  A flare held by either the host or a client slowed the creature on the
+  host. A client that left sync range dropped the cached slowdown and saw
+  it again on returning while the flare was still burning.
 
 | Area | What still needs verification or implementation |
 |---|---|

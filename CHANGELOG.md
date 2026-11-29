@@ -3,11 +3,17 @@
 ## Versioning
 
 The current product line is `0.9.x`. The product version is
-**0.9.7-RO**. The current Horde wire protocol is **85**. Every install in a session
+**0.9.7-RO**. The current Horde wire protocol is **86**. Every install in a session
 needs the same DLL; the protocol is checked on join.
 
 ## 0.9.7-RO — Reoccurring Nightmare v1.1g co-op parity
 
+- **Protocol 86, flares:** Overlapping flares could freeze eligible
+  creatures' animations or end the slowdown early. The host now combines
+  flare coverage and sends the animation slowdown to clients. The creature
+  returns to its underlying movement and animation rates when the last
+  flare stops affecting it. A client's copy also drops the cached slowdown
+  when the creature leaves its sync range.
 - **Tank chases:** A nearby Tank could block the wrong player's item menu
   or examination. Clients now use the host's chase target, and the host
   checks the requesting player when applying a shared examination or

@@ -192,6 +192,7 @@ namespace DWMPHorde.Networking
             public string Clip;
             public short ClipFrame;
             public bool Animating;
+            public bool FlareSlowed;
             public bool PoisonTint;
             public bool Alive;
             public bool Downed;
@@ -260,6 +261,7 @@ namespace DWMPHorde.Networking
                 return;
             if (!body.enabled)
                 body.enabled = true;
+            Patches.NightmareFlareEffects.SetReplicaAnimation(body, slowed: false);
             PlayAligned(body, def, clipFrame, ArrivalElapsed(hostTime), hostLoops: false);
             if (EntitySyncLog.On)
                 EntitySyncLog.Anim(hostId.ToString(),

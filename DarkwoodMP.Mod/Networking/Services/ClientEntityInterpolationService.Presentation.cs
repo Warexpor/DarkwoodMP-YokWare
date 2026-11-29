@@ -26,12 +26,14 @@ namespace DWMPHorde.Networking
         /// host keeps this clip moving (vanilla replays a finished once clip every frame).
         /// </summary>
         private static void ApplyEntityPresentation(Character c, short entityId, string clip, short clipFrame,
-            float elapsed, bool animating)
+            float elapsed, bool animating, bool flareSlowed)
         {
             if (c == null) return;
 
             tk2dSpriteAnimator body = ResolveBodyAnimator(c);
-            ApplyClipToAnimator(body, entityId, clip, clipFrame, elapsed, animating);
+            Patches.NightmareFlareEffects.SetReplicaAnimation(body, flareSlowed);
+            float bodyElapsed = flareSlowed ? elapsed * Patches.NightmareFlareEffects.AnimationRate : elapsed;
+            ApplyClipToAnimator(body, entityId, clip, clipFrame, bodyElapsed, animating);
 
             // Dogs and NPCs link animator.legs to legsAnimator; body Play drives both.
             // Dual-Play(bodyClip) on legs freezes walk cycles (floaty roam until aggro).

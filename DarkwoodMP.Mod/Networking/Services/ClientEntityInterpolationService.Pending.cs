@@ -225,7 +225,7 @@ namespace DWMPHorde.Networking
             state.alive = p.Alive;
             NightmarePoisonTint.Apply(c, p.PoisonTint);
             ApplyAuthoritativeBody(c, p.HostId, p.Alive, p.Downed, p.HealthPct, p.Clip, p.ClipFrame, state,
-                p.HostTime, p.Animating);
+                p.HostTime, p.Animating, p.FlareSlowed);
         }
 
         /// <summary>

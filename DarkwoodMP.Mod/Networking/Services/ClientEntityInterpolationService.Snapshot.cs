@@ -253,6 +253,7 @@ namespace DWMPHorde.Networking
                         Clip = e.Clip,
                         ClipFrame = e.ClipFrame,
                         Animating = e.Animating,
+                        FlareSlowed = e.FlareSlowed,
                         PoisonTint = e.PoisonTint,
                         Alive = e.Alive,
                         Downed = e.Downed,
@@ -342,6 +343,7 @@ namespace DWMPHorde.Networking
                 p.Clip = e.Clip;
                 p.ClipFrame = e.ClipFrame;
                 p.Animating = e.Animating;
+                p.FlareSlowed = e.FlareSlowed;
                 p.PoisonTint = e.PoisonTint;
                 p.SaveId = e.SaveId;
                 p.HostTime = hostTime;
@@ -364,6 +366,8 @@ namespace DWMPHorde.Networking
             bool hostFleeing = false;
             if (_states.TryGetValue(hostId, out var state))
             {
+                if (InstalledGame.NightmareCoopEnabled && driven != null)
+                    Patches.NightmareFlareEffects.SetReplicaAnimation(ResolveBodyAnimator(driven), slowed: false);
                 hostFleeing = state.fleeing;
                 state.hasTarget = false;
                 if (state.CachedRb != null)
@@ -493,6 +497,7 @@ namespace DWMPHorde.Networking
                 Clip = e.Clip,
                 ClipFrame = e.ClipFrame,
                 Animating = e.Animating,
+                FlareSlowed = e.FlareSlowed,
                 Cut = cut,
                 PrevClip = e.HasPrevClip ? e.PrevClip : null,
                 PrevClipT = e.HasPrevClip ? hostTime - e.PrevClipAgeMs * 0.001f : 0f
@@ -536,7 +541,7 @@ namespace DWMPHorde.Networking
 
             bool wasAlive = state.alive;
             ApplyAuthoritativeBody(c, e.Index, e.Alive, e.Downed, e.HealthPct, e.Clip, e.ClipFrame, state,
-                hostTime, e.Animating, presentAliveClip: !clipOnTimeline);
+                hostTime, e.Animating, e.FlareSlowed, presentAliveClip: !clipOnTimeline);
             if (!clipOnTimeline)
                 state.Timeline.HoldClipsThrough(hostTime);
             if (EntitySyncLog.On && e.Alive && wasAlive && e.HealthPct > 0)
@@ -603,7 +608,7 @@ namespace DWMPHorde.Networking
         /// </summary>
         private static void ApplyAuthoritativeBody(
             Character c, short id, bool alive, bool downed, byte healthPct,
-            string clip, short clipFrame, EntityInterpState state, float hostTime, bool animating,
+            string clip, short clipFrame, EntityInterpState state, float hostTime, bool animating, bool flareSlowed,
             bool presentAliveClip = true)
         {
             if (c == null) return;
@@ -618,12 +623,13 @@ namespace DWMPHorde.Networking
                     state.downed = true;
                     state.alive = false;
                 }
-                ApplyEntityPresentation(c, id, clip, clipFrame, elapsed, animating);
+                ApplyEntityPresentation(c, id, clip, clipFrame, elapsed, animating, flareSlowed);
                 return;
             }
 
             if (!alive)
             {
+                Patches.NightmareFlareEffects.SetReplicaAnimation(ResolveBodyAnimator(c), slowed: false);
                 // Seen alive (or down) here before: its death plays. A body first seen dead
                 // (late join, coming back into view, an old corpse) lies on its last frame.
                 bool watched = state != null && (state.alive || state.downed);
@@ -648,7 +654,7 @@ namespace DWMPHorde.Networking
                 state.downed = false;
             }
             if (presentAliveClip)
-                ApplyEntityPresentation(c, id, clip, clipFrame, elapsed, animating);
+                ApplyEntityPresentation(c, id, clip, clipFrame, elapsed, animating, flareSlowed);
         }
 
         /// <summary>
@@ -665,7 +671,7 @@ namespace DWMPHorde.Networking
                 return;
             if (IsReactionClipName(s.Clip) || IsDeathClipName(s.Clip))
                 return;
-            ApplyEntityPresentation(c, id, s.Clip, s.ClipFrame, hostTime - s.T, s.Animating);
+            ApplyEntityPresentation(c, id, s.Clip, s.ClipFrame, hostTime - s.T, s.Animating, s.FlareSlowed);
         }
 
         /// <summary>

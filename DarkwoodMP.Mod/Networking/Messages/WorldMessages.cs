@@ -114,7 +114,7 @@ namespace DWMPHorde.Networking
         /// it, and rolls again on this key (<c>Sync.CosmeticRolls</c>). Protocol 40.
         /// </summary>
         public int LookKey;
-        /// <summary>bit0=sleeping, bit1=eating, bit2=downed, bit3=fleeing, bits4-6=behaviour.</summary>
+        /// <summary>bit0=sleeping, bit1=eating, bit2=downed, bit3=fleeing, bits4-6=behaviour, bit7=flare-slowed animation.</summary>
         public byte Flags;
         /// <summary>
         /// bit0=animating (the host keeps the clip moving), bit1=flier in flight, bit2=flier
@@ -138,6 +138,7 @@ namespace DWMPHorde.Networking
         public const byte FlagEating = 2;
         public const byte FlagDowned = 4;
         public const byte FlagFleeing = 8;
+        public const byte FlagFlareSlowed = 128;
 
         public const byte Flag2Animating = 1;
         public const byte Flag2InFlight = 2;
@@ -164,6 +165,7 @@ namespace DWMPHorde.Networking
         public bool Eating => (Flags & FlagEating) != 0;
         public bool Downed => (Flags & FlagDowned) != 0;
         public bool Fleeing => (Flags & FlagFleeing) != 0;
+        public bool FlareSlowed => (Flags & FlagFlareSlowed) != 0;
         public bool Animating => (Flags2 & Flag2Animating) != 0;
         public bool InFlight => (Flags2 & Flag2InFlight) != 0;
         public bool Diving => (Flags2 & Flag2Diving) != 0;
