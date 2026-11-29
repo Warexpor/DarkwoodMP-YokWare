@@ -1,0 +1,126 @@
+using DWMPHorde;
+using Xunit;
+
+namespace DarkwoodMP.PathB.Tests;
+
+public class NightmareAuthorityTests
+{
+    [Fact]
+    public void RemoteCloneDropsTimedEffectsBeforeReplacingTheirCharacter()
+    {
+        string source = TestPaths.Read("DarkwoodMP.Mod", "Domains", "Players", "Runtime", "PlayerProxyBuilder.cs");
+        int cleanup = source.IndexOf("clone.GetComponents<CharacterEffect>()", StringComparison.Ordinal);
+        int clear = source.IndexOf("effects?.activeEffects?.Clear()", StringComparison.Ordinal);
+        int replace = source.IndexOf("DestroyImmediate(player)", StringComparison.Ordinal);
+        Assert.True(cleanup >= 0 && cleanup < clear && clear < replace);
+    }
+
+    [Theory]
+    [InlineData(2, true, 3)]
+    [InlineData(2, false, 4)]
+    [InlineData(5, false, 6)]
+    [InlineData(10, false, 12)]
+    [InlineData(15, false, 20)]
+    [InlineData(50, false, 60)]
+    [InlineData(8, true, 8)]
+    public void StrongStackLimitsAreEvaluatedForEachActor(int baseAmount, bool ammo, int strongAmount)
+    {
+        Assert.Equal(strongAmount, NightmareCampaignPolicy.StackCapacity(baseAmount, true, ammo, true));
+        Assert.Equal(baseAmount, NightmareCampaignPolicy.StackCapacity(baseAmount, true, ammo, false));
+        Assert.Equal(1, NightmareCampaignPolicy.StackCapacity(baseAmount, false, ammo, true));
+    }
+
+    [Theory]
+    [InlineData("toolbox", "axe", true, false, false, false, 10, 0, "", 80, null, null)]
+    [InlineData("toolbox", "rubberBoots", false, false, false, false, 25, 0, "", 100, null, null)]
+    [InlineData("toolbox", "sweater", true, false, false, false, 70, 0, "", 100, null, null)]
+    [InlineData("toolbox", "sweater", true, false, false, false, 100, 0, "", null, null, null)]
+    [InlineData("acid", "pistol", false, true, false, false, 50, 0, "", null, null, "upgradeTool")]
+    [InlineData("acid", "pistol", false, true, false, false, 50, 0, "upgradeTool", null, null, null)]
+    [InlineData("battery9v", "pistol", false, true, false, true, 50, 96, "", null, 100, null)]
+    [InlineData("battery9v", "pistol", false, true, false, true, 50, 97, "", null, null, null)]
+    [InlineData("battery9v", "flashlight", false, false, true, false, 93, 0, "", 100, null, null)]
+    [InlineData("battery9v", "electronics", false, false, false, false, 94, 0, "", null, null, null)]
+    public void SharedToolsOnlyDebitWhenTheirNativeMutationChangesTheTarget(string tool, string target,
+        bool meleeOrArmor, bool firearm, bool flashlight, bool mounted, int durability, int charge, string tag,
+        int? expectedDurability, int? expectedCharge, string expectedTag)
+    {
+        var result = NightmareCampaignPolicy.ResolveToolMutation(tool, target, meleeOrArmor, firearm, flashlight,
+            mounted, durability, 100, charge, tag);
+        Assert.True(result.IsApplicable);
+        Assert.Equal((float?)expectedDurability, result.Durability);
+        Assert.Equal((float?)expectedCharge, result.Charge);
+        Assert.Equal(expectedTag, result.RecipeTag);
+        Assert.Equal(expectedDurability.HasValue || expectedCharge.HasValue || expectedTag != null, result.ChangesItem);
+    }
+
+    [Fact]
+    public void AToolOnAnUnrelatedItemCanStillBeSwapped()
+    {
+        var result = NightmareCampaignPolicy.ResolveToolMutation("acid", "axe", true, false, false, false,
+            30, 100, 0, "");
+        Assert.False(result.IsApplicable);
+        Assert.False(result.ChangesItem);
+    }
+
+    [Theory]
+    [InlineData(true, true, 8, 5, 300)]
+    [InlineData(true, true, 1, 1, 300)]
+    [InlineData(true, true, 7, 5, 500)]
+    [InlineData(true, false, 8, 1, 500)]
+    [InlineData(false, true, 8, 1, 500)]
+    public void HostUsesNightmareSilencerEligibility(bool nightmare, bool silenced, int pellets, int clip, int expected)
+        => Assert.Equal((float)expected, NightmareCampaignPolicy.FirearmAlertRange(500, nightmare, silenced, pellets, clip), 3);
+
+    [Theory]
+    [InlineData(true, 29, true)]
+    [InlineData(true, 30, false)]
+    [InlineData(false, 29, false)]
+    public void OnlyLowDamageProjectilesSinkAtAWaterLanding(bool water, int damage, bool sunk)
+        => Assert.Equal(sunk, NightmareCampaignPolicy.ThrowableSinks(water, damage));
+
+    [Fact]
+    public void UpgradedSweaterReplacesBottleImpactMultiplier()
+    {
+        Assert.Equal(15f, NightmareCampaignPolicy.ThrowableImpactDamage(25f, 20, upgradedSweater: true));
+        Assert.Equal(25f, NightmareCampaignPolicy.ThrowableImpactDamage(25f, 20, upgradedSweater: false));
+    }
+
+    [Theory]
+    [InlineData(1, 1, 1, 1, true)]
+    [InlineData(1, 1, 1, 2, false)]
+    [InlineData(2, 1, 1, 1, false)]
+    [InlineData(1, 2, 1, 1, false)]
+    [InlineData(1, 1, 2, 1, false)]
+    public void StarterWorkbenchStockUsesTheBenchHideout(int day, int chapter, int level, int hideout, bool seeds)
+        => Assert.Equal(seeds, NightmareCampaignPolicy.ShouldSeedWorkbench(day, chapter, level, hideout));
+
+    [Theory]
+    [InlineData(4, 0, 48, 54)]
+    [InlineData(6, 0, 57, 60)]
+    [InlineData(8, 0, 60, 60)]
+    [InlineData(8, 1, 48, 48)]
+    [InlineData(5, 0, 48, 48)]
+    [InlineData(7, 0, 48, 48)]
+    public void WorkbenchCapacityFollowsNativePerkAndTierGates(int level, int preference, int capacity, int expected)
+        => Assert.Equal(expected, NightmareCampaignPolicy.WorkbenchCapacity(level, preference, capacity));
+
+    [Theory]
+    [InlineData(2, 1, true, 199, "pistol", true)]
+    [InlineData(2, 1, true, 200, "pistol", false)]
+    [InlineData(2, 1, false, 200, "torch", true)]
+    [InlineData(1, 1, false, 10, "torch", false)]
+    [InlineData(8, 0, false, 10, "torch", false)]
+    public void HostOnlyRollsForTheNativeWorkbenchPerk(int level, int preference, bool firearm, int value, string product, bool bonus)
+        => Assert.Equal(bonus, NightmareCampaignPolicy.BenchBonusEligible(level, preference, firearm, value, product));
+
+    [Theory]
+    [InlineData(6, 2, "noiseLure", 5)]
+    [InlineData(6, 2, "barrelExploding", 1)]
+    [InlineData(6, 2, "gasBottle", 1)]
+    [InlineData(6, 2, "torch", 0)]
+    [InlineData(5, 2, "noiseLure", 0)]
+    [InlineData(6, 1, "noiseLure", 0)]
+    public void BenchRefundUsesTheHostTierAndPerk(int level, int preference, string product, int expected)
+        => Assert.Equal(expected, NightmareCampaignPolicy.BenchRefundAmount(level, preference, product));
+}

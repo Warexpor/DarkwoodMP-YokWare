@@ -116,6 +116,7 @@ namespace DWMPHorde.Patches
         private static readonly Dictionary<uint, (NightmareLocationMutationMessage State, GameObject Object)> LiveSpawns = new(); // reset-in: Reset
         private static readonly HashSet<uint> Applied = new(); // reset-in: Reset
         private static readonly List<NightmareLocationMutationMessage> Pending = new(); // reset-in: Reset
+        private static readonly Dictionary<uint, GameObject> ThrownGas = new(); // reset-in: Reset
         internal static Run Current; // process-scoped: scoped to native call and restored in finally
 
         internal static void Reset()
@@ -124,6 +125,7 @@ namespace DWMPHorde.Patches
             LiveSpawns.Clear();
             Applied.Clear();
             Pending.Clear();
+            ThrownGas.Clear();
             _nextPendingFlush = 0f;
         }
 
@@ -135,6 +137,7 @@ namespace DWMPHorde.Patches
             private readonly List<(GameObject Object, NightmareLocationMutationMessage Before)> _before = new();
             internal readonly Dictionary<GameObject, string> Spawns = new();
             internal GameObject RefreshItem;
+            internal string RefreshPreviousName;
             private bool _publishedReady;
             private readonly bool _mirrorActivation;
 
@@ -184,6 +187,7 @@ namespace DWMPHorde.Patches
                 {
                     var state = Describe(Location, RefreshItem);
                     state.Kind = NightmareLocationMutationKind.RefreshItem;
+                    state.PreviousObjectName = RefreshPreviousName;
                     CaptureItem(ref state, RefreshItem);
                     Record(_net, state, RefreshItem);
                     RefreshItem = null;
@@ -281,11 +285,26 @@ namespace DWMPHorde.Patches
         private static void Record(LanNetworkManager net, NightmareLocationMutationMessage state, GameObject obj)
         {
             state.Id = ++_nextId;
+            if (state.ThrownGasId != 0 && state.Kind == NightmareLocationMutationKind.Spawn)
+                state.ThrownGasId = state.Id;
             History.Add(state.Id, (state, obj));
             if (state.Kind == NightmareLocationMutationKind.Spawn)
                 LiveSpawns.Add(state.Id, (state, obj));
             net.Broadcast(NetMessageType.NightmareLocationMutation, state.Serialize, LiteNetLib.DeliveryMethod.ReliableOrdered);
             SendContainer(net, state, obj, -1);
+        }
+
+        internal static bool RecordThrownGasoline(LanNetworkManager net, Location location, GameObject obj)
+        {
+            if (location == null || obj == null)
+                return false;
+            var state = Describe(location, obj);
+            state.Kind = NightmareLocationMutationKind.Spawn;
+            state.PrefabPath = "Items/Gasoline";
+            state.ThrownGasId = uint.MaxValue;
+            CaptureItem(ref state, obj);
+            Record(net, state, obj);
+            return true;
         }
 
         private static void SendContainer(LanNetworkManager net, NightmareLocationMutationMessage state, GameObject obj, int playerId)
@@ -398,7 +417,25 @@ namespace DWMPHorde.Patches
             }
 
             Vector3 at = new Vector3(msg.X, msg.Y, msg.Z);
-            GameObject target = FindObject(area, at, msg);
+            GameObject target;
+            if (msg.ThrownGasId != 0)
+            {
+                ThrownGas.TryGetValue(msg.ThrownGasId, out target);
+                SaveManager save = Singleton<SaveManager>.Instance;
+                if (target == null && msg.SaveId > 0 && save?.uniqueIdDict != null
+                    && save.uniqueIdDict.TryGetValue(msg.SaveId, out Transform found)
+                    && found != null && IsTarget(found.gameObject, at, msg.ObjectName))
+                    target = found.gameObject;
+            }
+            else
+                target = FindObject(area, at, msg);
+            if (target == null && msg.Kind == NightmareLocationMutationKind.RefreshItem
+                && !string.IsNullOrEmpty(msg.PreviousObjectName))
+            {
+                var original = msg;
+                original.ObjectName = msg.PreviousObjectName;
+                target = FindObject(area, at, original);
+            }
             if (msg.Kind == NightmareLocationMutationKind.RefreshItem && target == null)
                 return false;
             if (msg.Kind == NightmareLocationMutationKind.Spawn && target == null)
@@ -423,16 +460,28 @@ namespace DWMPHorde.Patches
             if (target != null)
             {
                 if (msg.Kind == NightmareLocationMutationKind.Remove)
+                {
+                    if (msg.ThrownGasId != 0)
+                        ThrownGas.Remove(msg.ThrownGasId);
                     UnityEngine.Object.Destroy(target);
+                }
                 else
                 {
                     if (msg.Kind == NightmareLocationMutationKind.Spawn)
                     {
                         target.transform.localScale = new Vector3(msg.Sx, msg.Sy, msg.Sz);
                         ApplyStorySpawnPresentation(target, msg);
+                        if (msg.ThrownGasId != 0)
+                        {
+                            ThrownGas[msg.ThrownGasId] = target;
+                            if (target.TryGetComponent(out tk2dSprite sprite))
+                                sprite.color = Color.black;
+                        }
                     }
                     if (msg.Kind == NightmareLocationMutationKind.Spawn || msg.Kind == NightmareLocationMutationKind.RefreshItem)
                     {
+                        if (msg.Kind == NightmareLocationMutationKind.RefreshItem && !string.IsNullOrEmpty(msg.PreviousObjectName))
+                            target.name = msg.ObjectName;
                         if (msg.ItemHealth != NoItemHealth && target.GetComponent<Item>() is Item item)
                         {
                             item.health = msg.ItemHealth;

@@ -162,6 +162,9 @@ namespace DWMPHorde.Networking
             Sync.DialogHandInArbiter.HostPeerLeft(playerId);
             Sync.DreamForestSpiritAggro.ClearIfOwner(playerId);
             Sync.PeerItemPresence.ClearPlayer(playerId);
+            Patches.NightmareSharedToolPatch.ClearPeer(playerId);
+            Patches.NightmareThrowableLandingPatch.ClearPeer(playerId);
+            Patches.NightmareWorkbenchCraftPatch.ClearPeer(playerId);
             ClearStableClientKey(playerId);
             ClearStickyPlayerPayloads(playerId);
 

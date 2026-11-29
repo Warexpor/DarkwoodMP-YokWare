@@ -226,4 +226,37 @@ namespace DWMPHorde.Patches
             return creature;
         }
     }
+
+    [HarmonyPatch(typeof(Item), nameof(Item.openInventory))]
+    internal static class NightmareFirstOpenMutationPatch
+    {
+        private static bool Prepare() => InstalledGame.NightmareCoopEnabled;
+
+        private static void Prefix(Item __instance, out NightmareLocationMutations.Run __state)
+        {
+            __state = null;
+            if (__instance.searched || !NetGuard.ConnectedHost(out var net)
+                || PersonalPads.Contains(__instance.transform))
+                return;
+            Vector3 at = __instance.transform.position;
+            Location location = Location.getSubAtPos(at) ?? Location.getAtPos(at);
+            if (location != null)
+            {
+                __state = NightmareLocationMutations.Begin(net, location, captureObjects: false);
+                __state.RefreshPreviousName = __instance.gameObject.name;
+            }
+        }
+
+        private static void Finalizer(Item __instance, NightmareLocationMutations.Run __state, Exception __exception)
+        {
+            if (__state == null)
+                return;
+            NightmareLocationMutations.Current = __state.Previous;
+            if (__exception == null && __instance.searched)
+            {
+                __state.RefreshItem = __instance.gameObject;
+                __state.SchedulePublish(initialized: false);
+            }
+        }
+    }
 }

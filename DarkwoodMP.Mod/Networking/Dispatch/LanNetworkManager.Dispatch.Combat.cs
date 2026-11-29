@@ -29,6 +29,7 @@ namespace DWMPHorde.Networking
             On(NetMessageType.MorningReward, MorningRewardMessage.Deserialize, m => CombatDeathStateHandlers.HandleMorningReward(m));
             On(NetMessageType.FriendlyFire, FriendlyFireMessage.Deserialize, m => CombatAttackHandlers.HandleFriendlyFire(m));
             On(NetMessageType.ThrowableSpawn, ThrowableSpawnMessage.Deserialize, m => CombatFxImpactHandlers.HandleThrowableSpawn(m));
+            On(NetMessageType.ThrowableLand, ThrowableLandMessage.Deserialize, Patches.NightmareThrowableLandingPatch.Receive);
             On(NetMessageType.ExplosionTrigger, ExplosionTriggerMessage.Deserialize, m => CombatFxImpactHandlers.HandleExplosionTrigger(m));
             On(NetMessageType.GasTrailSpawn, GasTrailSpawnMessage.Deserialize, m => CombatFxGasBurnHandlers.HandleGasTrailSpawn(m));
             On(NetMessageType.GasIgnite, GasIgniteMessage.Deserialize, m => CombatFxGasBurnHandlers.HandleGasIgnite(m));

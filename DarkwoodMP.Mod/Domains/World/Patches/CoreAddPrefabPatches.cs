@@ -26,6 +26,8 @@ namespace DWMPHorde.Patches
 
         private static void Postfix(GameObject __result, string prefab, Vector3 position, Quaternion quaternion)
         {
+            if (NightmareThrowableLandingPatch.CaptureLandingSpawn(__result, prefab))
+                return;
             GasolineTrailSpawnPatch.OnAddPrefab(__result, prefab, position);
             CoreAddPrefabPhysicsSyncPatch.OnAddPrefab(__result, prefab, position, quaternion);
             AddPrefabRecordPathPatch.OnAddPrefab(__result, prefab);

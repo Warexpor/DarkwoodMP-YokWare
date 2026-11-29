@@ -535,7 +535,11 @@ namespace DWMPHorde.Networking
         [HostOnly] NightmareFloorFire = 182,
         /// <summary>Host-authored regional fixture, spawn, removal or initialization marker.</summary>
         [HostOnly] NightmareLocationMutation = 183,
+        /// <summary>The host's collision result for a Nightmare projectile.</summary>
+        [HostOnly] ThrowableLand = 184,
+        /// <summary>Host commit and receipt for a Nightmare workbench perk craft.</summary>
+        WorkbenchCraft = 185,
         /// <summary>Highest used message type ID.</summary>
-        _Highest = 183
+        _Highest = 185
     }
 }

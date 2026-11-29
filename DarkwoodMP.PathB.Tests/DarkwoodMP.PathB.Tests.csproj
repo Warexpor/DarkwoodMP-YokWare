@@ -54,6 +54,7 @@
     <Compile Include="..\DarkwoodMP.Mod\Networking\Messages\SyncMessages.cs" Link="Shipped\SyncMessages.cs" />
     <Compile Include="..\DarkwoodMP.Mod\Networking\Messages\ContainerMessages.cs" Link="Shipped\ContainerMessages.cs" />
     <Compile Include="..\DarkwoodMP.Mod\Networking\Messages\NightmareItemExtras.cs" Link="Shipped\NightmareItemExtras.cs" />
+    <Compile Include="..\DarkwoodMP.Mod\Networking\Messages\NightmareLocationMutationMessages.cs" Link="Shipped\NightmareLocationMutationMessages.cs" />
     <Compile Include="..\DarkwoodMP.Mod\Networking\Messages\BarricadeMessages.cs" Link="Shipped\BarricadeMessages.cs" />
     <Compile Include="..\DarkwoodMP.Mod\Networking\Messages\ChatMessages.cs" Link="Shipped\ChatMessages.cs" />
     <Compile Include="..\DarkwoodMP.Mod\Networking\Messages\WorldSaveShareMessages.cs" Link="Shipped\WorldSaveShareMessages.cs" />

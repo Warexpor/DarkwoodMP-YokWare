@@ -186,6 +186,7 @@ namespace DWMPHorde.Patches
                 Rigidbody rb = go.GetComponent<Rigidbody>();
                 Vector3 v = rb != null ? rb.velocity : Vector3.zero;
                 msg.Thrown = true;
+                msg.ThrowId = NightmareThrowableLandingPatch.TrackNew(go, 0, clientCopy: false);
                 msg.VelX = v.x; msg.VelY = v.y; msg.VelZ = v.z;
                 msg.LandX = thrown.landTarget.x;
                 msg.LandY = thrown.landTarget.y;
@@ -546,6 +547,8 @@ namespace DWMPHorde.Patches
         {
             __state = false;
             if (!DefenderAttackMarker.TryGetActive(__instance, out DefenderAttackMarker m))
+                return true;
+            if (NightmareThrowableLandingPatch.IsTracked(__instance))
                 return true;
             if (m.ClientCopy)
             {

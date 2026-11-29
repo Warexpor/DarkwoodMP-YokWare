@@ -182,6 +182,13 @@ namespace DWMPHorde.Players
         {
             if (kind == PlayerCloneKind.Remote)
             {
+                // The clone copies serialized effects such as a running burn, but their
+                // private owner reference is never initialized for the stand-in.
+                foreach (CharacterEffect effect in clone.GetComponents<CharacterEffect>())
+                    UnityEngine.Object.DestroyImmediate(effect);
+                CharacterEffects effects = clone.GetComponent<CharacterEffects>();
+                effects?.activeEffects?.Clear();
+
                 // Must use DestroyImmediate so CharBase from Player is gone
                 // before a standalone CharBase is added in AddCharBase().
                 // Object.Destroy (non-immediate) queues destruction to end of

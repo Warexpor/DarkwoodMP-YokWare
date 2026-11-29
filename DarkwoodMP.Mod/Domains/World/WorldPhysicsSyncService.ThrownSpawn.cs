@@ -13,7 +13,7 @@ namespace DWMPHorde.Sync
 {
     public static partial class WorldPhysicsSyncService
     {
-        public static void SpawnThrownItem(ThrowableSpawnMessage msg, Transform proxyT, bool visualOnly = false)
+        public static void SpawnThrownItem(ThrowableSpawnMessage msg, Transform proxyT, bool visualOnly = false, int ownerId = 0)
         {
             if (Singleton<ItemsDatabase>.Instance == null || !Singleton<ItemsDatabase>.Instance.hasItem(msg.ItemType))
             {
@@ -36,6 +36,13 @@ namespace DWMPHorde.Sync
                 && msg.ItemType.IndexOf("flare", StringComparison.OrdinalIgnoreCase) >= 0;
             // Vanilla throwItem: heldItem.transform.position = player.position (no Y lift).
             Vector3 throwOrigin = new Vector3(msg.PosX, msg.PosY, msg.PosZ);
+            bool landedRecovery = InstalledGame.IsNightmare && visualOnly && grounded && msg.Recoverable;
+            if (landedRecovery)
+            {
+                ThrownItem existing = WorldQueryHelper.FindNearestByName<ThrownItem>(throwOrigin, prefab.name, 2f);
+                if (existing != null && existing.onGround)
+                    return;
+            }
             Vector3 spawnPos = throwOrigin;
             GameObject go = Core.AddPrefab(prefab, spawnPos, Quaternion.Euler(90f, msg.AimY, 0f), null);
             if (go == null)
@@ -46,6 +53,7 @@ namespace DWMPHorde.Sync
                 ModRuntime.Log?.LogWarning("[ThrowableSpawn] failed to spawn " + msg.ItemType);
                 return;
             }
+            NightmareThrowableLandingPatch.Track(go, ownerId, msg.ThrowId, visualOnly, msg.ReboundEligible);
 
             if (NightmareNailBombPatch.IsBomb(msg.ItemType))
             {
@@ -75,6 +83,7 @@ namespace DWMPHorde.Sync
                     {
                         InvItemTransferApply.ApplyMeta(created, msg.Durability, 0, false);
                         InvItemUpgradeWire.Apply(created, msg.Upgrades);
+                        InvItemTransferApply.ApplyExtras(created, msg.RecoverableExtras);
                     }
                 }
             }
@@ -87,7 +96,7 @@ namespace DWMPHorde.Sync
                 if (Player.Instance != null)
                 {
                     Collider pc = Player.Instance.GetComponent<Collider>();
-                    if (pc != null) Physics.IgnoreCollision(itemCol, pc);
+                    if (pc != null) Physics.IgnoreCollision(itemCol, pc, msg.ThrowId == 0 || visualOnly);
                 }
                 if (proxyT != null && !grounded)
                 {
@@ -127,6 +136,12 @@ namespace DWMPHorde.Sync
                     // runs onCollide for an onGround item, and only loadedFromSave keeps that from
                     // replaying the landing (collide sound, AI alert, lighting the gasoline under it).
                     ThrownLoadedFromSave(ti) = true;
+                    if (landedRecovery)
+                    {
+                        ThrownInitialized(ti) = true;
+                        go.transform.localScale *= 1.6f;
+                        Singleton<WorldGrid>.Instance?.registerToNode(go);
+                    }
                 }
             }
             else
@@ -233,9 +248,11 @@ namespace DWMPHorde.Sync
                                 if (msg.Upgrades[ui] == "itemUpgrade_sharper")
                                     ti.damage += 6;
                                 else if (msg.Upgrades[ui] == "itemUpgrade_shovel_doubleEdge")
-                                    ti.damage += 16;
+                                    ti.damage += msg.KnifeInCombat ? 1 : 16;
                             }
                         }
+                        if (!visualOnly && Array.IndexOf(msg.Upgrades ?? Array.Empty<string>(), "itemUpgrade_shovel_doubleEdge") < 0)
+                            ti.prefabToSpawnOnLand = null;
                     }
                 }
 
@@ -256,7 +273,7 @@ namespace DWMPHorde.Sync
                 {
                     ctrl.waitFramesAndRun(() =>
                     {
-                        if (goHold == null) return;
+                        if (goHold == null || NightmareThrowableLandingPatch.HasLanded(goHold)) return;
                         Rigidbody rb2 = goHold.GetComponent<Rigidbody>();
                         ThrownItem ti2 = goHold.GetComponent<ThrownItem>();
                         if (rb2 != null)
@@ -306,6 +323,8 @@ namespace DWMPHorde.Sync
 
         private static readonly AccessTools.FieldRef<ThrownItem, bool> ThrownLoadedFromSave =
             AccessTools.FieldRefAccess<ThrownItem, bool>("loadedFromSave");
+        private static readonly AccessTools.FieldRef<ThrownItem, bool> ThrownInitialized =
+            AccessTools.FieldRefAccess<ThrownItem, bool>("initialized");
 
         private static readonly System.Reflection.MethodInfo ThrownWaitToStopBurning =
             AccessTools.Method(typeof(ThrownItem), "waitToStopBurning");

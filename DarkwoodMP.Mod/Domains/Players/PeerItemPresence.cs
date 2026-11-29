@@ -144,6 +144,17 @@ namespace DWMPHorde.Sync
                 ? new Dictionary<string, int>(map)
                 : null;
 
+        internal static bool PlayerHasItem(int playerId, string type)
+            => _byPlayer.TryGetValue(playerId, out var bag) && bag.TryGetValue(type, out int count) && count > 0;
+
+        internal static bool TryDebit(int playerId, string type)
+        {
+            if (!_byPlayer.TryGetValue(playerId, out var bag) || !bag.TryGetValue(type, out int count) || count <= 0)
+                return false;
+            Apply(playerId, type, count - 1);
+            return true;
+        }
+
         /// <summary>Some other player's last reported bag holds <paramref name="itemType"/>.</summary>
         internal static bool AnyRemoteHas(string itemType)
         {
@@ -172,7 +183,7 @@ namespace DWMPHorde.Sync
             return n >= minAmount;
         }
 
-        public static void SendLocalChange(string itemType, int amount)
+        public static void SendLocalChange(string itemType, int amount, int held = 0)
         {
             if (LanNetworkManager.IsApplyingRemoteState) return;
             if (!NetGuard.Connected(out var net)) return;
@@ -182,7 +193,7 @@ namespace DWMPHorde.Sync
             // a hotbar-only stamp must not wipe an inventory count (and vice versa).
             int combined = CountLocalCombined(itemType);
             if (combined >= 0)
-                amount = combined;
+                amount = combined + held;
 
             if (net.Role == NetworkRole.Host)
             {

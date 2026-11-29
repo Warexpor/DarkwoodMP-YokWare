@@ -11,6 +11,8 @@ namespace DWMPHorde.Networking
         /// <summary>Reoccurring Nightmare: a battery refilled the mounted light on an existing item.</summary>
         RechargeMountedLight = 5,
         DismantleItem = 6,
+        UseSharedTool = 7,
+        SharedToolReceipt = 8,
     }
 
     public struct ContainerItemMessage
@@ -38,6 +40,14 @@ namespace DWMPHorde.Networking
         /// no container at the client's spot and refused every take from it.
         /// </summary>
         public int SaveId;
+        public int ToolGrabId;
+        public int ToolRequestId;
+        public string ToolType;
+        public int ToolSourceSaveId;
+        public float ToolSourceX, ToolSourceY, ToolSourceZ;
+        public byte ToolSourceSlot;
+        public bool ToolInSharedSlot;
+        public bool ToolAccepted;
 
         public void Serialize(NetWriter w)
         {
@@ -55,6 +65,21 @@ namespace DWMPHorde.Networking
             w.Put(MountedLightCharge);
             NightmareExtras.Write(w);
             w.Put(SaveId);
+            if (Action == ContainerAction.RemoveItem)
+                w.Put(ToolGrabId);
+            if (Action == ContainerAction.UseSharedTool)
+            {
+                w.Put(ToolRequestId); w.Put(ToolType ?? ""); w.Put(ToolGrabId); w.Put(ToolInSharedSlot);
+                if (ToolInSharedSlot)
+                {
+                    w.Put(ToolSourceSaveId); w.Put(ToolSourceSlot);
+                    w.Put(ToolSourceX); w.Put(ToolSourceY); w.Put(ToolSourceZ);
+                }
+            }
+            if (Action == ContainerAction.SharedToolReceipt)
+            {
+                w.Put(ToolRequestId); w.Put(ToolAccepted);
+            }
         }
 
         public static ContainerItemMessage Deserialize(NetReader r)
@@ -78,6 +103,26 @@ namespace DWMPHorde.Networking
             msg.MountedLightCharge = r.GetFloat();
             msg.NightmareExtras = NightmareItemExtras.Read(r);
             msg.SaveId = r.GetInt();
+            if (msg.Action == ContainerAction.RemoveItem)
+                msg.ToolGrabId = r.GetInt();
+            if (msg.Action == ContainerAction.UseSharedTool)
+            {
+                msg.ToolRequestId = r.GetInt();
+                msg.ToolType = r.GetString();
+                msg.ToolGrabId = r.GetInt();
+                msg.ToolInSharedSlot = r.GetBool();
+                if (msg.ToolInSharedSlot)
+                {
+                    msg.ToolSourceSaveId = r.GetInt();
+                    msg.ToolSourceSlot = r.GetByte();
+                    msg.ToolSourceX = r.GetFloat(); msg.ToolSourceY = r.GetFloat(); msg.ToolSourceZ = r.GetFloat();
+                }
+            }
+            if (msg.Action == ContainerAction.SharedToolReceipt)
+            {
+                msg.ToolRequestId = r.GetInt();
+                msg.ToolAccepted = r.GetBool();
+            }
             return msg;
         }
     }
@@ -89,8 +134,9 @@ namespace DWMPHorde.Networking
         /// <summary>The container's vanilla save id (0: none), as in <see cref="ContainerItemMessage.SaveId"/>.</summary>
         public int SaveId;
         public int FirstOpenId;
+        public bool WorkbenchStorage;
 
-        public void Serialize(NetWriter w) { w.Put(PosX); w.Put(PosY); w.Put(PosZ); w.Put(TargetEntityHash); w.Put(SaveId); w.Put(FirstOpenId); }
+        public void Serialize(NetWriter w) { w.Put(PosX); w.Put(PosY); w.Put(PosZ); w.Put(TargetEntityHash); w.Put(SaveId); w.Put(FirstOpenId); w.Put(WorkbenchStorage); }
         public static ContainerStateRequestMessage Deserialize(NetReader r) => new ContainerStateRequestMessage
         {
             PosX = r.GetFloat(),
@@ -98,8 +144,53 @@ namespace DWMPHorde.Networking
             PosZ = r.GetFloat(),
             TargetEntityHash = r.GetInt(),
             SaveId = r.GetInt(),
-            FirstOpenId = r.GetInt()
+            FirstOpenId = r.GetInt(),
+            WorkbenchStorage = r.GetBool()
         };
+    }
+
+    internal struct WorkbenchCraftMessage
+    {
+        internal int Id, BenchLevel, SaveId, RecipeIndex;
+        internal float X, Y, Z;
+        internal bool Reply, Accepted, Refund;
+        internal byte Bonus;
+        internal string Product;
+        internal float[] PersonalContributions;
+
+        internal void Serialize(NetWriter writer)
+        {
+            writer.Put(Id); writer.Put(Reply);
+            if (Reply)
+            {
+                writer.Put(Accepted); writer.Put(Bonus); writer.Put(Refund);
+                return;
+            }
+            writer.Put(BenchLevel); writer.Put(SaveId); writer.Put(RecipeIndex);
+            writer.Put(X); writer.Put(Y); writer.Put(Z);
+            writer.Put(Product ?? "");
+            writer.Put((byte)(PersonalContributions?.Length ?? 0));
+            if (PersonalContributions != null)
+                foreach (float contribution in PersonalContributions)
+                    writer.Put(contribution);
+        }
+
+        internal static WorkbenchCraftMessage Deserialize(NetReader reader)
+        {
+            var msg = new WorkbenchCraftMessage { Id = reader.GetInt(), Reply = reader.GetBool() };
+            if (msg.Reply)
+            {
+                msg.Accepted = reader.GetBool(); msg.Bonus = reader.GetByte(); msg.Refund = reader.GetBool();
+                return msg;
+            }
+            msg.BenchLevel = reader.GetInt(); msg.SaveId = reader.GetInt(); msg.RecipeIndex = reader.GetInt();
+            msg.X = reader.GetFloat(); msg.Y = reader.GetFloat(); msg.Z = reader.GetFloat();
+            msg.Product = reader.GetString();
+            msg.PersonalContributions = new float[reader.GetByte()];
+            for (int i = 0; i < msg.PersonalContributions.Length; i++)
+                msg.PersonalContributions[i] = reader.GetFloat();
+            return msg;
+        }
     }
 
     /// <summary>

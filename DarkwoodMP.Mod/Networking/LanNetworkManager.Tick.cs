@@ -568,12 +568,17 @@ namespace DWMPHorde.Networking
                 if (cur.type == "shovel"
                     && cur.upgrades.Exists(u => u != null && u.name == "itemUpgrade_shovel_doubleEdge"))
                     flags |= PlayerStateMessage.NightmareFlagDoubleEdgeShovel;
-                if (cur.baseClass != null && cur.baseClass.isFirearm
-                    && cur.upgrades.Exists(u => u != null && u.name == "itemUpgrade_lighter"))
+                if (Patches.ClientFireWeaponSoundPatch.HasNightmareSilencer(cur))
                     flags |= PlayerStateMessage.NightmareFlagSilencedFirearm;
             }
             if (PlayerPrefs.GetInt("BeatBoth") == 1)
                 flags |= PlayerStateMessage.NightmareFlagBeatBoth;
+            if (local.healthUpgrades > 0)
+                flags |= PlayerStateMessage.NightmareFlagHealthUpgrade;
+            if (local.staminaUpgrades > 0)
+                flags |= PlayerStateMessage.NightmareFlagStaminaUpgrade;
+            if (local.Inventory?.hasFreeSlots() == true)
+                flags |= PlayerStateMessage.NightmareFlagFreeBagSlot;
             return flags;
         }
     }

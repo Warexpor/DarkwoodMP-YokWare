@@ -69,6 +69,7 @@ namespace DWMPHorde.Networking
         public float[] MountedLightCharges;
         public NightmareItemExtras[] NightmareExtras;
         public int OpenRequestId;
+        public byte ActorVitalUpgrades;
 
         public void Serialize(NetWriter w)
         {
@@ -96,6 +97,7 @@ namespace DWMPHorde.Networking
             if (HasCapacity)
                 w.Put(Capacity);
             w.Put(OpenRequestId);
+            w.Put(ActorVitalUpgrades);
             for (int i = 0; i < ItemCount; i++)
             {
                 w.Put(SlotIndices != null && i < SlotIndices.Length ? SlotIndices[i] : i);
@@ -137,6 +139,7 @@ namespace DWMPHorde.Networking
             msg.HasCapacity = r.GetBool();
             msg.Capacity = msg.HasCapacity ? r.GetInt() : 0;
             msg.OpenRequestId = r.GetInt();
+            msg.ActorVitalUpgrades = r.GetByte();
             if (msg.HasCapacity && (msg.Capacity < n || msg.Capacity > ContainerStateSyncMessage.MaxCapacity))
                 throw new System.IO.InvalidDataException("Invalid trader capacity " + msg.Capacity);
             msg.SlotIndices = new int[n];

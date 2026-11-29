@@ -3,10 +3,27 @@
 ## Versioning
 
 The current product line is `0.9.x`. The product version is
-**0.9.7-RO**. The current Horde wire protocol is **84**. Every install in a session
+**0.9.7-RO**. The current Horde wire protocol is **85**. Every install in a session
 needs the same DLL; the protocol is checked on join.
 
 ## 0.9.7-RO — Reoccurring Nightmare v1.1g co-op parity
+
+- **Protocol 85:** Trader rolls use the acting player's position, gear and
+  vital upgrades. Shared tool use validates the target and consumes one
+  source item before publishing storage state. Strong stack capacity follows
+  the actor without changing item prefabs.
+- **Combat:** The host computes gunshot alert radius from the fired weapon
+  and its silencer. Clients use the host's landing result for shared
+  Nightmare throws, including water, explosion and recovery outcomes. New
+  player proxies discard copied timed effects so an active host burn cannot
+  leave an ownerless effect on reconnect.
+- **World and workbench:** Chomper Bride door damage uses the attacked door's
+  location when the host is away. First-open container changes preserve the
+  host's fixtures and gas spawns. The host seeds shared bench storage and
+  validates perk crafts before rolling bonuses or allowing refunds.
+- **Verification:** All 636 regression tests passed. The hidden, muted
+  two-player pilot entered the shared world with 731 Harmony patches per
+  instance, zero patch failures and zero exception entries.
 
 - **World and story:** Radio Tower entry and examination use the acting player's
   breather. Padlock 8684 shares its church and safe changes. The host owns shared

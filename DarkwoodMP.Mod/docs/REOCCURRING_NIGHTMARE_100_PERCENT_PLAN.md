@@ -32,6 +32,31 @@ joins within individual mechanics still require Wave 6 verification.
 Waves 1–5 remain open for the checks and implementation gaps above. The
 experimental opt-in stays enabled as a requirement for RN co-op.
 
+## Protocol 85 follow-up
+
+| Area | Implementation |
+| --- | --- |
+| Trader stock | Native variant rolls read the scoped player's location, inventory and vital upgrades. Host snapshots carry capacity, absolute slots and tags to the trading player, observers and later openers. |
+| Shared items | Shared tool requests validate source and target before applying repair, acid or battery changes. Stack limits are calculated per actor. Trader sales use the host's placement plan and send revised stock to the buyer and observers. |
+| World | The Chomper Bride door check uses the struck door's location. First-open snapshots include renamed containers and host-created gas. The church safe uses the existing host location-mutation and inventory snapshot path. |
+| Workbench | Hosts prepare starter storage for remote opens. Perk craft requests validate the party's material pile and return the host's upgrade roll and refund decision. |
+| Combat | The host computes silenced alerts and owns landing outcomes for tracked throws. Live peers match outcomes by owner and projectile ID. Late joins receive persistent gasoline and grounded recoverables. Noise-lure cookoffs check the actor's carried count. |
+
+The full Path B regression suite passed 636 tests with zero failures, skips,
+or build warnings. The hidden and muted LAN pilot used two GOG RN v1.1g
+fixtures. Both applied 731 Harmony patch classes with zero critical or
+optional failures, completed the handshake and entered the shared world.
+The client received the host's Molotov and gasoline spawns. The client
+equipment command did not result in a throw. Both logged the normal session
+shutdown and exited with Windows status `0xC000013A`. No exception entries
+appeared in the final logs. Unity logged scene errors during startup.
+The pilot logs are under `artifacts/protocol-84-audit/rn85-verified/`.
+
+The campaign scenarios, third-player observation and mid-mechanic late
+joins in Wave 6 remain open. Ordinary multi-slot container moves still use
+the existing optimistic send and rollback path. Full co-op coverage has yet
+to be demonstrated.
+
 ---
 
 ## Execution Contract

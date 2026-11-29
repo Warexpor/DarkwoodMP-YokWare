@@ -200,6 +200,9 @@ namespace DWMPHorde.Networking
         public const byte NightmareFlagDoubleEdgeShovel = 4;
         public const byte NightmareFlagSilencedFirearm = 8;
         public const byte NightmareFlagBeatBoth = 16;
+        public const byte NightmareFlagHealthUpgrade = 32;
+        public const byte NightmareFlagStaminaUpgrade = 64;
+        public const byte NightmareFlagFreeBagSlot = 128;
 
         // Continuous light state uses a conditional LightFlags payload.
         // bit0 Flare/Match held | bit1 Flashlight | bit2 FlareParams | bit3 FlashParams | bit4 ItemType
@@ -535,6 +538,8 @@ namespace DWMPHorde.Networking
         public bool DangerousSound;
         public float Volume;
         public bool Gunshot;
+        public string FirearmType;
+        public bool Silenced;
 
         public void Serialize(NetWriter w)
         {
@@ -542,15 +547,29 @@ namespace DWMPHorde.Networking
             w.Put(DangerousSound);
             w.Put(Volume);
             w.Put(Gunshot);
+            if (Gunshot)
+            {
+                w.Put(FirearmType ?? "");
+                w.Put(Silenced);
+            }
         }
 
-        public static PlayerSoundMessage Deserialize(NetReader r) => new PlayerSoundMessage
+        public static PlayerSoundMessage Deserialize(NetReader r)
         {
-            Range = r.GetFloat(),
-            DangerousSound = r.GetBool(),
-            Volume = r.GetFloat(),
-            Gunshot = r.GetBool()
-        };
+            var msg = new PlayerSoundMessage
+            {
+                Range = r.GetFloat(),
+                DangerousSound = r.GetBool(),
+                Volume = r.GetFloat(),
+                Gunshot = r.GetBool()
+            };
+            if (msg.Gunshot)
+            {
+                msg.FirearmType = r.GetString();
+                msg.Silenced = r.GetBool();
+            }
+            return msg;
+        }
     }
 
     public struct PlayerScareMessage

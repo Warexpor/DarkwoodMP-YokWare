@@ -444,6 +444,7 @@ namespace DWMPHorde.Patches
         public static void ApplyToNpc(NPC npc, TradeInventorySyncMessage msg)
         {
             if (npc == null) return;
+            NightmareTradeOpenPatch.EnsureCrippleShop(npc);
             Inventory inv = npc.inventory;
             if (inv == null)
             {

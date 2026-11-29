@@ -19,6 +19,8 @@ namespace DWMPHorde.Networking
         public int SaveId, ItemHealth, ItemMaxHealth;
         public bool Active;
         public NightmareFixtureState Fixture;
+        public uint ThrownGasId;
+        public string PreviousObjectName;
 
         public void Serialize(NetWriter w)
         {
@@ -40,8 +42,11 @@ namespace DWMPHorde.Networking
                 w.Put(ItemHealth);
                 w.Put(ItemMaxHealth);
                 Fixture.Write(w);
+                if (Kind == NightmareLocationMutationKind.RefreshItem)
+                    w.Put(PreviousObjectName ?? "");
             }
             w.Put(Active);
+            w.Put(ThrownGasId);
         }
 
         public static NightmareLocationMutationMessage Deserialize(NetReader r)
@@ -67,8 +72,11 @@ namespace DWMPHorde.Networking
                 state.ItemHealth = r.GetInt();
                 state.ItemMaxHealth = r.GetInt();
                 state.Fixture = NightmareFixtureState.Read(r);
+                if (state.Kind == NightmareLocationMutationKind.RefreshItem)
+                    state.PreviousObjectName = r.GetString();
             }
             state.Active = r.GetBool();
+            state.ThrownGasId = r.GetUInt();
             return state;
         }
     }

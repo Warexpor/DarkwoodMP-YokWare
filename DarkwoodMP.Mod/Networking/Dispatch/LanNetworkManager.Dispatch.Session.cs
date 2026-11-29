@@ -39,6 +39,7 @@ namespace DWMPHorde.Networking
             On(NetMessageType.HideoutUpgrade, HideoutUpgradeMessage.Deserialize, m => ContainerLootHandlers.HandleHideoutUpgrade(m));
             On(NetMessageType.JournalBulkSync, JournalBulkSyncMessage.Deserialize, m => JournalHandlers.HandleJournalBulkSync(m));
             On(NetMessageType.ContainerStateRequest, ContainerStateRequestMessage.Deserialize, m => ContainerDeathDropHandlers.HandleContainerStateRequest(m));
+            On(NetMessageType.WorkbenchCraft, WorkbenchCraftMessage.Deserialize, m => Patches.NightmareWorkbenchCraftPatch.Receive(this, m));
             On(NetMessageType.ContainerStateSync, ContainerStateSyncMessage.Deserialize, m => ContainerPendingHandlers.HandleContainerStateSync(m));
             On(NetMessageType.ContainerTakeDenied, ContainerTakeDeniedMessage.Deserialize, m => ContainerLootHandlers.HandleContainerTakeDenied(m));
             On(NetMessageType.ReputationSync, ReputationSyncMessage.Deserialize, m => ContainerLootHandlers.HandleReputationSync(m));

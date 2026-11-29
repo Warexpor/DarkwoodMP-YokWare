@@ -33,6 +33,21 @@ namespace DWMPHorde.Patches
             return (capacity == 3 && Core.currentProfile.chapter == 2) || (capacity < 8 && npc.name == "cripple");
         }
 
+        internal static void EnsureCrippleShop(NPC npc)
+        {
+            if (!InstalledGame.IsNightmare || npc?.name != "cripple")
+                return;
+            npc.wantsToTrade = true;
+            npc.trader = true;
+            if (npc.itemCategories != null && npc.itemCategories.Count < 2)
+            {
+                npc.itemCategories.Add(InvItem.Category.junk);
+                npc.itemCategories.Add(InvItem.Category.consumable);
+            }
+            if (npc.inventory != null)
+                npc.inventory.invType = Inventory.InvType.shop;
+        }
+
         private static bool Prefix(DialogueWindow __instance, out bool __state)
         {
             __state = false;
@@ -41,9 +56,11 @@ namespace DWMPHorde.Patches
                 return true;
             if (net.Role == NetworkRole.Host)
             {
+                EnsureCrippleShop(__instance.npc);
                 __state = true;
                 return true;
             }
+            PeerItemPresence.SendFullLocalInventory();
             _pending = __instance;
             _requestId = _requestId == int.MaxValue ? 1 : _requestId + 1;
             NpcRef target = NpcRef.Of(__instance.npc);
@@ -51,7 +68,9 @@ namespace DWMPHorde.Patches
             {
                 NpcName = target.Name, InDream = target.Dream, HasPos = true,
                 PosX = target.Pos.x, PosY = target.Pos.y, PosZ = target.Pos.z,
-                OpenRequestId = _requestId
+                OpenRequestId = _requestId,
+                ActorVitalUpgrades = (byte)((Player.Instance.healthUpgrades > 0 ? PlayerStateMessage.NightmareFlagHealthUpgrade : 0)
+                    | (Player.Instance.staminaUpgrades > 0 ? PlayerStateMessage.NightmareFlagStaminaUpgrade : 0))
             };
             net.Send(NetMessageType.TradeInventorySync, w => request.Serialize(w), DeliveryMethod.ReliableOrdered);
             return false;
@@ -72,16 +91,20 @@ namespace DWMPHorde.Patches
             bool eligible = npc?.inventory != null && window != null && DialogMirror.HostInTalk(NpcRef.Of(npc), actor);
             if (eligible && NeedsStock(npc))
             {
+                EnsureCrippleShop(npc);
                 NPC previous = window.npc;
                 window.npc = npc;
                 _initializingStock = true;
                 GeFireActorContext.Push(actor);
+                byte? previousUpgrades = NightmareTraderRollPatch.OpeningVitalUpgrades;
+                NightmareTraderRollPatch.OpeningVitalUpgrades = request.ActorVitalUpgrades;
                 try
                 {
                     window.openTrade();
                 }
                 finally
                 {
+                    NightmareTraderRollPatch.OpeningVitalUpgrades = previousUpgrades;
                     GeFireActorContext.Pop();
                     _initializingStock = false;
                     window.npc = previous;

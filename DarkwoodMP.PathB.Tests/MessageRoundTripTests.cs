@@ -474,7 +474,7 @@ public class MessageRoundTripTests
         thrown.Thrown = true;
         thrown.VelX = 5f; thrown.LandZ = 9f; thrown.FlyTime = 0.7f; thrown.Drag = 2f;
         byte[] thrownBytes = Bytes(thrown.Serialize);
-        Assert.Equal(meleeBytes.Length + 8 * 4, thrownBytes.Length);
+        Assert.Equal(meleeBytes.Length + 9 * 4, thrownBytes.Length);
         var backThrown = EnemyAttackMessage.Deserialize(new NetReader(thrownBytes));
         Assert.True(backThrown.Thrown);
         Assert.Equal(5f, backThrown.VelX);

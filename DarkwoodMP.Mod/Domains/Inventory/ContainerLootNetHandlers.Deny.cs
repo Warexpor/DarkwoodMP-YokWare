@@ -97,6 +97,7 @@ namespace DWMPHorde.Networking
             // The host still owns this slot: the ContainerStateSync that follows the deny must
             // show it, so the optimistic local-remove mark for it must not hide it.
             Vector3 containerPos = new Vector3(msg.PosX, msg.PosY, msg.PosZ);
+            NightmareSharedToolPatch.NoteGrabDenied(containerPos, msg.SlotIndex, msg.ItemType);
             _pending.ClearPendingContainerRemove(containerPos, msg.SlotIndex);
 
             // A controller drop out of the chest: the item went to the ground, not the bag. Refused,

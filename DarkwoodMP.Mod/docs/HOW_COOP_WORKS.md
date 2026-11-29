@@ -1247,11 +1247,20 @@ publishes shared location changes from padlock 8684. Clients use the host's
 clock for Dread Night and Weak Oven warnings and defer shared expiry and
 overworld spawns to the host.
 
-Trader stock and reputation are shared. The host prices remote trades from its
-stock and consumes a shared item before granting a guest's dismantling rewards.
-Peers receive workbench level updates and use them for the associated light
-and fists state. Player updates carry worn Shadow Armor health and combat gear
-flags, while bullet impacts include the effect scale.
+Trader stock and reputation are shared. The host runs stock rolls with the
+interacting player's location, inventory and vital upgrades, and prices
+remote trades against the committed stock. The host checks the shared slot
+before consuming a dismantle input or a repair, acid or battery tool. Strong
+stack limits follow the player moving the items. Shared workbench storage is
+seeded by the host and perk crafts use the host's ingredient and upgrade
+decision. Workbench levels also drive the light and fists state on peers.
+
+The host computes a remote gunshot's alert radius from the fired weapon and
+its silencer. Nightmare projectiles fly on each peer and use the host's
+landing result for water effects, explosions, impact rewards and recovery.
+The host publishes persistent landing objects and grounded recoverables to
+late joiners. Player state carries worn Shadow Armor health and gear flags.
+Bullet impacts carry their effect scale.
 
 Reoccurring Nightmare co-op still requires the playtest opt-in. The coverage
 plan tracks campaign, third-player and platform verification.

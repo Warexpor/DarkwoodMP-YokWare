@@ -1,5 +1,9 @@
 using DWMPHorde.Harmony;
 using DWMPHorde.Networking;
+using DWMPHorde.Sync;
+using System;
+using System.Collections.Generic;
+using System.Reflection.Emit;
 using HarmonyLib;
 using LiteNetLib;
 using UnityEngine;
@@ -14,35 +18,49 @@ namespace DWMPHorde.Patches
     [HarmonyPatch(typeof(Player), "fireWeapon")]
     public static class ClientFireWeaponSoundPatch
     {
-        [HarmonyPriority(Priority.Last)]
-        private static void Postfix(Player __instance)
+        private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
         {
-            if (ModRuntime.Network == null || ModRuntime.Network.Role != NetworkRole.Client)
+            var alert = AccessTools.Method(typeof(Character), nameof(Character.alertInArea));
+            var forward = AccessTools.Method(typeof(ClientFireWeaponSoundPatch), nameof(AlertFromShot));
+            int replacements = 0;
+            foreach (CodeInstruction instruction in instructions)
+            {
+                if (instruction.Calls(alert))
+                {
+                    yield return new CodeInstruction(OpCodes.Ldarg_0).MoveLabelsFrom(instruction);
+                    instruction.operand = forward;
+                    replacements++;
+                }
+                yield return instruction;
+            }
+            if (replacements != 1)
+                throw new InvalidOperationException("Expected one player firearm alert.");
+        }
+
+        internal static bool HasNightmareSilencer(InvItemClass item)
+            => item?.baseClass != null && item.baseClass.isFirearm
+                && (item.baseClass.projectileAmount >= 8 || item.baseClass.clipSize == 1)
+                && item.upgrades?.Exists(u => u != null && u.name == "itemUpgrade_axe_doubleEdge") == true;
+
+        private static void AlertFromShot(Vector3 position, float range, bool dangerous, float volume, bool gunshot,
+            Player player)
+        {
+            if (!NetGuard.Connected(out LanNetworkManager net) || net.Role != NetworkRole.Client
+                || PersonalPads.Contains(player.transform))
+            {
+                Character.alertInArea(position, range, dangerous, volume, gunshot);
                 return;
-            if (!ModRuntime.Network.IsConnected)
-                return;
-            if (__instance.invisible)
-                return;
+            }
             if (LanNetworkManager.IsApplyingRemoteState)
                 return;
 
-            InvItemClass item = __instance.currentItem;
-            if (item == null || item.baseClass == null)
-                return;
-
-            float range = item.baseClass.attackSoundRange;
-            if (InstalledGame.IsNightmare && (item.baseClass.projectileAmount >= 8 || item.baseClass.clipSize == 1)
-                && item.upgrades != null && item.upgrades.Exists(u => u != null && u.name == "itemUpgrade_axe_doubleEdge"))
-                range *= 0.6f;
-
+            InvItemClass weapon = player.currentItem;
             var msg = new PlayerSoundMessage
             {
-                Range = range,
-                DangerousSound = true,
-                Volume = 1f,
-                Gunshot = true
+                Range = range, DangerousSound = dangerous, Volume = volume, Gunshot = gunshot,
+                FirearmType = weapon?.type, Silenced = InstalledGame.IsNightmare && HasNightmareSilencer(weapon)
             };
-            ModRuntime.Network?.Send(NetMessageType.PlayerSound, w => msg.Serialize(w), DeliveryMethod.ReliableOrdered);
+            net.Send(NetMessageType.PlayerSound, w => msg.Serialize(w), DeliveryMethod.ReliableOrdered);
         }
     }
 

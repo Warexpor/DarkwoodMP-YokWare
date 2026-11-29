@@ -509,7 +509,22 @@ namespace DWMPHorde.Patches
             if (call < 0)
                 throw new InvalidOperationException("Reoccurring Nightmare Chomper Bride door destruction changed.");
             code[call].operand = AccessTools.Method(typeof(NightmareChomperBrideDoorPatch), nameof(DestroyAndBroadcast));
+            var location = AccessTools.Field(typeof(WhereAmI), nameof(WhereAmI.location));
+            int read = code.FindLastIndex(marker, op => op.LoadsField(location));
+            if (read < 0)
+                throw new InvalidOperationException("Reoccurring Nightmare Chomper Bride door location changed.");
+            code.Insert(read, new CodeInstruction(OpCodes.Ldarg_0).MoveLabelsFrom(code[read]));
+            code[read + 1].opcode = OpCodes.Call;
+            code[read + 1].operand = AccessTools.Method(typeof(NightmareChomperBrideDoorPatch), nameof(LocationOfHit));
             return code;
+        }
+
+        private static Location LocationOfHit(WhereAmI local, Door door)
+        {
+            if (!NetGuard.ConnectedHost(out _) || Sync.PersonalPads.Contains(door.transform))
+                return local.location;
+            Vector3 pos = door.transform.position;
+            return Location.getSubAtPos(pos) ?? Location.getAtPos(pos);
         }
 
         private static void DestroyAndBroadcast(UnityEngine.Object target)

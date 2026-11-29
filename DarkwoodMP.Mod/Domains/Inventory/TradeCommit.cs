@@ -150,7 +150,8 @@ namespace DWMPHorde.Patches
             else if (nightmare && net.GetOrCreateState(sender).LastLight is PlayerLightStateMessage light
                 && light.LightOn && light.HasLightEmitter && System.Array.Exists(msg.Sold, item => item.Type == "torch"))
                 why = "the trader refuses a lit torch";
-            else if (nightmare && !TryPlanNightmareSales(stock, npc.name, reserved, msg.Sold, out salePlan))
+            else if (nightmare && !TryPlanNightmareSales(stock, npc.name, reserved, msg.Sold,
+                NightmareStrongStackPatch.ActorIsStrong(net, sender), out salePlan))
                 why = "no room in the trader's stock";
 
             bool sharedRep = !ReputationSyncUtil.IsPerPlayerReputationNpcName(msg.NpcName);
@@ -245,10 +246,13 @@ namespace DWMPHorde.Patches
                 stock.refreshIcons();
             }
 
-            // The trader's copy on the trading client already shows this result; sending it back
-            // rebuilt its stock under a trade window that may hold a new tray.
             var after = TradeInventorySync.BuildMessage(npc);
-            net.SendToAllExcept(sender, NetMessageType.TradeInventorySync, w => after.Serialize(w), DeliveryMethod.ReliableOrdered);
+            // An RN sale can be split across a different set of stacks on the host. The stock
+            // handler subtracts any new buy tray before refreshing the trading peer's copy.
+            if (nightmare)
+                net.SendToPeersInWorld(NetMessageType.TradeInventorySync, after.Serialize, DeliveryMethod.ReliableOrdered);
+            else
+                net.SendToAllExcept(sender, NetMessageType.TradeInventorySync, after.Serialize, DeliveryMethod.ReliableOrdered);
             ModRuntime.LegacyInfo($"[TradeSync] applied p{sender}'s trade with '{msg.NpcName}'");
         }
 
@@ -353,7 +357,7 @@ namespace DWMPHorde.Patches
         }
 
         private static bool TryPlanNightmareSales(Inventory stock, string npcName, int[] bought, TradeEntry[] sold,
-            out List<SalePlacement> placements)
+            bool strong, out List<SalePlacement> placements)
         {
             placements = new List<SalePlacement>(sold.Length);
             bool mutator10Cap = Core.currentProfile != null && Core.currentProfile.int4 == 10
@@ -361,6 +365,7 @@ namespace DWMPHorde.Patches
             int maxSlots = mutator10Cap ? Mathf.Min(bought.Length, 30) : bought.Length;
             var counts = new int[maxSlots];
             var definitions = new InvItem[maxSlots];
+            var identities = new InvItemClass[maxSlots];
             for (int i = 0; i < counts.Length; i++)
             {
                 InvItemClass current = stock.slots[i].invItem;
@@ -368,6 +373,7 @@ namespace DWMPHorde.Patches
                     continue;
                 counts[i] = Mathf.Max(1, current.amount) - bought[i];
                 definitions[i] = current.baseClass;
+                identities[i] = current;
             }
 
             foreach (TradeEntry entry in sold)
@@ -384,9 +390,10 @@ namespace DWMPHorde.Patches
                 for (int i = 0; definition.stackable && i < counts.Length && remaining > 0; i++)
                 {
                     InvItem target = definitions[i];
-                    if (counts[i] <= 0 || target == null || !target.stackable || target.type != definition.type)
+                    if (counts[i] <= 0 || target == null || !target.stackable || target.type != definition.type
+                        || !InvItemTransferApply.IdentityMatches(identities[i], entry.NightmareExtras, entry.Upgrades))
                         continue;
-                    int cap = NightmareStrongStackPatch.EffectiveMaxAmount(target);
+                    int cap = NightmareStrongStackPatch.EffectiveMaxAmount(target, strong);
                     int amount = Mathf.Min(remaining, cap - counts[i]);
                     if (amount <= 0)
                         continue;
@@ -394,14 +401,18 @@ namespace DWMPHorde.Patches
                     counts[i] += amount;
                     remaining -= amount;
                 }
-                if (remaining == 0)
-                    continue;
-                int free = System.Array.IndexOf(counts, 0);
-                if (free < 0)
-                    return false;
-                placements.Add(new SalePlacement { Slot = free, Item = item, Amount = remaining });
-                counts[free] = remaining;
-                definitions[free] = definition;
+                while (remaining > 0)
+                {
+                    int free = System.Array.IndexOf(counts, 0);
+                    if (free < 0)
+                        return false;
+                    int amount = Mathf.Min(remaining, NightmareStrongStackPatch.EffectiveMaxAmount(definition, strong));
+                    placements.Add(new SalePlacement { Slot = free, Item = item, Amount = amount });
+                    counts[free] = amount;
+                    definitions[free] = definition;
+                    identities[free] = item;
+                    remaining -= amount;
+                }
             }
             return true;
         }
@@ -428,9 +439,8 @@ namespace DWMPHorde.Patches
                 }
                 else
                 {
-                    slot.invItem = sale.Item;
-                    sale.Item.amount = sale.Amount;
-                    sale.Item.initialize(slot);
+                    slot.invItem = new InvItemClass(sale.Item) { amount = sale.Amount };
+                    slot.invItem.initialize(slot);
                 }
             }
         }

@@ -7,25 +7,6 @@ using UnityEngine;
 namespace DWMPHorde.Patches
 {
     /// <summary>
-    /// ITEMS-10: Prevents clients from locally seeding RN Day-1 workbench starter stock
-    /// inside Workbench.refresh while keeping bench3 light radius (640f) and slot expansion intact.
-    /// </summary>
-    [HarmonyPatch(typeof(Workbench), nameof(Workbench.refreshWorkbenchUpgrade))]
-    internal static class NightmareWorkbenchSeedGuardPatch
-    {
-        private static bool Prepare() => InstalledGame.NightmareCoopEnabled;
-
-        private static void Prefix(Workbench __instance)
-        {
-            if (!ClientWorldHelper.IsClient || __instance == null)
-                return;
-            Item item = __instance.GetComponent<Item>();
-            if (item != null && item.health < 666)
-                item.health = 666;
-        }
-    }
-
-    /// <summary>
     /// ITEMS-20: Mirrors RN's Chapter 2 Tank chase interaction block on clients, since
     /// AI targeting runs on the host and Player.charactersAttackingMe is empty on clients.
     /// </summary>

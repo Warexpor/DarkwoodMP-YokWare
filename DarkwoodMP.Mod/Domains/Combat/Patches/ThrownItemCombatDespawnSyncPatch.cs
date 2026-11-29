@@ -36,6 +36,8 @@ namespace DWMPHorde.Patches
             __state = default;
             if (__instance == null || __instance.gameObject == null)
                 return;
+            if (NightmareThrowableLandingPatch.IsTracked(__instance))
+                return;
             if (WorldPhysicsSyncService.IsMutedThrownFx(__instance.gameObject))
                 return;
             if (TraverseHack.ApplyingFromNetwork)
@@ -81,6 +83,7 @@ namespace DWMPHorde.Patches
 
         internal static void NoteDestroyMe(GameObject go)
         {
+            NightmareThrowableLandingPatch.NoteDestroy(go);
             if (Tracked.Count == 0 || go == null)
                 return;
             int id = go.GetInstanceID();

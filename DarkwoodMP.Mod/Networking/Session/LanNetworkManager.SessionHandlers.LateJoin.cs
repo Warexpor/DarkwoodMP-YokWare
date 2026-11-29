@@ -157,6 +157,7 @@ namespace DWMPHorde.Networking
             {
                 LateJoinStep(playerId, "nightmareFloorFire", () => Patches.NightmareFloorFire.SendActiveTo(this, playerId));
                 LateJoinStep(playerId, "nightmareLocations", () => Patches.NightmareLocationMutations.SendTo(this, playerId));
+                LateJoinStep(playerId, "nightmareRecoverables", () => Patches.NightmareThrowableLandingPatch.SendLandedTo(this, playerId));
             }
             // Registry-cheap (no FindObjectsOfType scene thrash).
             LateJoinStep(playerId, "locations", () => LocationEnterExitHandlers.SyncExistingLocationsTo(playerId));

@@ -130,12 +130,29 @@ namespace DWMPHorde.Networking
 
         internal void HandleContainerItem(ContainerItemMessage msg)
         {
+            if (msg.Action == ContainerAction.SharedToolReceipt)
+            {
+                if (_net.Role == NetworkRole.Client)
+                    NightmareSharedToolPatch.Finish(msg);
+                else
+                    _net.SuppressRelay();
+                return;
+            }
             Vector3 pos = new Vector3(msg.PosX, msg.PosY, msg.PosZ);
             // A closed trade window closes the trader's shop, which the container lookup (chests,
             // bodies, bags) never finds: its story trigger was dropped with a warning.
             Inventory inv = msg.Action == ContainerAction.CloseContainer ? FindTraderShop(pos) : null;
             if (inv == null)
                 inv = WorldQueryHelper.FindInventory(pos, msg.SaveId);
+            if (msg.Action == ContainerAction.UseSharedTool)
+            {
+                if (_net.Role == NetworkRole.Host)
+                {
+                    _net.SuppressRelay();
+                    NightmareSharedToolPatch.Commit(_net, inv, msg);
+                }
+                return;
+            }
             if (msg.Action == ContainerAction.DismantleItem)
             {
                 if (_net.Role == NetworkRole.Host)
@@ -213,6 +230,8 @@ namespace DWMPHorde.Networking
                     DenyContainerTake(_net.CurrentReceivePlayerId, msg, "dream loot: already took theirs");
                     return;
                 }
+                if (fromClient && msg.Action == ContainerAction.RemoveItem && msg.ToolGrabId > 0)
+                    NightmareSharedToolPatch.RecordHostGrab(_net.CurrentReceivePlayerId, msg);
 
                 if (msg.SlotIndex < inv.slots.Count)
                 {
@@ -291,6 +310,20 @@ namespace DWMPHorde.Networking
                 if (msg.SlotIndex < inv.slots.Count)
                 {
                     InvSlot slot = inv.slots[msg.SlotIndex];
+                    if (fromClient && InstalledGame.IsNightmare)
+                    {
+                        InvItem def = slot.invItem?.baseClass;
+                        if (InvItemClass.isNull(slot.invItem))
+                            def = Singleton<ItemsDatabase>.Instance?.getItem(msg.IsRecipe ? "recipe" : msg.ItemType, instantiate: false);
+                        int existing = InvItemClass.isNull(slot.invItem) ? 0 : slot.invItem.amount;
+                        int cap = NightmareStrongStackPatch.EffectiveMaxAmount(def,
+                            NightmareStrongStackPatch.ActorIsStrong(_net, _net.CurrentReceivePlayerId));
+                        if (def == null || (long)existing + msg.Amount > cap)
+                        {
+                            DenyContainerPlace(_net.CurrentReceivePlayerId, msg, "Nightmare stack capacity");
+                            return;
+                        }
+                    }
                     if (InvItemClass.isNull(slot.invItem))
                     {
                         InvItemClass created = slot.createItem(msg.ItemType, msg.Amount, 1f,
@@ -318,6 +351,11 @@ namespace DWMPHorde.Networking
                         {
                             DenyContainerPlace(_net.CurrentReceivePlayerId, msg, "stack overflow");
                             return;
+                        }
+                        if (InstalledGame.IsNightmare)
+                        {
+                            var source = new InvItemClass(slot.invItem) { amount = msg.Amount, durability = msg.Durability };
+                            slot.invItem.durability = InvItemClass.getStackedDurability(slot.invItem, source, msg.Amount);
                         }
                         slot.invItem.amount += msg.Amount;
                         slot.invItem.refresh();
