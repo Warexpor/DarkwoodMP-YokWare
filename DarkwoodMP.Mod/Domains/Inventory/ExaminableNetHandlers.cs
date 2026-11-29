@@ -24,26 +24,34 @@ namespace DWMPHorde.Networking
             {
                 if (_net.Role != NetworkRole.Host) return;
 
-                // The client's pool line leaves the host's deck (and the re-run draws it).
+                Examinable best = FindExaminable(pos, msg.ObjectName);
+                if (best == null)
+                {
+                    ModRuntime.Log?.LogWarning($"[ExamineSync] host: no Examinable near {pos} name={msg.ObjectName}");
+                    if (msg.HasDraw)
+                        DescriptionDeck.Apply(msg.DrawPool, msg.DrawLine, msg.DrawRefreshed);
+                    BroadcastDrawOnly(msg);
+                    return;
+                }
+
+                int requesterId = _net.CurrentReceivePlayerId;
+                if (Core.currentProfile?.chapter == 2 && NightmareTankChaseGate.IsPeerChased(_net, requesterId))
+                {
+                    var state = DescribeState(best);
+                    _net.SendToPlayer(requesterId, NetMessageType.ExamineObject, state.Serialize, DeliveryMethod.ReliableOrdered);
+                    NightmareRadioTowerGate.SendGateMessageToPeer(_net, requesterId, NightmareTankChaseGate.Reason);
+                    return;
+                }
+                if (NightmareRadioTowerGate.IsBlocked(best.gameObject, requesterId, checkChurchSpot: false, out string gateReason))
+                {
+                    NightmareRadioTowerGate.SendGateMessageToPeer(_net, requesterId, gateReason);
+                    ModRuntime.LegacyInfo($"[ExamineSync] RN Radio Tower gate blocked p{requesterId} on {best.name} ({gateReason})");
+                    return;
+                }
+
                 DescriptionDeck.BeginRemoteExamine(msg);
                 try
                 {
-                    Examinable best = FindExaminable(pos, msg.ObjectName);
-                    if (best == null)
-                    {
-                        ModRuntime.Log?.LogWarning($"[ExamineSync] host: no Examinable near {pos} name={msg.ObjectName}");
-                        BroadcastDrawOnly(msg);
-                        return;
-                    }
-
-                    int requesterId = _net.CurrentReceivePlayerId;
-                    if (NightmareRadioTowerGate.IsBlocked(best.gameObject, requesterId, checkChurchSpot: false, out string gateReason))
-                    {
-                        NightmareRadioTowerGate.SendGateMessageToPeer(_net, requesterId, gateReason);
-                        ModRuntime.LegacyInfo($"[ExamineSync] RN Radio Tower gate blocked p{requesterId} on {best.name} ({gateReason})");
-                        return;
-                    }
-
                     // Run full host examine (triggers → GameEvents). Suppress HUD so the
                     // host does not see the client's personal flavor text; client already
                     // displayed locally. World-only + actor stamp: bag/teleport land on
@@ -95,6 +103,21 @@ namespace DWMPHorde.Networking
                 ModRuntime.LegacyInfo(
                     $"[ExamineSync] client applied state {best.name} examined={msg.Examined}");
             }
+        }
+
+        internal static ExamineObjectMessage DescribeState(Examinable examinable)
+        {
+            Vector3 pos = examinable.transform.position;
+            return new ExamineObjectMessage
+            {
+                Action = ExamineObjectMessage.ActionState,
+                PosX = pos.x,
+                PosY = pos.y,
+                PosZ = pos.z,
+                ObjectName = examinable.name ?? "",
+                Examined = examinable.examined,
+                DisplayedDescriptionPool = examinable.displayedDescriptionPool
+            };
         }
 
         /// <summary>Host could not re-run the examine: the other machines still take its line out of their decks.</summary>

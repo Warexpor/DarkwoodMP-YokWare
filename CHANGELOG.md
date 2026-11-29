@@ -8,6 +8,10 @@ needs the same DLL; the protocol is checked on join.
 
 ## 0.9.7-RO — Reoccurring Nightmare v1.1g co-op parity
 
+- **Tank chases:** A nearby Tank could block the wrong player's item menu
+  or examination. Clients now use the host's chase target, and the host
+  checks the requesting player when applying a shared examination or
+  first-open container request.
 - **Wardrobe ambushes:** The host uses the original flat-distance trigger
   for every living player in the same area and remembers who set off the
   trapped wardrobe. The Chomper starts by pursuing that player even if

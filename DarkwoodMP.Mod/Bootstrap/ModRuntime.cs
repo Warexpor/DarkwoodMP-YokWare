@@ -334,6 +334,7 @@ namespace DWMPHorde
             NetworkResetRegistry.Register(WorkbenchUndo.Reset);
             NetworkResetRegistry.Register(TraderRestockDefer.Reset);
             NetworkResetRegistry.Register(CombatMusicSync.Reset);
+            NetworkResetRegistry.Register(NightmareTankChaseGate.Reset);
             NetworkResetRegistry.Register(TrapLedger.Reset);
             NetworkResetRegistry.Register(SightViewers.Reset);
             NetworkResetRegistry.Register(ClientOwnTrapTriggers.Reset);

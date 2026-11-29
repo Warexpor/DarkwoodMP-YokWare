@@ -163,13 +163,12 @@ namespace DWMPHorde.Patches
             if (LanNetworkManager.IsApplyingRemoteState) return;
             if (ModRuntime.Network.Role == NetworkRole.Client)
             {
-                __state = NightmareRadioTowerGate.LocalTankChasingBlocked()
-                    || NightmareRadioTowerGate.IsBlocked(__instance.gameObject, ModRuntime.Network.LocalPlayerId, checkChurchSpot: false, out _);
+                __state = NightmareRadioTowerGate.IsBlocked(__instance.gameObject, ModRuntime.Network.LocalPlayerId, checkChurchSpot: false, out _);
             }
             DescriptionDeck.BeginExamine();
         }
 
-        private static void Postfix(Examinable __instance, bool __state)
+        private static void Postfix(Examinable __instance, bool __state, bool __runOriginal)
         {
             if (__instance == null) return;
             if (ModRuntime.Network == null || !ModRuntime.Network.IsConnected) return;
@@ -188,7 +187,7 @@ namespace DWMPHorde.Patches
             if (net.Role == NetworkRole.Client)
             {
                 if (LanNetworkManager.IsApplyingRemoteState) return;
-                if (__state)
+                if (__state || !__runOriginal)
                 {
                     DescriptionDeck.TakeDraw(out _, out _, out _);
                     return;
@@ -227,17 +226,7 @@ namespace DWMPHorde.Patches
             if (!NetGuard.Host(out net)) return;
 
             // Host (local or via request): fan out examined state and the pool line drawn.
-            Vector3 p = __instance.transform.position;
-            var state = new ExamineObjectMessage
-            {
-                Action = ExamineObjectMessage.ActionState,
-                PosX = p.x,
-                PosY = p.y,
-                PosZ = p.z,
-                ObjectName = __instance.name ?? "",
-                Examined = __instance.examined,
-                DisplayedDescriptionPool = __instance.displayedDescriptionPool
-            };
+            var state = ExaminableNetHandlers.DescribeState(__instance);
             if (DescriptionDeck.TakeDraw(out string hostPool, out string hostLine, out bool hostRefreshed))
             {
                 state.HasDraw = true;

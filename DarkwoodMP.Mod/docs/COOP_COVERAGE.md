@@ -137,6 +137,11 @@ The longer Windows pilots exercised these paths in isolated saves:
   the host-triggered ambush. On the reverse run, the Chomper started with the
   triggering client as its target even though the host moved closer before it
   spawned.
+- In a three-player Chapter 2 pilot, an unchased client could examine while
+  the Tank chased the host. After the Tank switched to that client, the
+  observer could still examine. The host rejected a request sent with stale
+  chase state and restored the requester's examine flags. Examination worked
+  for that player again when the chase ended.
 
 | Area | What still needs verification or implementation |
 |---|---|

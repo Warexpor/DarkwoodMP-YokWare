@@ -1262,6 +1262,11 @@ The host publishes persistent landing objects and grounded recoverables to
 late joiners. Player state carries worn Shadow Armor health and gear flags.
 Bullet impacts carry their effect scale.
 
+The host shares which players a Tank is chasing. The item menu and Chapter 2
+examination warnings follow that player's chase. The host checks the
+requesting player again before applying a shared examination or first-open
+container request.
+
 Trapped wardrobe timers run on the host. A living player within the
 overhaul's 400-unit flat radius can trigger the ambush in their area. The
 Chomper starts by pursuing that player if they are still in the area when

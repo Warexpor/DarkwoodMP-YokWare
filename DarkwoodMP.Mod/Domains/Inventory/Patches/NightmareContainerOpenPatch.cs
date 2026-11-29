@@ -39,12 +39,17 @@ namespace DWMPHorde.Patches
         private static bool Prefix(Item __instance)
         {
             LanNetworkManager net = ModRuntime.Network;
-            if (net?.Role != NetworkRole.Client || __instance.searched || Blocked(__instance)
-                || NightmareRadioTowerGate.LocalTankChasingBlocked()
-                || PersonalPads.Contains(__instance.transform))
+            if (net?.Role != NetworkRole.Client || PersonalPads.Contains(__instance.transform))
                 return true;
             Inventory inv = Contents(__instance);
             if (inv == null || (inv.invType != Inventory.InvType.itemInv && inv.invType != Inventory.InvType.deathDrop))
+                return true;
+            if (Core.currentProfile?.chapter == 2 && NightmareTankChaseGate.LocalChasedByTank(__instance.transform))
+            {
+                NightmareTankChaseGate.ShowTooDangerous();
+                return false;
+            }
+            if (__instance.searched || Blocked(__instance))
                 return true;
             if (!net.IsConnected)
                 return false;
@@ -86,7 +91,10 @@ namespace DWMPHorde.Patches
             if (Vector3.Distance(at, nearest) > SelectableDistance(local))
                 return false;
             if (IsTankChasingActor(actor))
+            {
+                NightmareRadioTowerGate.SendGateMessageToPeer(net, playerId, NightmareTankChaseGate.Reason);
                 return false;
+            }
             if (item.searched)
                 return true;
 
@@ -104,20 +112,8 @@ namespace DWMPHorde.Patches
         }
 
         internal static bool IsTankChasingActor(RemotePlayerProxy actor)
-        {
-            if (actor == null || Core.currentProfile == null || Core.currentProfile.chapter != 2)
-                return false;
-            Character[] chars = WorldQueryHelper.GetCachedSceneComponents<Character>();
-            for (int i = 0; i < chars.Length; i++)
-            {
-                Character c = chars[i];
-                if (c != null && c.alive && c.gameObject.name == "Tank"
-                    && c.behaviour == Character.Behaviour.chasingTarget
-                    && c.target == actor.transform)
-                    return true;
-            }
-            return false;
-        }
+            => actor != null && Core.currentProfile?.chapter == 2 && NetGuard.Host(out var net)
+                && NightmareTankChaseGate.IsPeerChased(net, actor.PlayerId);
 
         internal static void FinishClientOpen(int id, Inventory inv, bool allowed)
         {

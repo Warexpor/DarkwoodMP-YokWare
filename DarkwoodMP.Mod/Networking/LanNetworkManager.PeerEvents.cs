@@ -163,6 +163,7 @@ namespace DWMPHorde.Networking
             Sync.DreamForestSpiritAggro.ClearIfOwner(playerId);
             Sync.PeerItemPresence.ClearPlayer(playerId);
             Patches.NightmareSharedToolPatch.ClearPeer(playerId);
+            Patches.NightmareTankChaseGate.ClearPeer(playerId);
             Patches.NightmareThrowableLandingPatch.ClearPeer(playerId);
             Patches.NightmareWorkbenchCraftPatch.ClearPeer(playerId);
             ClearStableClientKey(playerId);
