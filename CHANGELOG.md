@@ -3,12 +3,10 @@
 ## Versioning
 
 The current product line is `0.9.x`. The product version is
-**0.9.6-RO**. The current Horde wire protocol is **83**. Every install in a session
+**0.9.7-RO**. The current Horde wire protocol is **83**. Every install in a session
 needs the same DLL; the protocol is checked on join.
 
-## 0.9.6-RO — Reoccurring Nightmare v1.1g native co-op parity
-
-### Protocol 83 Reoccurring Nightmare co-op parity pass
+## 0.9.7-RO — Reoccurring Nightmare v1.1g Protocol 83 co-op parity
 
 - **Chapter 2 handoff and world identity:** Clients transitioning to Chapter 2
   now hold their reserved slots and wait for the host's generated Chapter 2
@@ -49,6 +47,8 @@ needs the same DLL; the protocol is checked on join.
   rewards now apply a fallen Vigilant player's reputation and signed Survival
   Pittance independently once per day and deliver Wolfman morning reputation to
   living clients (`MorningRepPatch`, `CombatDeathStateNetHandlers`).
+
+## 0.9.6-RO — Reoccurring Nightmare v1.1g native co-op parity
 
 ### Three-player Reoccurring Nightmare pilot verification fixes
 
