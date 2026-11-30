@@ -611,7 +611,9 @@ night for players who are still alive, so in co-op:
   slot active. The party-wipe outcome records defeat when the run ends.
 - **If everyone dies,** the host resolves one shared morning (day skip and save),
   with no morning reward. If the last living player disconnects, the same happens
-  instead of everyone spectating forever.
+  instead of everyone spectating forever. The day-start save vanilla would schedule
+  a frame later is held until the day edge has read the skip, so the shared morning
+  writes the world once.
 - **Leaving does not undo a night death.** A player who died, quit and joins again the
   same night is down again until morning (the host knows them by their Steam id or
   install key), spectating, seen dead by the others and counted for the all-dead
@@ -713,7 +715,10 @@ explosions, night shadows, traps and fire.
 Every spawner runs on the host only: character spawn points, random objects, world
 generation, bird areas, the porter, night monsters, trader stock rolls. A
 replayed story event on a client skips its spawn steps, so a client never creates a
-second copy of anything.
+second copy of anything. A porter delivery is one package per machine: the host
+moves the source hideout's stash into it, clients mirror the package and read its
+contents from the host when they open it, and the next delivery removes the
+emptied package left at the pad.
 
 ### Random encounters for every player
 
@@ -1077,7 +1082,9 @@ party events.
 - **Recoverable throws** carry an ID. If a thrown knife leaves the world on the
   host, peers remove that same throw even if their copy landed elsewhere. A copy
   that stuck into other geometry is settled at the host's resting place, so the
-  item is pickable at the same spot on every machine.
+  item is pickable at the same spot on every machine. A knife that sticks to a wall
+  or the ground is saved as a root item rather than under a parent with no saved
+  identity, so loading the world does not log a missing `uniqueIdDict` entry.
 - **Traps** are registered and saved by the host. Only the host springs traps on
   enemies.
 - **Chains, shadow armor and burning world objects** each have their own host

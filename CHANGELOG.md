@@ -11,7 +11,10 @@ needs the same DLL; the protocol is checked on join.
 - **The porter's package could not be looted by clients:** The host could lose
   track of the package while it was inactive, and the general object-spawn sync
   could create a second, empty package on the client. The delivery now registers
-  its package immediately and creates one copy per machine.
+  its package immediately and creates one copy per machine. A later delivery
+  removes the emptied package the player already looted before placing the new
+  one, and an emptied package that only one side still lists is no longer
+  reported as a container desync.
 - **Generator fuel drifted at a distance:** The host kept draining generators
   outside the physics sync radius while clients held on to an old fuel reading.
   Changes to tracked generators now reach peers regardless of distance.
@@ -20,7 +23,9 @@ needs the same DLL; the protocol is checked on join.
   (or bounce off a wall the host's copy stuck into) and stay behind as a ghost
   pickup. The host now removes that throw by its ID, even when the two positions
   differ, and settles a copy that stuck elsewhere at the host's resting place so
-  both machines show the same pickable item.
+  both machines show the same pickable item. A knife saved while stuck to a
+  wall or the ground no longer writes a parentless save record (`pID 0`), which
+  logged a `uniqueIdDict` error on the next load.
 - **Client day-death bag never reached the host:** A client that died in an
   outside location could keep its death bag locally while the host had no copy,
   so looting the bag was denied. A loaded client can create its bag at the scene
@@ -58,7 +63,9 @@ needs the same DLL; the protocol is checked on join.
   and a spectating host woke where they died instead of at home. The host now
   waits for pending local and remote night death bags to land before advancing
   morning, sends a spectating host home, and saves once after all bags are in
-  the world.
+  the world. The day-start save vanilla schedules a frame later is now held
+  until the day edge has read the skip flag, so the morning does not write the
+  world a second time.
 - **Protocol 86, flares:** Overlapping flares could freeze eligible
   creatures' animations or end the slowdown early. The host now combines
   flare coverage and sends the animation slowdown to clients. The creature

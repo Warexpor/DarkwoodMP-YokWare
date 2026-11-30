@@ -128,6 +128,13 @@ namespace DWMPHorde
         private static readonly Dictionary<int, float> _remoteDeathBagPendingUntil = new Dictionary<int, float>();
         private static bool _morningResolveScheduled;
 
+        /// <summary>
+        /// Host: the all-dead resolve set <c>Player.skippedDay</c>. The Postfix on
+        /// <c>Controller.startDay</c> clears it once the day edge has read it, because
+        /// <c>startDay</c> can run a frame after <c>skipDay</c>.
+        /// </summary>
+        private static bool _clearSkippedDayAfterStartDay;
+
         private const float LocalDeathBagWaitSeconds = 5.5f;
         private const float RemoteDeathBagWaitSeconds = 5.5f;
         private const float RemoteNoBagFadeWaitSeconds = 3.8f;
@@ -203,6 +210,18 @@ namespace DWMPHorde
             _resolvingMorning = false;
             _remoteDeathBagPendingUntil.Clear();
             _morningResolveScheduled = false;
+            _clearSkippedDayAfterStartDay = false;
+        }
+
+        /// <summary>
+        /// Host: consume the one-shot request to clear <c>Player.skippedDay</c> after the
+        /// all-dead resolve set it. Called from the <c>Controller.startDay</c> Postfix.
+        /// </summary>
+        internal static bool ConsumeSkippedDayClear()
+        {
+            bool clear = _clearSkippedDayAfterStartDay;
+            _clearSkippedDayAfterStartDay = false;
+            return clear;
         }
 
         /// <summary>
@@ -560,21 +579,19 @@ namespace DWMPHorde
                     }
                 }
 
-                // Set skippedDay around skipDay so Controller.startDay does not schedule a
-                // second save 1 frame later right on top of our own Save below.
+                // startDay reads skippedDay when it decides to schedule its own Save, and it
+                // can run a frame after skipDay while the host is still hitching. Keep the
+                // flag set; the Postfix on Controller.startDay clears it once the day edge
+                // has read it, so the deferred Save does not duplicate ours below.
                 bool prevSkippedDay = hostPlayer != null && hostPlayer.skippedDay;
                 if (hostPlayer != null)
+                {
                     hostPlayer.skippedDay = true;
-                try
-                {
-                    if (Singleton<Controller>.Instance != null)
-                        Singleton<Controller>.Instance.skipDay();
+                    if (!prevSkippedDay)
+                        _clearSkippedDayAfterStartDay = true;
                 }
-                finally
-                {
-                    if (hostPlayer != null && !prevSkippedDay)
-                        hostPlayer.skippedDay = false;
-                }
+                if (Singleton<Controller>.Instance != null)
+                    Singleton<Controller>.Instance.skipDay();
 
                 if (Singleton<SaveManager>.Instance != null)
                     Singleton<SaveManager>.Instance.Save(doJson: true);
