@@ -643,7 +643,7 @@ namespace DWMPHorde.Networking
         };
     }
 
-    /// <summary>Hideout feeder: absolute Active flag (use → inactive). Pos-keyed like Saw.</summary>
+    /// <summary>Hideout feeder: absolute Active flag (use → inactive, host new day → active). Pos-keyed like Saw.</summary>
     public struct FeederStateMessage
     {
         public float PosX, PosY, PosZ;

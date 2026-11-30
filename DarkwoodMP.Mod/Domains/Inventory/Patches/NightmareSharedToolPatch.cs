@@ -73,10 +73,8 @@ namespace DWMPHorde.Patches
                 || NightmareWorldPad.ScopeOf(actor.transform) != NightmareWorldPad.ScopeOf(inv.transform)
                 || NightmareContainerOpenPatch.IsTankChasingActor(actor))
                 return false;
-            Vector3 at = actor.transform.position;
-            Collider collider = inv.GetComponent<Collider>();
-            Vector3 nearest = collider != null ? collider.ClosestPoint(at) : inv.transform.position;
-            return Vector3.Distance(at, nearest) <= NightmareContainerOpenPatch.SelectableDistance(Player.Instance);
+            return NightmareContainerOpenPatch.IsWithinInteractReach(
+                actor.transform, inv, Player.Instance, NightmareContainerOpenPatch.RemoteProxyReachLagMargin);
         }
 
         private static NightmareCampaignPolicy.ToolMutation Mutation(InvItemClass item, string tool)

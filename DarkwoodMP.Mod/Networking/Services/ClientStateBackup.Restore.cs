@@ -642,12 +642,16 @@ namespace DWMPHorde.Networking
             return null;
         }
 
+        // Plain reflection: these three exist only on the overhaul, and AccessTools logged a
+        // warning for each missing one on a stock launch.
+        private const System.Reflection.BindingFlags AnyInstance =
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic;
         private static readonly System.Reflection.PropertyInfo RnEnemyOfTheForestProp =
-            HarmonyLib.AccessTools.Property(typeof(PlayerSkills), "EnemyOfTheForest"); // process-scoped: reflection cache
+            typeof(PlayerSkills).GetProperty("EnemyOfTheForest", AnyInstance); // process-scoped: reflection cache
         private static readonly System.Reflection.PropertyInfo RnElectricianProp =
-            HarmonyLib.AccessTools.Property(typeof(PlayerSkills), "Electrician"); // process-scoped: reflection cache
+            typeof(PlayerSkills).GetProperty("Electrician", AnyInstance); // process-scoped: reflection cache
         private static readonly System.Reflection.PropertyInfo RnCookProp =
-            HarmonyLib.AccessTools.Property(typeof(PlayerSkills), "Cook"); // process-scoped: reflection cache
+            typeof(PlayerSkills).GetProperty("Cook", AnyInstance); // process-scoped: reflection cache
 
         private static void ResetNightmareExtraSkills(PlayerSkills ps)
         {

@@ -68,7 +68,7 @@ namespace DWMPHorde.Networking
 
             if (isNight)
             {
-                DeathStateTracker.OnRemoteNightDeath(playerId, deathPos, msg.PermadeathEligible);
+                DeathStateTracker.OnRemoteNightDeath(playerId, deathPos, msg.PermadeathEligible, msg.HasDropBag);
 
                 if (_net.Role == NetworkRole.Host)
                 {

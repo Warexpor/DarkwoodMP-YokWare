@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Reflection;
 using System.Security.Cryptography;
 using DWMPHorde.Config;
 using DWMPHorde.Logging;
@@ -43,8 +44,11 @@ namespace DWMPHorde
                 if (!File.Exists(resources))
                     resources = Path.Combine(data, "Resources.assets");
 
-                bool hasNightmareCode = AccessTools.Method(typeof(NightScenario), "spawnKamikaze") != null
-                    || AccessTools.Property(typeof(SteamManager), "UseSteam") != null;
+                // Plain reflection: AccessTools logs a warning for each member the stock game
+                // does not have, and this probe runs on every launch.
+                const BindingFlags anyInstance = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+                bool hasNightmareCode = typeof(NightScenario).GetMethod("spawnKamikaze", anyInstance) != null
+                    || typeof(SteamManager).GetProperty("UseSteam", anyInstance) != null;
                 Edition = GameEditionPolicy.Identify(
                     Fingerprint(typeof(Player).Assembly.Location), Fingerprint(resources), hasNightmareCode);
             }

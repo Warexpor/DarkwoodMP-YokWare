@@ -273,6 +273,10 @@ namespace DWMPHorde.Patches
             Inventory package = Core.AddPrefab("Objects/_Unique/porterPackage", dest.porterDeliveryPosition.transform.position,
                 Quaternion.Euler(90f, 0f, 0f), dest.gameObject, worldSpace: true).GetComponent<Inventory>();
             Core.addToSaveable(package.gameObject, isDynamic: true, assignID: true);
+            // It is set inactive below, so Inventory.Start never runs and the live registry
+            // never sees it. Register it now: the host must find the package by position while
+            // its location is culled, and the client must find its copy when it opens it.
+            SceneRegistries.Dispatch(package);
             if (authority)
             {
                 Inventory.moveSlots(sourceSlots, package.slots);

@@ -278,6 +278,7 @@ namespace DWMPHorde.Sync
         private static int _objApplyLogCounter; // process-scoped: log throttle
         private static float _objInterpLastLogTime; // process-scoped: log throttle
         private static float _scanRadius = 40f; // process-scoped: tuning constant
+
         // Periodic full resync for free bodies in range.
         private static readonly float FullResyncInterval = 5f;
         /// <summary>Full RB walk is last-resort; keep rare (overlap + name cache handle the common path).</summary>

@@ -166,7 +166,7 @@ namespace DWMPHorde.Patches
                 recUpgrades = Sync.InvItemUpgradeWire.CollectNames(thrownItem);
             }
             uint throwId = NightmareThrowableLandingPatch.TrackNew(capture.HeldItem, ModRuntime.Network.LocalPlayerId,
-                ModRuntime.Network.Role == NetworkRole.Client);
+                ModRuntime.Network.Role == NetworkRole.Client, recoverable);
             ModRuntime.Network.SendThrowableSpawn(new ThrowableSpawnMessage
             {
                 Recoverable = recoverable,

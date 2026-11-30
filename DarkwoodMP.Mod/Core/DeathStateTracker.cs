@@ -119,6 +119,19 @@ namespace DWMPHorde
         /// <summary>True while host is mid TryResolveNightMorning to avoid re-entry.</summary>
         private static bool _resolvingMorning;
 
+        /// <summary>True from OnLocalNightDeath until Player.onDeath finishes its bag step and 1-frame DeathBagSpawn send.</summary>
+        private static bool _localDeathBagPending;
+        private static float _localDeathBagPendingUntil;
+        private static int _localDeathBagReadyFrame;
+
+        /// <summary>Host: remote playerId -> unscaledTime deadline waiting for that peer's night death bag to arrive.</summary>
+        private static readonly Dictionary<int, float> _remoteDeathBagPendingUntil = new Dictionary<int, float>();
+        private static bool _morningResolveScheduled;
+
+        private const float LocalDeathBagWaitSeconds = 5.5f;
+        private const float RemoteDeathBagWaitSeconds = 5.5f;
+        private const float RemoteNoBagFadeWaitSeconds = 3.8f;
+
         /// <summary>
         /// Freeze (or raise) the remote-player set used for AllRemoteDead.
         /// First death captures the remote ids; a mid-night join adds its id so
@@ -166,6 +179,9 @@ namespace DWMPHorde
             PreventSpectator = false;
             _localPermadeathEligible = false;
             _localDeathEndsRunInVanilla = false;
+            _localDeathBagPending = false;
+            _localDeathBagPendingUntil = 0f;
+            _localDeathBagReadyFrame = 0;
         }
 
         /// <summary>
@@ -185,6 +201,8 @@ namespace DWMPHorde
             _nightParticipantIds.Clear();
             _nightParticipantsCaptured = false;
             _resolvingMorning = false;
+            _remoteDeathBagPendingUntil.Clear();
+            _morningResolveScheduled = false;
         }
 
         /// <summary>
@@ -243,8 +261,60 @@ namespace DWMPHorde
             LocalDeathPosition = pos;
             LocalDiedInNightWindow = IsNightDeathWindow();
             LocalBagSynced = false;
+            _localDeathBagPending = LocalDiedInNightWindow;
+            _localDeathBagPendingUntil = LocalDiedInNightWindow ? Time.unscaledTime + LocalDeathBagWaitSeconds : 0f;
+            _localDeathBagReadyFrame = 0;
             _armDeathSaveSuppress = true;
             ModLog.Event(LogCat.Death, $"Local night death at {pos}");
+        }
+
+        /// <summary>
+        /// Called by <see cref="NightBodyAlwaysDropsPatch"/> right after the bag step of
+        /// <c>Player.onDeath</c> finishes. Keeps the pending latch for one extra frame so
+        /// <c>DeathBagDropSyncPatch.SendNextFrame</c> broadcasts <c>DeathBagSpawn</c> before
+        /// an all-dead morning resolve or save runs.
+        /// </summary>
+        internal static void OnLocalNightDeathBagStepDone()
+        {
+            if (!_localDeathBagPending)
+                return;
+            _localDeathBagPending = false;
+            _localDeathBagPendingUntil = 0f;
+            _localDeathBagReadyFrame = Time.frameCount + 1;
+        }
+
+        /// <summary>Host: a remote night-dead peer's death bag has arrived and been spawned locally.</summary>
+        internal static void OnRemoteDeathBagArrived(int playerId)
+        {
+            if (playerId <= 0 || !_remoteDeathBagPendingUntil.Remove(playerId))
+                return;
+            if (AllDeadAtNight && !HasPendingDeathBags())
+                TryResolveNightMorning("remote DeathBagSpawn");
+        }
+
+        /// <summary>
+        /// True while the host or any night-dead peer is still inside <c>Player.onDeath</c>'s
+        /// pre-bag delay (or its 1-frame <c>DeathBagSpawn</c> broadcast), so an all-dead morning
+        /// resolve and save must wait.
+        /// </summary>
+        internal static bool HasPendingDeathBags()
+        {
+            float now = Time.unscaledTime;
+            bool localPending = (_localDeathBagPending && now < _localDeathBagPendingUntil)
+                || (_localDeathBagReadyFrame > 0 && Time.frameCount < _localDeathBagReadyFrame);
+            bool remotePending = false;
+            if (_remoteDeathBagPendingUntil.Count > 0)
+            {
+                foreach (float deadline in _remoteDeathBagPendingUntil.Values)
+                {
+                    if (now < deadline)
+                    {
+                        remotePending = true;
+                        break;
+                    }
+                }
+            }
+            return NightDeathPolicy.ShouldDeferMorningResolveForBags(localPending, remotePending);
         }
 
         /// <summary>
@@ -272,7 +342,8 @@ namespace DWMPHorde
             RemoteRespawnSpawns.Clear();
         }
 
-        public static void OnRemoteNightDeath(int playerId, Vector3 pos, bool permadeathEligible = false)
+        public static void OnRemoteNightDeath(int playerId, Vector3 pos, bool permadeathEligible = false,
+            bool hasDropBag = false, bool isReplay = false)
         {
             SnapshotNightParticipants();
             // The dead peer always counts, even before its proxy / handshake is visible here.
@@ -281,8 +352,12 @@ namespace DWMPHorde
             if (_remoteDeathPositions.ContainsKey(playerId))
                 return;
             _remoteDeathPositions[playerId] = pos;
-            if (IsNightDeathWindow())
+            bool inNightWindow = IsNightDeathWindow();
+            if (inNightWindow)
                 _remoteDiedInNightWindow.Add(playerId);
+            if (!isReplay && inNightWindow && playerId > 0 && ModRuntime.Network?.Role == NetworkRole.Host)
+                _remoteDeathBagPendingUntil[playerId] = Time.unscaledTime
+                    + (hasDropBag ? RemoteDeathBagWaitSeconds : RemoteNoBagFadeWaitSeconds);
             if (permadeathEligible)
                 _remotePermadeathEligible.Add(playerId);
             string identity = IdentityOf(ModRuntime.Network, playerId);
@@ -324,6 +399,7 @@ namespace DWMPHorde
         {
             _armDeathSaveSuppress = true;
             _remoteDiedInNightWindow.Remove(playerId);
+            _remoteDeathBagPendingUntil.Remove(playerId);
             RemoteRespawnSpawns.Remove(playerId);
             if (_remoteDeathPositions.Remove(playerId))
             {
@@ -352,6 +428,7 @@ namespace DWMPHorde
             if (playerId <= 0) return false;
 
             _remoteDiedInNightWindow.Remove(playerId);
+            _remoteDeathBagPendingUntil.Remove(playerId);
             RemoteRespawnSpawns.Remove(playerId);
             bool wasNightDead = _remoteDeathPositions.Remove(playerId);
             // _nightDeadByIdentity keeps it: the same player rejoining this night is still down.
@@ -428,6 +505,17 @@ namespace DWMPHorde
                 return DeclarePartyWipe(net, reason);
             }
 
+            if (HasPendingDeathBags())
+            {
+                if (!_morningResolveScheduled)
+                {
+                    _morningResolveScheduled = true;
+                    ModLog.Event(LogCat.Death, $"All dead at night — waiting for death bags before morning ({reason})");
+                    net.StartCoroutine(WaitForDeathBagsThenResolve());
+                }
+                return false;
+            }
+
             _resolvingMorning = true;
             try
             {
@@ -445,22 +533,68 @@ namespace DWMPHorde
                     w => new NightDeathStateMessage { IsDead = true, AllDeadTrigger = true }.Serialize(w),
                     LiteNetLib.DeliveryMethod.ReliableOrdered);
 
-                if (SpectatorModeController.Instance != null && SpectatorModeController.Instance.IsSpectating)
-                    SpectatorModeController.Instance.ExitAndRespawn();
+                bool hostWasSpectating = SpectatorModeController.Instance != null
+                    && SpectatorModeController.Instance.IsSpectating;
+                if (hostWasSpectating)
+                    SpectatorModeController.Instance.ExitAndRespawn(restorePosition: false);
 
-                if (Singleton<Controller>.Instance != null)
-                    Singleton<Controller>.Instance.skipDay();
+                // Clear night-death state before transporting home and saving so
+                // NightDeathTransportSuppressPatch and NightDeathSavePatch allow both.
+                // Keep _resolvingMorning raised until finally so startDay's morning-release
+                // hook does not send a duplicate NightDeathRelease.
+                Reset();
+                _resolvingMorning = true;
+
+                Player hostPlayer = Player.Instance;
+                if (hostWasSpectating && hostPlayer != null)
+                {
+                    try
+                    {
+                        var transport = AccessTools.Method(typeof(Player), "transportToHome");
+                        if (transport != null)
+                            transport.Invoke(hostPlayer, null);
+                    }
+                    catch (System.Exception ex)
+                    {
+                        ModRuntime.Log?.LogWarning("[Death] all-dead morning host transportToHome failed: " + ex.Message);
+                    }
+                }
+
+                // Set skippedDay around skipDay so Controller.startDay does not schedule a
+                // second save 1 frame later right on top of our own Save below.
+                bool prevSkippedDay = hostPlayer != null && hostPlayer.skippedDay;
+                if (hostPlayer != null)
+                    hostPlayer.skippedDay = true;
+                try
+                {
+                    if (Singleton<Controller>.Instance != null)
+                        Singleton<Controller>.Instance.skipDay();
+                }
+                finally
+                {
+                    if (hostPlayer != null && !prevSkippedDay)
+                        hostPlayer.skippedDay = false;
+                }
 
                 if (Singleton<SaveManager>.Instance != null)
                     Singleton<SaveManager>.Instance.Save(doJson: true);
 
-                Reset();
                 return true;
             }
             finally
             {
                 _resolvingMorning = false;
             }
+        }
+
+        private static System.Collections.IEnumerator WaitForDeathBagsThenResolve()
+        {
+            while (_morningResolveScheduled && AllDeadAtNight && HasPendingDeathBags())
+                yield return new WaitForSecondsRealtime(0.15f);
+            bool stillScheduled = _morningResolveScheduled;
+            _morningResolveScheduled = false;
+            if (stillScheduled && AllDeadAtNight)
+                TryResolveNightMorning("death bags settled");
         }
 
         private static int CountRemoteEligibleDeaths()
@@ -571,7 +705,7 @@ namespace DWMPHorde
                 return;
             if (_remoteDeathPositions.ContainsKey(joinerId))
                 return;
-            OnRemoteNightDeath(joinerId, death.Key, death.Value);
+            OnRemoteNightDeath(joinerId, death.Key, death.Value, hasDropBag: false, isReplay: true);
             Vector3 pos = death.Key;
             net.SendToPlayer(joinerId, NetMessageType.NightDeathState,
                 w => new NightDeathStateMessage { IsDead = true, ResumeDead = true, PosX = pos.x, PosY = pos.y, PosZ = pos.z }.Serialize(w),

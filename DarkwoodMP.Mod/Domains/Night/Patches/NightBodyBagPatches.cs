@@ -98,10 +98,12 @@ namespace DWMPHorde.Patches
             bool dropped = NightBodyBag.Dropped;
             NightBodyBag.Dropped = false;
             Player p = Player.Instance;
-            if (dropped || p == null || !NightBodyBag.Applies() || NightBodyBag.Carried(p) == 0)
-                return;
-            p.dropBody(DeathStateTracker.LocalDeathPosition);
-            NightBodyBag.Dropped = false;
+            if (!dropped && p != null && NightBodyBag.Applies() && NightBodyBag.Carried(p) > 0)
+            {
+                p.dropBody(DeathStateTracker.LocalDeathPosition);
+                NightBodyBag.Dropped = false;
+            }
+            DeathStateTracker.OnLocalNightDeathBagStepDone();
         }
 
         /// <summary>

@@ -2169,6 +2169,88 @@ namespace DWMPHorde.Sync
                     }
                     return;
                 }
+                case "feeder":
+                {
+                    // "feeder [click|repair]": nearest hideout well, its daily water state, a
+                    // click through Feeder.onClick or repair through vanilla construction.
+                    Feeder best = null;
+                    float bestD = float.MaxValue;
+                    foreach (Feeder f in WorldQueryHelper.GetCachedSceneComponents<Feeder>())
+                    {
+                        if (f == null) continue;
+                        float d = Flat(p.transform.position, f.transform.position);
+                        if (d < bestD) { bestD = d; best = f; }
+                    }
+                    if (best == null) { Out("  no feeder near"); return; }
+                    if (a.Length > 1 && a[1] == "click") best.onClick();
+                    if (a.Length > 1 && a[1] == "repair" && !best.isEnabled)
+                        best.GetComponent<Constructible>()?.construct(manual: false, forceOption: 0);
+                    Out($"  feeder at {Pos(best.transform.position)} active={best.Active} enabled={best.isEnabled} d={bestD:F0}");
+                    return;
+                }
+                case "bags":
+                {
+                    // "bags [radius]": death bags near, their network id and contents.
+                    float radius = a.Length > 1 ? F(a[1]) : 400f;
+                    int n = 0;
+                    foreach (DeathDrop dd in UnityEngine.Object.FindObjectsOfType<DeathDrop>(true))
+                    {
+                        if (dd == null) continue;
+                        float d = Flat(p.transform.position, dd.transform.position);
+                        if (d > radius) continue;
+                        Out($"  bag at {Pos(dd.transform.position)} id={DeathBagNetworkId.GetBagId(dd.gameObject)} active={dd.gameObject.activeInHierarchy} [{Contents(dd.GetComponent<Inventory>())}]");
+                        n++;
+                    }
+                    Out($"  {n} bag(s) within {radius:F0}");
+                    return;
+                }
+                case "gen":
+                {
+                    // "gen [radius]": generators near, their on/fuel state.
+                    float radius = a.Length > 1 ? F(a[1]) : 200f;
+                    int n = 0;
+                    IList<Generator> gens = ListTracker<Generator>.GetAll();
+                    for (int i = 0; i < gens.Count; i++)
+                    {
+                        Generator g = gens[i];
+                        if (g == null) continue;
+                        float d = Flat(p.transform.position, g.transform.position);
+                        if (d > radius) continue;
+                        Out($"  gen at {Pos(g.transform.position)} on={g.isOn} fuel={g.fuel:F1} low={g.lowPower} d={d:F0}");
+                        n++;
+                    }
+                    Out($"  {n} generator(s) within {radius:F0}");
+                    return;
+                }
+                case "porter":
+                {
+                    if (a.Length > 2 && a[1] == "deliver")
+                    {
+                        if (net.Role != NetworkRole.Host) { Out("  host only"); return; }
+                        foreach (Location source in WorldQueryHelper.GetCachedSceneComponents<Location>())
+                        {
+                            if (source == null || source.porterDeliveryPosition == null
+                                || source.name.IndexOf(a[2], StringComparison.OrdinalIgnoreCase) < 0)
+                                continue;
+                            source.transportAllItemsToCurrentHideout();
+                            Out("  requested delivery from " + source.name);
+                            return;
+                        }
+                        Out("  no source hideout");
+                        return;
+                    }
+
+                    int n = 0;
+                    foreach (Inventory inv in WorldQueryHelper.GetCachedSceneComponents<Inventory>())
+                    {
+                        if (inv == null || inv.name.IndexOf("porterPackage", StringComparison.OrdinalIgnoreCase) < 0)
+                            continue;
+                        Out($"  package at {Pos(inv.transform.position)} active={inv.gameObject.activeInHierarchy} slots={inv.slots.Count} [{Contents(inv)}]");
+                        n++;
+                    }
+                    Out($"  {n} porter package(s)");
+                    return;
+                }
                 case "corpses":
                     // Bodies left by players down until morning or the dream's end, and their bags.
                     foreach (string line in Players.PlayerCorpses.Describe())

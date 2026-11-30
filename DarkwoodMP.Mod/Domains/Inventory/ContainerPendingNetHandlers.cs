@@ -302,6 +302,20 @@ namespace DWMPHorde.Networking
             }
 
             Vector3 pos = new Vector3(msg.PosX, msg.PosY, msg.PosZ);
+            // Hot path: client is waiting on a Nightmare first-open reply for this exact container.
+            if (inv == null && msg.FirstOpenId > 0
+                && NightmareContainerOpenPatch.TryGetPending(msg.FirstOpenId, out Inventory pendingOpen))
+            {
+                if (msg.SaveId > 0 && WorldQueryHelper.ContainerSaveId(pendingOpen) == msg.SaveId)
+                    inv = pendingOpen;
+                else
+                {
+                    float pdx = pendingOpen.transform.position.x - pos.x;
+                    float pdz = pendingOpen.transform.position.z - pos.z;
+                    if (pdx * pdx + pdz * pdz < 2.5f * 2.5f)
+                        inv = pendingOpen;
+                }
+            }
             // Hot path: client just opened this container — avoid FindInventoryByPos scan.
             if (inv == null && Player.Instance != null)
             {

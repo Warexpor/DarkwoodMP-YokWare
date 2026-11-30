@@ -556,7 +556,8 @@ reinstall), so a returning player is not taken for a new one.
   the morning stays frozen. A morning still held at dusk ends then. The trader restocks only when nobody is trading with it.
 - **Generators:** fuel is host-owned. A client's switch or refuel is a request. The
   Electrician skill applies at the best rate any player has (in Reoccurring
-  Nightmare co-op, scoped to living players at that generator's hideout).
+  Nightmare co-op, scoped to living players at that generator's hideout). The
+  host sends fuel changes for tracked generators regardless of player distance.
 - **Village nights (co-op only).** Vanilla never needed this: friendly villagers go
   home between the "night is coming" warning and morning. They leave only while
   nobody sees them, and all come back at once at daybreak, seen or not (the daybreak
@@ -573,7 +574,9 @@ reinstall), so a returning player is not taken for a new one.
 
 The player drops their bag where they died (a shared death bag anyone can loot, with
 a map marker if it is inside a location), loses a life on Hard, and respawns at
-their own home oven after vanilla's death sequence. The host clears enemies, traps
+their own home oven after vanilla's death sequence. The dying player's machine
+sends the bag to the host, which spawns the same bag for everyone, so a client's
+bag is not a local-only object. The host clears enemies, traps
 and infection from that player's home first (the dying player tells it where that is). Vanilla's "respawn every enemy" step runs only
 when nobody is left alive, so one player's death does not reset the others' fights.
 
@@ -1071,10 +1074,17 @@ party events.
   lantern, flashlight and torch light are visible on their stand-in.
 - **Physics props** are sent 10 times a second from the host. Dragging a body is
   owned by the dragger's machine and replayed smoothly for everyone else.
+- **Recoverable throws** carry an ID. If a thrown knife leaves the world on the
+  host, peers remove that same throw even if their copy landed elsewhere. A copy
+  that stuck into other geometry is settled at the host's resting place, so the
+  item is pickable at the same spot on every machine.
 - **Traps** are registered and saved by the host. Only the host springs traps on
   enemies.
 - **Chains, shadow armor and burning world objects** each have their own host
   state that late joiners receive.
+- **The hideout well** is shared. Either player can repair it, and one drink
+  empties it for the whole party. The host sends each morning's refill. Players
+  joining mid-day receive the repair and then the current water level.
 - **Cosmetic randomness looks the same everywhere.** Sprite tints, flips, rotations
   and heights (`SpriteRandomizer`), random animation clips, start frames and replay
   delays (`AnimationPlay`), parallax drift and vine rotations are rolled by every

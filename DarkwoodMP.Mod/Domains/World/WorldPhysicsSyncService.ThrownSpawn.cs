@@ -96,7 +96,8 @@ namespace DWMPHorde.Sync
                 if (Player.Instance != null)
                 {
                     Collider pc = Player.Instance.GetComponent<Collider>();
-                    if (pc != null) Physics.IgnoreCollision(itemCol, pc, msg.ThrowId == 0 || visualOnly);
+                    if (pc != null)
+                        Physics.IgnoreCollision(itemCol, pc, !InstalledGame.IsNightmare || msg.ThrowId == 0 || visualOnly);
                 }
                 if (proxyT != null && !grounded)
                 {

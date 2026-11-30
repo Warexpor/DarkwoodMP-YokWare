@@ -492,6 +492,15 @@ public class CoopPolicyTests
     }
 
     [Fact]
+    public void NightDeath_DefersAllDeadMorningWhileDeathBagsPending()
+    {
+        Assert.True(NightDeathPolicy.ShouldDeferMorningResolveForBags(localBagPending: true, remoteBagPending: false));
+        Assert.True(NightDeathPolicy.ShouldDeferMorningResolveForBags(localBagPending: false, remoteBagPending: true));
+        Assert.True(NightDeathPolicy.ShouldDeferMorningResolveForBags(localBagPending: true, remoteBagPending: true));
+        Assert.False(NightDeathPolicy.ShouldDeferMorningResolveForBags(localBagPending: false, remoteBagPending: false));
+    }
+
+    [Fact]
     public void SnapshotSequence_RejectsDuplicatesAndOlderPackets()
     {
         Assert.True(SnapshotSequencePolicy.IsNewer(10, 0, hasLast: false));

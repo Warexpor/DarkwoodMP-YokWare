@@ -139,6 +139,15 @@ namespace DWMPHorde
         /// </summary>
         public static bool ShouldPersistCharacterBackup(bool localNightDeath, bool nightDeathStarting)
             => !localNightDeath && !nightDeathStarting;
+
+        /// <summary>
+        /// An all-dead night morning must wait until every dying player's death coroutine has
+        /// finished its dropBody step and synced its bag. Advancing morning and resetting night
+        /// death state on frame 0 of the last death prevented NightBodyBag from dropping the full
+        /// kit and saved the world before the bag existed.
+        /// </summary>
+        public static bool ShouldDeferMorningResolveForBags(bool localBagPending, bool remoteBagPending)
+            => localBagPending || remoteBagPending;
     }
 
     /// <summary>

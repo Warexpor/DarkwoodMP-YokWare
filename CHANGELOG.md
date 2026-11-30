@@ -3,17 +3,75 @@
 ## Versioning
 
 The current product line is `0.9.x`. The product version is
-**0.9.7-RO**. The current Horde wire protocol is **86**. Every install in a session
+**0.9.8-RO**. The current Horde wire protocol is **86**. Every install in a session
 needs the same DLL; the protocol is checked on join.
 
-## 0.9.7-RO — Reoccurring Nightmare v1.1g co-op parity
+## 0.9.8-RO — Co-op bug fixes & Reoccurring Nightmare parity
 
+- **The porter's package could not be looted by clients:** The host could lose
+  track of the package while it was inactive, and the general object-spawn sync
+  could create a second, empty package on the client. The delivery now registers
+  its package immediately and creates one copy per machine.
+- **Generator fuel drifted at a distance:** The host kept draining generators
+  outside the physics sync radius while clients held on to an old fuel reading.
+  Changes to tracked generators now reach peers regardless of distance.
+- **A thrown knife could linger on a client after a hit:** The host removed the
+  knife at its impact position, but the client copy could land farther away
+  (or bounce off a wall the host's copy stuck into) and stay behind as a ghost
+  pickup. The host now removes that throw by its ID, even when the two positions
+  differ, and settles a copy that stuck elsewhere at the host's resting place so
+  both machines show the same pickable item.
+- **Client day-death bag never reached the host:** A client that died in an
+  outside location could keep its death bag locally while the host had no copy,
+  so looting the bag was denied. A loaded client can create its bag at the scene
+  root because its `ItemContainer` is missing. The drop sync now identifies
+  the new bag by instance ID, including bags created at the scene root.
+- **The hideout well stayed dry for clients:** Clients skip the host's morning
+  refill when they sync their clock. The host now sends the refill, and clients
+  apply it once their well is repaired. Joining players receive the shared
+  repair before the current water level, so a repair replay can't refill a well
+  the party already drank from.
+- **Shared trader sale reputation sync (Reoccurring Nightmare):** When a client
+  sold items to a shared world trader (such as Wolfman or Piotrek), the host's
+  authoritative trade-value calculation called `InvItemClass.getSellValue()` on
+  a scratch slot whose `inventory` was null, throwing a `NullReferenceException`
+  before updating shared reputation, stock, or broadcasting `ReputationSync`
+  (leaving the client's screen updated while the host still saw the old
+  reputation). The host now binds a player-side inventory to the scratch slot
+  during pricing, temporarily sets dialogue context for trader overrides, and
+  creates the `Flags.NPCState` entry if missing.
+- **Client lootcrate & container first-open reach (Reoccurring Nightmare):**
+  Clients could fail to open unsearched lootcrates and large containers because
+  the host reach check only inspected a single root collider in 3D without
+  remote-proxy lag slack, the client finish check measured 2D distance to the
+  container's center pivot instead of its collider bounds, and stacked/adjacent
+  containers could match a neighbor on `ContainerStateSync`. Reach checks now
+  measure 2D XZ distance to the nearest enabled collider bounds (including
+  child colliders) with proxy-lag margin on the host, and `ContainerStateSync`
+  prefers the pending first-open container directly.
+- **Night all-dead death bags & morning resolve:** When both the host and
+  another player died during the night, the host resolved morning (`skipDay`,
+  `Save`, and `DeathStateTracker.Reset`) immediately on frame 0 of the last
+  player's death instead of waiting for `Player.onDeath` to finish its 3.5 s
+  bag step and `DeathBagSpawn` sync, so the last dying player's bag was
+  dropped after the morning save (and without the full-kit night-body rule),
+  and a spectating host woke where they died instead of at home. The host now
+  waits for pending local and remote night death bags to land before advancing
+  morning, sends a spectating host home, and saves once after all bags are in
+  the world.
 - **Protocol 86, flares:** Overlapping flares could freeze eligible
   creatures' animations or end the slowdown early. The host now combines
   flare coverage and sends the animation slowdown to clients. The creature
   returns to its underlying movement and animation rates when the last
   flare stops affecting it. A client's copy also drops the cached slowdown
   when the creature leaves its sync range.
+- **Startup and quit log noise:** The edition probe and the missing overhaul
+  skill properties no longer use `AccessTools` for members the stock game does
+  not have, the Steam transport skips native cleanup after Steam has shut down,
+  and the torch's stand-up clip uses the idle flame position without logging a
+  missing emitter clip.
+
+## 0.9.7-RO — Reoccurring Nightmare v1.1g co-op parity
 - **Tank chases:** A nearby Tank could block the wrong player's item menu
   or examination. Clients now use the host's chase target, and the host
   checks the requesting player when applying a shared examination or

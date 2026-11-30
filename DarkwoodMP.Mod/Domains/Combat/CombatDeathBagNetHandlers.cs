@@ -346,6 +346,9 @@ namespace DWMPHorde.Networking
                     bagInv.checkForActiveSwitches(force: true);
                 }
             }
+
+            if (_net.Role == NetworkRole.Host && _net.CurrentReceivePlayerId > 0)
+                DeathStateTracker.OnRemoteDeathBagArrived(_net.CurrentReceivePlayerId);
         }
 
         internal void HandleDeathBagLooted(DeathBagLootedMessage msg)

@@ -34,6 +34,7 @@ namespace DWMPHorde.Sync
         internal static void SendFeederState(Feeder feeder, string reason)
         {
             if (feeder == null) return;
+            if (PersonalPads.Contains(feeder.transform)) return;
             if (ModRuntime.Network == null || !ModRuntime.Network.IsConnected)
                 return;
             if (LanNetworkManager.IsApplyingRemoteState || TraverseHack.ApplyingFromNetwork)
@@ -140,6 +141,22 @@ namespace DWMPHorde.Sync
         private static void Postfix(Feeder __instance)
         {
             StationSyncHelpers.SendFeederState(__instance, "activate");
+        }
+    }
+
+    /// <summary>
+    /// Clients receive morning refills from the host because time sync skips the vanilla day-start chain.
+    /// </summary>
+    [HarmonyPatch(typeof(Feeder), "makeActive")]
+    public static class FeederMakeActivePatch
+    {
+        private static void Postfix(Feeder __instance)
+        {
+            if (__instance == null || !__instance.Active)
+                return;
+            if (!NetGuard.ConnectedHost(out _))
+                return;
+            StationSyncHelpers.SendFeederState(__instance, "refill");
         }
     }
 

@@ -132,7 +132,6 @@ namespace DWMPHorde.Networking
             LateJoinStep(playerId, "timeSync", () => SendTimeSyncTo(playerId));
             LateJoinStep(playerId, "morningEffect", () => SendMorningEffectTo(playerId));
             LateJoinStep(playerId, "sawStates", () => StationHandlers.SendSawStatesTo(playerId));
-            LateJoinStep(playerId, "feederStates", () => StationHandlers.SendFeederStatesTo(playerId));
             LateJoinStep(playerId, "lureStates", () => StationHandlers.SendLureStatesTo(playerId));
             LateJoinStep(playerId, "chainStates", () => ChainHandlers.SendChainStatesTo(playerId));
             LateJoinStep(playerId, "shadowArmor", () => ShadowArmorHandlers.SendShadowArmorStatesTo(playerId));
@@ -238,6 +237,8 @@ namespace DWMPHorde.Networking
                             break;
                         case 2:
                             LockHandlers.SendConstructedSitesTo(playerId);
+                            // Repair can fill the well during apply. Send the host's water level after it.
+                            StationHandlers.SendFeederStatesTo(playerId);
                             break;
                         // Locks/interactives: one FindObjectsOfType call per frame.
                         case 3:

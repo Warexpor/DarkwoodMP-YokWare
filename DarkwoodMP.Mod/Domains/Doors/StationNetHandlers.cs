@@ -265,47 +265,47 @@ namespace DWMPHorde.Networking
 
         internal void HandleFeederState(FeederStateMessage msg)
         {
-            ApplyFeederState(msg, queueIfMissing: true);
-        }
-
-        internal void ApplyFeederState(FeederStateMessage msg, bool queueIfMissing)
-        {
-            Vector3 pos = new Vector3(msg.PosX, msg.PosY, msg.PosZ);
-            Feeder feeder = WorldQueryHelper.FindNearest<Feeder>(pos, 2f);
-            if (feeder == null)
+            // Only the host can refill a shared well. Client messages report a drink.
+            if (_net.Role == NetworkRole.Host && msg.Active)
             {
-                if (queueIfMissing)
-                {
-                    for (int i = _pendingFeederStates.Count - 1; i >= 0; i--)
-                    {
-                        var p = _pendingFeederStates[i];
-                        if (Mathf.Abs(p.PosX - msg.PosX) < 0.5f &&
-                            Mathf.Abs(p.PosZ - msg.PosZ) < 0.5f)
-                            _pendingFeederStates.RemoveAt(i);
-                    }
-                    if (_pendingFeederStates.Count >= MaxPendingStationStates)
-                        _pendingFeederStates.RemoveAt(0);
-                    _pendingFeederStates.Add(msg);
-                    ModRuntime.LegacyInfo($"[FeederSync] queued (feeder not loaded) at {pos}");
-                }
+                _net.SuppressRelay();
                 return;
             }
 
-            // Only share inactive flip (buff is personal). Remote apply must not re-broadcast.
-            if (!msg.Active && feeder.Active)
+            for (int i = _pendingFeederStates.Count - 1; i >= 0; i--)
             {
-                using (new NetworkApplyGuard())
-                {
-                    try { feeder.makeInactive(); }
-                    catch (System.Exception ex)
-                    {
-                        ModRuntime.Log?.LogWarning("[FeederSync] makeInactive: " + ex.Message);
-                    }
-                }
-                if (_net.Role == NetworkRole.Host && InstalledGame.NightmareCoopEnabled)
-                    Patches.NightmareFeederClickPatch.TryHostAmbush(_net, _net.CurrentReceivePlayerId, feeder);
-                ModRuntime.LegacyInfo($"[FeederSync] applied inactive at {pos}");
+                FeederStateMessage pending = _pendingFeederStates[i];
+                if (Mathf.Abs(pending.PosX - msg.PosX) < 0.5f &&
+                    Mathf.Abs(pending.PosZ - msg.PosZ) < 0.5f)
+                    _pendingFeederStates.RemoveAt(i);
             }
+
+            if (TryApplyFeederState(msg, _net.CurrentReceivePlayerId)) return;
+            if (_pendingFeederStates.Count >= MaxPendingStationStates)
+                _pendingFeederStates.RemoveAt(0);
+            _pendingFeederStates.Add(msg);
+        }
+
+        private bool TryApplyFeederState(FeederStateMessage msg, int actorId)
+        {
+            Vector3 pos = new Vector3(msg.PosX, msg.PosY, msg.PosZ);
+            Feeder feeder = WorldQueryHelper.FindNearest<Feeder>(pos, 2f);
+            // Vanilla ignores makeActive until construction has enabled the well.
+            if (feeder == null || (msg.Active && !feeder.isEnabled)) return false;
+            if (feeder.Active == msg.Active) return true;
+
+            using (new NetworkApplyGuard())
+            {
+                if (msg.Active)
+                    feeder.makeActive();
+                else
+                    feeder.makeInactive();
+            }
+
+            if (!msg.Active && actorId > 0 && _net.Role == NetworkRole.Host && InstalledGame.NightmareCoopEnabled)
+                Patches.NightmareFeederClickPatch.TryHostAmbush(_net, actorId, feeder);
+            ModRuntime.LegacyInfo($"[FeederSync] applied Active={feeder.Active} at {pos}");
+            return true;
         }
 
         internal void TryFlushPendingFeederStates()
@@ -316,11 +316,8 @@ namespace DWMPHorde.Networking
             _nextPendingFeederFlushTime = now + PendingStationFlushInterval;
             for (int i = _pendingFeederStates.Count - 1; i >= 0; i--)
             {
-                var msg = _pendingFeederStates[i];
-                Vector3 pos = new Vector3(msg.PosX, msg.PosY, msg.PosZ);
-                if (WorldQueryHelper.FindNearest<Feeder>(pos, 2f) == null) continue;
-                _pendingFeederStates.RemoveAt(i);
-                ApplyFeederState(msg, queueIfMissing: false);
+                if (TryApplyFeederState(_pendingFeederStates[i], actorId: -1))
+                    _pendingFeederStates.RemoveAt(i);
             }
         }
 
