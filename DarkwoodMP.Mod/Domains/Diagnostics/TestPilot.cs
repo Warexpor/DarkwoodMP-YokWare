@@ -987,6 +987,26 @@ namespace DWMPHorde.Sync
                     Out("  used " + best.name + "@" + Pos(best.transform.position) + " -> " + r);
                     return;
                 }
+                case "open":
+                {
+                    // "open <name>": stand two units beside the nearest active container and open it (reach tests).
+                    Item best = null;
+                    float bestD = float.MaxValue;
+                    foreach (Item it in Resources.FindObjectsOfTypeAll<Item>())
+                    {
+                        if (it == null || !it.gameObject.activeInHierarchy || !it.gameObject.scene.IsValid()
+                            || it.name.IndexOf(a[1], StringComparison.OrdinalIgnoreCase) < 0)
+                            continue;
+                        float dd = Flat(p.transform.position, it.transform.position);
+                        if (dd < bestD) { bestD = dd; best = it; }
+                    }
+                    if (best == null) { Out("  nothing to open named like " + a[1]); return; }
+                    p.teleportTo(best.transform.position + new Vector3(2f, 0f, 0f), p.transform.rotation);
+                    p.selectedObject = best.transform;
+                    bool r = best.activate();
+                    Out("  opened " + best.name + "@" + Pos(best.transform.position) + " -> " + r);
+                    return;
+                }
                 case "hit":
                 {
                     // "hit <name> [damage] [here]": hit the nearest named creature.
@@ -1105,6 +1125,29 @@ namespace DWMPHorde.Sync
                         + " jumping=" + c.jumping + " immob=" + c.immobilised + " sleep=" + c.sleeping
                         + " waking=" + c.wakingUp + " spawning=" + c.spawning + " customAni=" + c.playingCustomAni
                         + " beh=" + c.behaviour + " hp=" + Mathf.RoundToInt(c.health));
+                    return;
+                }
+                case "flare":
+                {
+                    // "flare [radius]": nearby creatures' host flare slowdown and movement cap.
+                    int count = CharacterTracker.CopyAll(out Character[] creatures);
+                    float radius = a.Length > 1 ? F(a[1]) : 300f;
+                    int shown = 0;
+                    for (int i = 0; i < count && shown < 20; i++)
+                    {
+                        Character creature = creatures[i];
+                        if (creature == null || !creature.alive || creature.gameObject == p.gameObject
+                            || creature.GetComponent<RemotePlayerProxy>() != null)
+                            continue;
+                        float d = Flat(p.transform.position, creature.transform.position);
+                        if (d > radius)
+                            continue;
+                        Out("  " + creature.name + " d=" + d.ToString("0.0", CultureInfo.InvariantCulture)
+                            + " slowed=" + Patches.NightmareFlareEffects.AnimationSlowed(creature, creature.animator)
+                            + " move=" + Patches.NightmareFlareEffects.MovementModifier(creature).ToString("0.00", CultureInfo.InvariantCulture));
+                        shown++;
+                    }
+                    Out("  " + shown + " creature(s) within " + radius.ToString("0", CultureInfo.InvariantCulture));
                     return;
                 }
                 case "skill":
