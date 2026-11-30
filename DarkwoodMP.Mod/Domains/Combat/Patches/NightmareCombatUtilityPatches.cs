@@ -212,52 +212,6 @@ namespace DWMPHorde.Patches
     }
 
     /// <summary>
-    /// COMBAT-07: Prevents clients from running RN's per-frame Flare.Update speedModifier
-    /// and ClipFps slowdown on host-synced enemies; on host, tracks each character's base
-    /// ClipFps so flare slow is non-compounding (0.75x) and restores cleanly on exit/death.
-    /// </summary>
-    [HarmonyPatch(typeof(Flare), "Update")]
-    internal static class NightmareClientFlareSlowdownGuardPatch
-    {
-        private sealed class BaseFpsBox { public float BaseFps; }
-        private static readonly ConditionalWeakTable<Character, BaseFpsBox> BaseFpsByChar = new(); // process-scoped: weak character keys
-
-        private static bool Prepare() => InstalledGame.NightmareCoopEnabled;
-
-        private static bool Prefix() => !ClientWorldHelper.IsClient;
-
-        private static void Postfix(Flare __instance)
-        {
-            if (__instance == null || !NetGuard.ConnectedHost(out _))
-                return;
-            Vector3 pos = __instance.transform.position;
-            Character[] all;
-            int count = Sync.CharacterTracker.CopyAll(out all);
-            for (int i = 0; i < count; i++)
-            {
-                Character c = all[i];
-                if (c == null || c.animator == null || c.animator.CurrentClip == null)
-                    continue;
-                float dist = Core.trueDistance(pos, c.transform.position);
-                if (dist <= 360f && c.alive)
-                {
-                    if (!BaseFpsByChar.TryGetValue(c, out BaseFpsBox box))
-                    {
-                        box = new BaseFpsBox { BaseFps = c.animator.ClipFps > 0f ? c.animator.ClipFps : c.animator.CurrentClip.fps };
-                        BaseFpsByChar.Add(c, box);
-                    }
-                    c.animator.ClipFps = box.BaseFps * 0.75f;
-                }
-                else if (BaseFpsByChar.TryGetValue(c, out BaseFpsBox box))
-                {
-                    c.animator.ClipFps = box.BaseFps;
-                    BaseFpsByChar.Remove(c);
-                }
-            }
-        }
-    }
-
-    /// <summary>
     /// The host resolves the homemade flamethrower's persistent impact, including remote shots
     /// that hit the ground before encountering a creature.
     /// </summary>

@@ -75,20 +75,6 @@ namespace DWMPHorde.Patches
                 || (bag.TryGetValue("gasmask", out int mask) && mask > 0);
         }
 
-        internal static bool LocalTankChasingBlocked()
-        {
-            if (!InstalledGame.NightmareCoopEnabled || Player.Instance == null
-                || Player.Instance.charactersAttackingMe == null || Core.currentProfile?.chapter != 2)
-                return false;
-            for (int i = 0; i < Player.Instance.charactersAttackingMe.Count; i++)
-            {
-                Character c = Player.Instance.charactersAttackingMe[i];
-                if (c != null && c.gameObject.name == "Tank" && c.alive && c.behaviour == Character.Behaviour.chasingTarget)
-                    return true;
-            }
-            return false;
-        }
-
         internal static void SendGateMessageToPeer(LanNetworkManager net, int playerId, string reasonCode)
         {
             if (net == null || playerId <= 0 || string.IsNullOrEmpty(reasonCode))
@@ -110,6 +96,8 @@ namespace DWMPHorde.Patches
 
         internal static string LocalizedMessage(string reasonCode)
         {
+            if (reasonCode == NightmareTankChaseGate.Reason)
+                return NightmareTankChaseGate.TooDangerousMessage();
             LanguageCode lang = Language.CurrentLanguage();
             if (reasonCode == ReasonChurchForce)
             {
@@ -157,7 +145,18 @@ namespace DWMPHorde.Patches
             var code = new List<CodeInstruction>(instructions);
             var opEquality = AccessTools.Method(typeof(string), "op_Equality", new[] { typeof(string), typeof(string) });
             var filter = AccessTools.Method(typeof(NightmareExaminableGatePatch), nameof(ShouldRunLocalRadioTowerGate));
+            var attackers = AccessTools.Field(typeof(Player), nameof(Player.charactersAttackingMe));
+            var readAttackers = AccessTools.Method(typeof(NightmareExaminableGatePatch), nameof(LocalAttackers));
             int patched = 0;
+            int reads = 0;
+            foreach (var op in code)
+            {
+                if (!op.LoadsField(attackers))
+                    continue;
+                op.opcode = OpCodes.Call;
+                op.operand = readAttackers;
+                reads++;
+            }
             for (int i = 1; i < code.Count; i++)
             {
                 if (Equals(code[i - 1].operand, "sub_radioTower") && code[i].Calls(opEquality))
@@ -167,10 +166,14 @@ namespace DWMPHorde.Patches
                     break;
                 }
             }
-            if (patched != 1)
-                throw new InvalidOperationException("Nightmare Examinable.examine Radio Tower gate changed");
+            if (patched != 1 || reads == 0)
+                throw new InvalidOperationException("Nightmare Examinable.examine interaction gates changed");
             return code;
         }
+
+        // The host validates the requesting player's chase before replaying their examine.
+        private static List<Character> LocalAttackers(Player player)
+            => HostApplyGuard.Active && GeFireActorContext.PeekOr(0) > 0 ? null : player.charactersAttackingMe;
 
         private static bool ShouldRunLocalRadioTowerGate(bool locationMatched)
         {

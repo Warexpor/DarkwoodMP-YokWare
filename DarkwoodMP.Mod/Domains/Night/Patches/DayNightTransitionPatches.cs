@@ -92,6 +92,10 @@ namespace DWMPHorde.Patches
     {
         private static void Postfix()
         {
+            // The all-dead resolve keeps skippedDay set past skipDay: startDay can run on a
+            // later frame, and only now has it decided whether to schedule its own Save.
+            if (DeathStateTracker.ConsumeSkippedDayClear() && Player.Instance != null)
+                Player.Instance.skippedDay = false;
             FlushHostTime("startDay");
         }
 

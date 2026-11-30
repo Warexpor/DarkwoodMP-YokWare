@@ -226,7 +226,7 @@ namespace DWMPHorde.Networking
         /// </summary>
         [HostOnly] ContainerTakeDenied = 115,
         /// <summary>
-        /// Either peer: feeder used, with its absolute inactive state.
+        /// Either peer: feeder used (inactive) or the host's new-day refill (active).
         /// </summary>
         [Forwardable] FeederState = 116,
         /// <summary>
@@ -535,7 +535,7 @@ namespace DWMPHorde.Networking
         [HostOnly] NightmareFloorFire = 182,
         /// <summary>Host-authored regional fixture, spawn, removal or initialization marker.</summary>
         [HostOnly] NightmareLocationMutation = 183,
-        /// <summary>The host's collision result for a Nightmare projectile.</summary>
+        /// <summary>The host's Nightmare landing result or vanilla recoverable projectile removal.</summary>
         [HostOnly] ThrowableLand = 184,
         /// <summary>Host commit and receipt for a Nightmare workbench perk craft.</summary>
         WorkbenchCraft = 185,

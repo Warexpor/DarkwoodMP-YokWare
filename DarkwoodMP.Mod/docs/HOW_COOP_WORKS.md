@@ -556,7 +556,8 @@ reinstall), so a returning player is not taken for a new one.
   the morning stays frozen. A morning still held at dusk ends then. The trader restocks only when nobody is trading with it.
 - **Generators:** fuel is host-owned. A client's switch or refuel is a request. The
   Electrician skill applies at the best rate any player has (in Reoccurring
-  Nightmare co-op, scoped to living players at that generator's hideout).
+  Nightmare co-op, scoped to living players at that generator's hideout). The
+  host sends fuel changes for tracked generators regardless of player distance.
 - **Village nights (co-op only).** Vanilla never needed this: friendly villagers go
   home between the "night is coming" warning and morning. They leave only while
   nobody sees them, and all come back at once at daybreak, seen or not (the daybreak
@@ -573,7 +574,9 @@ reinstall), so a returning player is not taken for a new one.
 
 The player drops their bag where they died (a shared death bag anyone can loot, with
 a map marker if it is inside a location), loses a life on Hard, and respawns at
-their own home oven after vanilla's death sequence. The host clears enemies, traps
+their own home oven after vanilla's death sequence. The dying player's machine
+sends the bag to the host, which spawns the same bag for everyone, so a client's
+bag is not a local-only object. The host clears enemies, traps
 and infection from that player's home first (the dying player tells it where that is). Vanilla's "respawn every enemy" step runs only
 when nobody is left alive, so one player's death does not reset the others' fights.
 
@@ -608,7 +611,9 @@ night for players who are still alive, so in co-op:
   slot active. The party-wipe outcome records defeat when the run ends.
 - **If everyone dies,** the host resolves one shared morning (day skip and save),
   with no morning reward. If the last living player disconnects, the same happens
-  instead of everyone spectating forever.
+  instead of everyone spectating forever. The day-start save vanilla would schedule
+  a frame later is held until the day edge has read the skip, so the shared morning
+  writes the world once.
 - **Leaving does not undo a night death.** A player who died, quit and joins again the
   same night is down again until morning (the host knows them by their Steam id or
   install key), spectating, seen dead by the others and counted for the all-dead
@@ -710,7 +715,10 @@ explosions, night shadows, traps and fire.
 Every spawner runs on the host only: character spawn points, random objects, world
 generation, bird areas, the porter, night monsters, trader stock rolls. A
 replayed story event on a client skips its spawn steps, so a client never creates a
-second copy of anything.
+second copy of anything. A porter delivery is one package per machine: the host
+moves the source hideout's stash into it, clients mirror the package and read its
+contents from the host when they open it, and the next delivery removes the
+emptied package left at the pad.
 
 ### Random encounters for every player
 
@@ -1071,10 +1079,19 @@ party events.
   lantern, flashlight and torch light are visible on their stand-in.
 - **Physics props** are sent 10 times a second from the host. Dragging a body is
   owned by the dragger's machine and replayed smoothly for everyone else.
+- **Recoverable throws** carry an ID. If a thrown knife leaves the world on the
+  host, peers remove that same throw even if their copy landed elsewhere. A copy
+  that stuck into other geometry is settled at the host's resting place, so the
+  item is pickable at the same spot on every machine. A knife that sticks to a wall
+  or the ground is saved as a root item rather than under a parent with no saved
+  identity, so loading the world does not log a missing `uniqueIdDict` entry.
 - **Traps** are registered and saved by the host. Only the host springs traps on
   enemies.
 - **Chains, shadow armor and burning world objects** each have their own host
   state that late joiners receive.
+- **The hideout well** is shared. Either player can repair it, and one drink
+  empties it for the whole party. The host sends each morning's refill. Players
+  joining mid-day receive the repair and then the current water level.
 - **Cosmetic randomness looks the same everywhere.** Sprite tints, flips, rotations
   and heights (`SpriteRandomizer`), random animation clips, start frames and replay
   delays (`AnimationPlay`), parallax drift and vine rotations are rolled by every
@@ -1261,6 +1278,24 @@ landing result for water effects, explosions, impact rewards and recovery.
 The host publishes persistent landing objects and grounded recoverables to
 late joiners. Player state carries worn Shadow Armor health and gear flags.
 Bullet impacts carry their effect scale.
+
+The host combines overlapping flares using the overhaul's creature and
+range checks. Eligible creatures keep their slowdown while any flare still
+reaches them. Clients play the host's slowdown at the matching point in
+the creature's animation. The flare leaves the creature's underlying speed
+and animation settings intact, so those rates resume when coverage ends.
+Clients discard the cached rate when the creature leaves sync range and
+use the host's current rate when the creature returns.
+
+The host shares which players a Tank is chasing. The item menu and Chapter 2
+examination warnings follow that player's chase. The host checks the
+requesting player again before applying a shared examination or first-open
+container request.
+
+Trapped wardrobe timers run on the host. A living player within the
+overhaul's 400-unit flat radius can trigger the ambush in their area. The
+Chomper starts by pursuing that player if they are still in the area when
+it breaks out. Clients receive the creature and furniture damage from the host.
 
 Reoccurring Nightmare co-op still requires the playtest opt-in. The coverage
 plan tracks campaign, third-player and platform verification.

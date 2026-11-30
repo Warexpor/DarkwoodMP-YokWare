@@ -273,10 +273,8 @@ namespace DWMPHorde.Patches
                 || !ContainerLootNetHandlers.TryHostValidateContainerTake(inv, msg, out _))
                 return;
 
-            Vector3 at = actor.transform.position;
-            Collider collider = inv.GetComponent<Collider>();
-            Vector3 nearest = collider != null ? collider.ClosestPoint(at) : inv.transform.position;
-            if (Vector3.Distance(at, nearest) > NightmareContainerOpenPatch.SelectableDistance(Player.Instance))
+            if (!NightmareContainerOpenPatch.IsWithinInteractReach(
+                actor.transform, inv, Player.Instance, NightmareContainerOpenPatch.RemoteProxyReachLagMargin))
                 return;
 
             InvItemClass item = inv.slots[msg.SlotIndex].invItem;

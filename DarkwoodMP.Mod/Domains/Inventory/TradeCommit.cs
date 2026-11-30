@@ -157,6 +157,11 @@ namespace DWMPHorde.Patches
             bool sharedRep = !ReputationSyncUtil.IsPerPlayerReputationNpcName(msg.NpcName);
             Flags flags = Singleton<Flags>.Instance;
             Flags.NPCState standing = sharedRep && flags != null ? flags.getNPCState(msg.NpcName) : null;
+            if (sharedRep && flags != null && standing == null && !string.IsNullOrEmpty(msg.NpcName))
+            {
+                standing = new Flags.NPCState { name = msg.NpcName, reputation = 0, wantsToTalk = true };
+                flags.npcStates.Add(standing);
+            }
             int authoritativeRepDelta = msg.RepDelta;
             if (why == null && nightmare && standing != null && stock != null && reserved != null && salePlan != null)
             {
@@ -331,8 +336,12 @@ namespace DWMPHorde.Patches
             int boughtVal = 0;
             int soldVal = 0;
             DialogueWindow dw = Singleton<UI>.Instance?.dialogueWindow;
+            Player localPlayer = Player.Instance;
+            Inventory sellInventory = dw?.exchangePlayer ?? localPlayer?.Inventory;
             NPC prevNpc = dw != null ? dw.npc : null;
+            bool prevInDialogue = localPlayer != null && localPlayer.inDialogue;
             if (dw != null) dw.npc = npc;
+            if (localPlayer != null) localPlayer.inDialogue = true;
             try
             {
                 for (int i = 0; i < bought.Length; i++)
@@ -346,12 +355,25 @@ namespace DWMPHorde.Patches
                 {
                     SalePlacement sale = sales[i];
                     if (sale == null || InvItemClass.isNull(sale.Item) || sale.Amount <= 0) continue;
-                    soldVal += sale.Item.getSellValue() * sale.Amount;
+                    InvSlot slot = sale.Item.slot;
+                    Inventory prevInv = slot != null ? slot.inventory : null;
+                    if (slot != null && prevInv == null)
+                        slot.inventory = sellInventory;
+                    try
+                    {
+                        soldVal += sale.Item.getSellValue() * sale.Amount;
+                    }
+                    finally
+                    {
+                        if (slot != null && prevInv == null)
+                            slot.inventory = null;
+                    }
                 }
             }
             finally
             {
                 if (dw != null) dw.npc = prevNpc;
+                if (localPlayer != null) localPlayer.inDialogue = prevInDialogue;
             }
             return soldVal - boughtVal;
         }

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using DWMPHorde.Networking;
 using DWMPHorde.Sync;
 using HarmonyLib;
+using LiteNetLib;
 using UnityEngine;
 
 namespace DWMPHorde.Patches
@@ -10,9 +11,9 @@ namespace DWMPHorde.Patches
     /// <summary>
     /// Host combat ThrownItem that leaves the world (stick-into-char, water) must clear peer FX
     /// copies (an item that destroys itself on landing does that on every copy by itself).
-    /// Those copies are MuteThrownCombat visualOnly / client-own
-    /// throws — still pickable via getDroppedItem — and DestroyObjectByPos cannot find the
-    /// host knife once it is already inside a Character inventory (dual grant).
+    /// Client copies can land on different geometry and rest away from the host's copy. Use
+    /// the throw's identity to remove the matching recoverable projectile when it has left the
+    /// shared world, and to settle it at the host's resting place when it stuck instead.
     /// </summary>
     [HarmonyPatch(typeof(ThrownItem), "onCollide", typeof(Collider), typeof(Vector3))]
     public static class ThrownItemCombatDespawnSyncPatch
@@ -100,10 +101,35 @@ namespace DWMPHorde.Patches
             int id = __state.InstanceId;
             Tracked.Remove(id);
             bool destroyQueued = DestroyQueued.Remove(id);
-            // No destroy request = still in the world (ground / wall stick): peer FX claim +
-            // DestroyObjectByPos handle it, nothing to announce.
-            if (__exception != null || !destroyQueued || __state.SelfDestroying)
+            if (__exception != null)
                 return;
+
+            bool tracked = __instance.TryGetComponent(out NightmareThrowableFlight flight) && flight.Id != 0;
+            if (!destroyQueued || __state.SelfDestroying)
+            {
+                // Still in the world. A recoverable throw that stuck into the ground or a wall
+                // can rest at a different spot on a peer's copy (its physics met other geometry),
+                // leaving a ghost pickup the host does not have. Send the host's resting place.
+                if (!tracked || !__instance.stickOnCollide)
+                    return;
+                Rigidbody stuckBody = __instance.GetComponent<Rigidbody>();
+                if (stuckBody == null || !stuckBody.isKinematic)
+                    return;
+                if (!NetGuard.ConnectedHost(out var stuckNet))
+                    return;
+
+                Vector3 rest = __instance.transform.position;
+                var landed = new ThrowableLandMessage
+                {
+                    ThrowId = flight.Id, OwnerId = flight.Owner, Destroyed = false, Stick = true,
+                    X = rest.x, Y = rest.y, Z = rest.z, Yaw = __instance.transform.eulerAngles.y,
+                    BurnRadius = __instance.burnRadius
+                };
+                stuckNet.SendToAll(NetMessageType.ThrowableLand, landed.Serialize, DeliveryMethod.ReliableOrdered);
+                if (ModRuntime.VerboseLogging)
+                    ModRuntime.LegacyInfo($"[ThrownLand] host stuck {__state.ObjectName} owner={flight.Owner} id={flight.Id} at {rest}");
+                return;
+            }
 
             if (!NetGuard.ConnectedHost(out var net))
                 return;
@@ -112,6 +138,18 @@ namespace DWMPHorde.Patches
 
             WorldPhysicsSyncService.TryConsumeWorldPickup(
                 __state.Pos.x, __state.Pos.y, __state.Pos.z, __state.ObjectName);
+
+            if (tracked)
+            {
+                var removal = new ThrowableLandMessage
+                {
+                    ThrowId = flight.Id, OwnerId = flight.Owner, Destroyed = true,
+                    X = __state.Pos.x, Y = __state.Pos.y, Z = __state.Pos.z
+                };
+                net.SendToAll(NetMessageType.ThrowableLand, removal.Serialize, DeliveryMethod.ReliableOrdered);
+                ModRuntime.LegacyInfo($"[ThrownDespawn] host removed {__state.ObjectName} owner={flight.Owner} id={flight.Id}");
+                return;
+            }
 
             net.SendWorldObjectRemoved(new WorldObjectRemovedMessage
             {

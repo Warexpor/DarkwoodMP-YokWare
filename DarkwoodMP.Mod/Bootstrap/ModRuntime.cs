@@ -334,6 +334,7 @@ namespace DWMPHorde
             NetworkResetRegistry.Register(WorkbenchUndo.Reset);
             NetworkResetRegistry.Register(TraderRestockDefer.Reset);
             NetworkResetRegistry.Register(CombatMusicSync.Reset);
+            NetworkResetRegistry.Register(NightmareTankChaseGate.Reset);
             NetworkResetRegistry.Register(TrapLedger.Reset);
             NetworkResetRegistry.Register(SightViewers.Reset);
             NetworkResetRegistry.Register(ClientOwnTrapTriggers.Reset);
@@ -342,6 +343,7 @@ namespace DWMPHorde
             NetworkResetRegistry.Register(NightmareContainerOpenPatch.Reset);
             NetworkResetRegistry.Register(NightmareSharedToolPatch.Reset);
             NetworkResetRegistry.Register(NightmareThrowableLandingPatch.Reset);
+            NetworkResetRegistry.Register(NightmareFlareEffects.Reset);
             NetworkResetRegistry.Register(NightmareWorkbenchCraftPatch.Reset);
             NetworkResetRegistry.Register(EpilogueNetHandlers.EpilogueCredits.Reset);
             // A host lost mid-share must not leave the client black and locked.

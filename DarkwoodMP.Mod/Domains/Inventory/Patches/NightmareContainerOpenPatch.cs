@@ -16,6 +16,8 @@ namespace DWMPHorde.Patches
     {
         internal const string MessagePrefix = "NightmareContainer:";
         private const float OpenReplyWindow = 8f;
+        /// <summary>Extra XZ reach slack on host checks for remote proxy interpolation lag.</summary>
+        internal const float RemoteProxyReachLagMargin = 45f;
         internal static readonly AccessTools.FieldRef<Item, Inventory> Contents =
             AccessTools.FieldRefAccess<Item, Inventory>("inventory");
         internal static readonly AccessTools.FieldRef<Player, float> SelectableDistance =
@@ -35,16 +37,64 @@ namespace DWMPHorde.Patches
             _requestedAt = 0f;
         }
 
+        internal static bool TryGetPending(int id, out Inventory inv)
+        {
+            if (id > 0 && _requestId == id && _pending != null)
+            {
+                inv = _pending;
+                return true;
+            }
+            inv = null;
+            return false;
+        }
+
+        /// <summary>
+        /// 2D XZ distance from <paramref name="actor"/> to the nearest enabled collider bounds
+        /// (including child colliders) on <paramref name="target"/>, matching Darkwood's top-down
+        /// interact geometry without failing on large containers or non-convex MeshColliders.
+        /// </summary>
+        internal static float InteractDistanceXZ(Transform actor, Component target)
+        {
+            if (actor == null || target == null)
+                return float.MaxValue;
+            Vector3 at = actor.position;
+            float best = Core.trueDistance(at, target.transform.position);
+            Collider[] colliders = target.GetComponentsInChildren<Collider>(includeInactive: false);
+            for (int i = 0; i < colliders.Length; i++)
+            {
+                Collider col = colliders[i];
+                if (col == null || !col.enabled)
+                    continue;
+                Vector3 nearest = col.bounds.ClosestPoint(at);
+                float d = Core.trueDistance(at, nearest);
+                if (d < best)
+                    best = d;
+            }
+            return best;
+        }
+
+        internal static bool IsWithinInteractReach(Transform actor, Component target, Player local, float extraMargin = 0f)
+        {
+            if (actor == null || target == null || local == null)
+                return false;
+            return InteractDistanceXZ(actor, target) <= SelectableDistance(local) + extraMargin;
+        }
+
         [HarmonyPriority(Priority.First)]
         private static bool Prefix(Item __instance)
         {
             LanNetworkManager net = ModRuntime.Network;
-            if (net?.Role != NetworkRole.Client || __instance.searched || Blocked(__instance)
-                || NightmareRadioTowerGate.LocalTankChasingBlocked()
-                || PersonalPads.Contains(__instance.transform))
+            if (net?.Role != NetworkRole.Client || PersonalPads.Contains(__instance.transform))
                 return true;
             Inventory inv = Contents(__instance);
             if (inv == null || (inv.invType != Inventory.InvType.itemInv && inv.invType != Inventory.InvType.deathDrop))
+                return true;
+            if (Core.currentProfile?.chapter == 2 && NightmareTankChaseGate.LocalChasedByTank(__instance.transform))
+            {
+                NightmareTankChaseGate.ShowTooDangerous();
+                return false;
+            }
+            if (__instance.searched || Blocked(__instance))
                 return true;
             if (!net.IsConnected)
                 return false;
@@ -79,14 +129,21 @@ namespace DWMPHorde.Patches
             if (item == null || actor == null || local == null || !net.IsPeerReadyForGameplay(playerId)
                 || actor.CachedCharBase?.alive != true || Blocked(item) || PersonalPads.Contains(item.transform)
                 || NightmareWorldPad.ScopeOf(actor.transform) != NightmareWorldPad.ScopeOf(item.transform))
+            {
+                ModRuntime.LegacyInfo($"[Container] Nightmare first-open denied for p{playerId} on '{inv.name}' (blocked/scope/state)");
                 return false;
-            Collider collider = item.GetComponent<Collider>();
-            Vector3 at = actor.transform.position;
-            Vector3 nearest = collider != null ? collider.ClosestPoint(at) : item.transform.position;
-            if (Vector3.Distance(at, nearest) > SelectableDistance(local))
+            }
+            float dist = InteractDistanceXZ(actor.transform, item);
+            if (dist > SelectableDistance(local) + RemoteProxyReachLagMargin)
+            {
+                ModRuntime.LegacyInfo($"[Container] Nightmare first-open denied for p{playerId} on '{inv.name}' (dist={dist:F1} > {SelectableDistance(local) + RemoteProxyReachLagMargin:F1})");
                 return false;
+            }
             if (IsTankChasingActor(actor))
+            {
+                NightmareRadioTowerGate.SendGateMessageToPeer(net, playerId, NightmareTankChaseGate.Reason);
                 return false;
+            }
             if (item.searched)
                 return true;
 
@@ -104,20 +161,8 @@ namespace DWMPHorde.Patches
         }
 
         internal static bool IsTankChasingActor(RemotePlayerProxy actor)
-        {
-            if (actor == null || Core.currentProfile == null || Core.currentProfile.chapter != 2)
-                return false;
-            Character[] chars = WorldQueryHelper.GetCachedSceneComponents<Character>();
-            for (int i = 0; i < chars.Length; i++)
-            {
-                Character c = chars[i];
-                if (c != null && c.alive && c.gameObject.name == "Tank"
-                    && c.behaviour == Character.Behaviour.chasingTarget
-                    && c.target == actor.transform)
-                    return true;
-            }
-            return false;
-        }
+            => actor != null && Core.currentProfile?.chapter == 2 && NetGuard.Host(out var net)
+                && NightmareTankChaseGate.IsPeerChased(net, actor.PlayerId);
 
         internal static void FinishClientOpen(int id, Inventory inv, bool allowed)
         {
@@ -129,8 +174,11 @@ namespace DWMPHorde.Patches
             if (!allowed || Core.loadingGame || Core.forbidInputs || GameScreen.InPauseMenu
                 || Player.Instance == null || !Player.Instance.alive || pending.open
                 || Time.unscaledTime - _requestedAt > OpenReplyWindow
-                || Core.trueDistance(Player.Instance.transform, pending.transform) > SelectableDistance(Player.Instance))
+                || !IsWithinInteractReach(Player.Instance.transform, pending, Player.Instance))
+            {
+                ModRuntime.LegacyInfo($"[Container] Nightmare FinishClientOpen skipped for '{pending.name}' allowed={allowed} open={pending.open}");
                 return;
+            }
 
             Player.Instance.initiateOpenCloseInventory(pending);
             pending.RefreshingItems = true;

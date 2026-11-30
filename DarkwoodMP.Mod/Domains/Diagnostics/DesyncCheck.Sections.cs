@@ -568,7 +568,16 @@ namespace DWMPHorde.Sync
         private static bool SameContainer(string key, string host, string client)
         {
             if (host == null || client == null)
-                return OnlyInEdge(host ?? client, ContainerRadius);
+            {
+                string present = host ?? client;
+                // A container both sides agree is empty carries nothing: one copy going away
+                // (the porter package a player has just looted deactivates with the container
+                // UI while the host's copy stays registered) is not an item split. Only a
+                // missing container that still holds items is.
+                if (present != null && present.EndsWith("|items=", StringComparison.Ordinal))
+                    return true;
+                return OnlyInEdge(present, ContainerRadius);
+            }
             var b = Fields(client);
             if (b.TryGetValue("s", out string synced) && synced != "1")
                 return true;

@@ -61,15 +61,15 @@ namespace DWMPHorde.Patches
 
         internal static void ClearPeer(int owner) => Cookoffs.Remove(owner);
 
-        internal static bool IsTracked(ThrownItem item) => item != null
+        internal static bool IsTracked(ThrownItem item) => InstalledGame.IsNightmare && item != null
             && item.TryGetComponent(out NightmareThrowableFlight flight) && flight.Id != 0;
 
         internal static bool HasLanded(GameObject go)
             => go.TryGetComponent(out NightmareThrowableFlight flight) && flight.Landed;
 
-        internal static uint TrackNew(GameObject go, int owner, bool clientCopy)
+        internal static uint TrackNew(GameObject go, int owner, bool clientCopy, bool recoverable = false)
         {
-            if (!InstalledGame.IsNightmare || go == null || !go.TryGetComponent(out ThrownItem _)
+            if ((!InstalledGame.IsNightmare && !recoverable) || go == null || !go.TryGetComponent(out ThrownItem _)
                 || PersonalPads.Contains(go.transform))
                 return 0;
             uint id = ++_nextId;
@@ -79,7 +79,7 @@ namespace DWMPHorde.Patches
 
         internal static void Track(GameObject go, int owner, uint id, bool clientCopy, bool reboundEligible = false)
         {
-            if (id == 0 || !InstalledGame.IsNightmare || go == null || !go.TryGetComponent(out ThrownItem _))
+            if (id == 0 || go == null || !go.TryGetComponent(out ThrownItem _))
                 return;
             if (!go.TryGetComponent(out NightmareThrowableFlight flight))
                 flight = go.AddComponent<NightmareThrowableFlight>();
@@ -254,7 +254,7 @@ namespace DWMPHorde.Patches
 
         internal static void Receive(ThrowableLandMessage msg)
         {
-            if (!InstalledGame.IsNightmare || !NetGuard.Connected(out var net) || net.Role != NetworkRole.Client
+            if (!NetGuard.Connected(out var net) || net.Role != NetworkRole.Client
                 || msg.ThrowId == 0 || !CombatAuthorityPolicy.IsFinitePosition(msg.X, msg.Y, msg.Z))
                 return;
             Copies.TryGetValue((msg.OwnerId, msg.ThrowId), out var copy);
@@ -262,6 +262,26 @@ namespace DWMPHorde.Patches
             var at = new Vector3(msg.X, msg.Y, msg.Z);
             if (ModRuntime.VerboseLogging)
                 ModRuntime.LegacyInfo($"[ThrowableLand] applied owner={msg.OwnerId} id={msg.ThrowId} water={msg.Water} destroyed={msg.Destroyed}");
+            if (!InstalledGame.IsNightmare)
+            {
+                if (item == null)
+                    return;
+                if (msg.Destroyed)
+                {
+                    EnemyAttackSender.Despawn(item.transform);
+                    return;
+                }
+                // The host's copy stuck into different geometry; settle this copy at the
+                // host's resting place so both machines show the same pickable item.
+                if (!msg.Stick)
+                    return;
+                item.transform.SetPositionAndRotation(at, Quaternion.Euler(90f, msg.Yaw, 0f));
+                copy.Landed = true;
+                ApplyGrounded(item, msg);
+                if (ModRuntime.VerboseLogging)
+                    ModRuntime.LegacyInfo($"[ThrowableLand] vanilla copy settled owner={msg.OwnerId} id={msg.ThrowId} at {at}");
+                return;
+            }
             var rot = Quaternion.Euler(90f, msg.Yaw, 0f);
             if (msg.Water)
             {

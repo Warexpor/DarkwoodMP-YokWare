@@ -518,6 +518,7 @@ public class MessageRoundTripTests
         var snap = new EntitySnapshotNet
         {
             Index = 12, Clip = "RotateLeft_End", ClipFrame = 3, Alive = true, HealthPct = 80,
+            Flags = (byte)(EntitySnapshotNet.FlagFlareSlowed | EntitySnapshotNet.PackBehaviour(Character.Behaviour.walking)),
             Flags2 = EntitySnapshotNet.Flag2Animating | EntitySnapshotNet.Flag2InFlight
                 | EntitySnapshotNet.Flag2Diving | EntitySnapshotNet.Flag2PrevClip,
             PrevClip = "RotateLeft_Loop", PrevClipAgeMs = 40000
@@ -526,6 +527,8 @@ public class MessageRoundTripTests
         var back = EntitySnapshotNet.Deserialize(r);
         Assert.Equal(0, r.AvailableBytes);
         Assert.True(back.Animating);
+        Assert.True(back.FlareSlowed);
+        Assert.Equal(Character.Behaviour.walking, back.PackedBehaviour);
         Assert.True(back.InFlight);
         Assert.True(back.Diving);
         Assert.True(back.HasPrevClip);
@@ -535,10 +538,12 @@ public class MessageRoundTripTests
 
         // Without the pass-through bit nothing of it travels.
         snap.Flags2 = EntitySnapshotNet.Flag2Animating;
+        snap.Flags = 0;
         var r2 = new NetReader(Bytes(snap.Serialize));
         var plain = EntitySnapshotNet.Deserialize(r2);
         Assert.Equal(0, r2.AvailableBytes);
         Assert.False(plain.HasPrevClip);
+        Assert.False(plain.FlareSlowed);
         Assert.Null(plain.PrevClip);
     }
 

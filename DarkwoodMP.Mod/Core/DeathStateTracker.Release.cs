@@ -193,6 +193,7 @@ namespace DWMPHorde
         {
             _remoteDeathPositions.Clear();
             _remoteDiedInNightWindow.Clear();
+            _remoteDeathBagPendingUntil.Clear();
             _remotePermadeathEligible.Clear();
             RemoteNightDeathCount = 0;
             _nightParticipantIds.Clear();

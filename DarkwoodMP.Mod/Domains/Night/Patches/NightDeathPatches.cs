@@ -44,6 +44,12 @@ namespace DWMPHorde.Patches
 
             if (DeathStateTracker.AllDeadAtNight)
             {
+                if (DeathStateTracker.HasPendingDeathBags())
+                {
+                    ModRuntime.LegacyInfo("[Death] All dead at night — holding skipDay until death bags settle");
+                    DeathStateTracker.TryResolveNightMorning("host skipDay deferred for bags");
+                    return false;
+                }
                 ModRuntime.LegacyInfo("[Death] All dead at night — host allowing skipDay");
                 return true;
             }
@@ -130,7 +136,8 @@ namespace DWMPHorde.Patches
                 return IsLocalNightDeathStarting();
             if (ModRuntime.Network.Role != NetworkRole.Host)
                 return true;
-            return DeathStateTracker.PartyWipeDeclared || !DeathStateTracker.AllDeadAtNight;
+            return DeathStateTracker.PartyWipeDeclared || !DeathStateTracker.AllDeadAtNight
+                || DeathStateTracker.HasPendingDeathBags();
         }
 
         [HarmonyPriority(Priority.Last)]

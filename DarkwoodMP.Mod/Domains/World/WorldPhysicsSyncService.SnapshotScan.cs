@@ -178,39 +178,18 @@ namespace DWMPHorde.Sync
         }
 
         /// <summary>
-        /// Scans tracked generators near the host player and records any on/off or fuel changes.
+        /// Records on/off and fuel changes for the host's tracked generators.
         /// </summary>
         private static void SyncGenerators()
         {
             if (ModRuntime.Network == null || ModRuntime.Network.Role != NetworkRole.Host)
                 return;
 
-            Player local = Player.Instance;
-            if (local == null) return;
-            Vector3 center = local.transform.position;
-
-            // Also scan for generators near ALL remote proxies so they are
-            // synced even when the host player is far from any of them.
-            List<Vector3> allProxyPositions = FillProxyScanPositions();
-
             IList<Generator> allGens = ListTracker<Generator>.GetAll();
-            for (int i = 0; i < allGens.Count; i++)
+            for (int i = 0; i < allGens.Count && _generators.Count < 8; i++)
             {
                 Generator gen = allGens[i];
-                if (gen == null) continue;
-
-                float distToHost = Vector3.Distance(gen.transform.position, center);
-                bool nearAnyProxy = false;
-                foreach (Vector3 pp in allProxyPositions)
-                {
-                    if (Vector3.Distance(gen.transform.position, pp) <= _scanRadius)
-                    {
-                        nearAnyProxy = true;
-                        break;
-                    }
-                }
-                if (distToHost > _scanRadius && !nearAnyProxy) continue;
-                if (PersonalPads.Contains(gen.transform)) continue;
+                if (gen == null || PersonalPads.Contains(gen.transform)) continue;
 
                 Vector3 dp = gen.transform.position;
                 Vector3 key = new Vector3((float)Math.Round(dp.x, 1), (float)Math.Round(dp.y, 1), (float)Math.Round(dp.z, 1));
@@ -235,24 +214,21 @@ namespace DWMPHorde.Sync
                     _s.LastGeneratorOn[key] = isOn;
                     _s.LastGeneratorFuel[key] = fuel;
 
-                    if (_generators.Count < 8)
-                    {
-                        string itemType = "";
-                        Item itemComp = gen.GetComponent<Item>();
-                        if (itemComp != null && itemComp.invItem != null)
-                            itemType = itemComp.invItem.type;
+                    string itemType = "";
+                    Item itemComp = gen.GetComponent<Item>();
+                    if (itemComp != null && itemComp.invItem != null)
+                        itemType = itemComp.invItem.type;
 
-                        _generators.Add(new GeneratorState
-                        {
-                            PosX = key.x,
-                            PosY = key.y,
-                            PosZ = key.z,
-                            IsOn = isOn,
-                            Fuel = fuel,
-                            LowPower = gen.lowPower,
-                            ItemType = itemType
-                        });
-                    }
+                    _generators.Add(new GeneratorState
+                    {
+                        PosX = key.x,
+                        PosY = key.y,
+                        PosZ = key.z,
+                        IsOn = isOn,
+                        Fuel = fuel,
+                        LowPower = gen.lowPower,
+                        ItemType = itemType
+                    });
                 }
             }
         }

@@ -15,22 +15,52 @@ namespace DWMPHorde.Patches
     [HarmonyPatch(typeof(Player), "dropBody", new[] { typeof(Vector3) })]
     public static class DeathBagDropSyncPatch
     {
-        private static void Prefix(out int __state)
+        private static void Prefix(out HashSet<int> __state)
         {
-            __state = NetGuard.Connected(out _) && Core.ItemContainer != null
-                ? Core.ItemContainer.transform.childCount : -1;
+            __state = null;
+            if (!NetGuard.Connected(out _))
+                return;
+
+            // Remember the bags themselves: a death inside an outside location can remove
+            // another child of ItemContainer in the same frame, so an index/count diff misses
+            // the new bag. Snapshot both the container and the live registry: a client whose
+            // world came from a load may have no ItemContainer at all (vanilla only makes it
+            // on a fresh start), and then the bag lands at the scene root instead.
+            __state = new HashSet<int>();
+            if (Core.ItemContainer != null)
+            {
+                Transform root = Core.ItemContainer.transform;
+                for (int i = 0; i < root.childCount; i++)
+                {
+                    DeathDrop bag = root.GetChild(i).GetComponent<DeathDrop>();
+                    if (bag != null)
+                        __state.Add(bag.GetInstanceID());
+                }
+            }
+            else
+            {
+                foreach (DeathDrop bag in UnityEngine.Object.FindObjectsOfType<DeathDrop>())
+                    __state.Add(bag.GetInstanceID());
+            }
+            foreach (DeathDrop live in Players.DeathBagRegistry.Live)
+            {
+                if (live != null)
+                    __state.Add(live.GetInstanceID());
+            }
         }
 
-        private static void Postfix(Player __instance, int __state, bool __runOriginal)
+        private static void Postfix(Player __instance, HashSet<int> __state, bool __runOriginal)
         {
-            if (!__runOriginal || __state < 0 || !NetGuard.Connected(out var net)
-                || Core.ItemContainer == null || Core.ItemContainer.transform.childCount <= __state)
+            if (!__runOriginal || __state == null || !NetGuard.Connected(out var net))
                 return;
 
-            // Vanilla appends the bag to ItemContainer before filling it and creating the map marker.
-            DeathDrop deathDrop = Core.ItemContainer.transform.GetChild(__state).GetComponent<DeathDrop>();
+            // Vanilla fills the new bag and creates its map marker before dropBody returns.
+            DeathDrop deathDrop = FindNewBag(__state);
             if (deathDrop == null)
+            {
+                ModRuntime.LegacyInfo("[Death] dropBody: no new death bag found");
                 return;
+            }
 
             if (NightBodyBag.Applies())
             {
@@ -39,7 +69,12 @@ namespace DWMPHorde.Patches
                 NightBodyBag.MoveRest(__instance, deathDrop);
             }
 
-            if (LanNetworkManager.IsApplyingRemoteState || Sync.FinalDreamsceneManager.IsActive)
+            if (LanNetworkManager.IsApplyingRemoteState)
+            {
+                ModRuntime.LegacyInfo("[Death] death bag sync skipped under remote apply");
+                return;
+            }
+            if (Sync.FinalDreamsceneManager.IsActive)
                 return;
             bool inWater = __instance.inWater;
             string bagId = DeathBagNetworkId.GetOrAssignBagId(deathDrop.gameObject, inWater);
@@ -47,11 +82,47 @@ namespace DWMPHorde.Patches
             net.StartCoroutine(SendNextFrame(net, deathDrop, bagId, inWater));
         }
 
+        private static DeathDrop FindNewBag(HashSet<int> before)
+        {
+            if (Core.ItemContainer != null)
+            {
+                Transform root = Core.ItemContainer.transform;
+                for (int i = 0; i < root.childCount; i++)
+                {
+                    DeathDrop bag = root.GetChild(i).GetComponent<DeathDrop>();
+                    if (bag != null && !before.Contains(bag.GetInstanceID()))
+                        return bag;
+                }
+            }
+            // The live registry may not have the bag yet (its Start runs next frame).
+            foreach (DeathDrop live in Players.DeathBagRegistry.Live)
+            {
+                if (live != null && !before.Contains(live.GetInstanceID()))
+                    return live;
+            }
+            // Last resort, once per death: a bag parented outside ItemContainer (a client with
+            // no ItemContainer) is found by a scene scan.
+            DeathDrop[] all = UnityEngine.Object.FindObjectsOfType<DeathDrop>();
+            for (int i = 0; i < all.Length; i++)
+            {
+                if (all[i] != null && !before.Contains(all[i].GetInstanceID()))
+                    return all[i];
+            }
+            return null;
+        }
+
         private static System.Collections.IEnumerator SendNextFrame(
             LanNetworkManager net, DeathDrop deathDrop, string bagId, bool inWater)
         {
             yield return null;
-            if (net == null || !net.IsConnected || deathDrop == null || net.IsDeathBagLooted(bagId))
+            if (net == null || !net.IsConnected || deathDrop == null)
+            {
+                ModRuntime.LegacyInfo(
+                    $"[Death] death bag sync lost id={bagId} net={net != null} " +
+                    $"connected={net != null && net.IsConnected} bag={deathDrop != null}");
+                yield break;
+            }
+            if (net.IsDeathBagLooted(bagId))
                 yield break;
 
             Inventory bagInv = deathDrop.GetComponent<Inventory>();

@@ -563,6 +563,8 @@ namespace DWMPHorde.Networking
                 || c.wantToDespawn)
                 flags |= EntitySnapshotNet.FlagFleeing;
             flags = (byte)((flags & 0x0F) | EntitySnapshotNet.PackBehaviour(c.behaviour));
+            if (InstalledGame.NightmareCoopEnabled && Patches.NightmareFlareEffects.AnimationSlowed(c, anim))
+                flags |= EntitySnapshotNet.FlagFlareSlowed;
 
             byte flags2 = 0;
             if (animating) flags2 |= EntitySnapshotNet.Flag2Animating;

@@ -987,6 +987,26 @@ namespace DWMPHorde.Sync
                     Out("  used " + best.name + "@" + Pos(best.transform.position) + " -> " + r);
                     return;
                 }
+                case "open":
+                {
+                    // "open <name>": stand two units beside the nearest active container and open it (reach tests).
+                    Item best = null;
+                    float bestD = float.MaxValue;
+                    foreach (Item it in Resources.FindObjectsOfTypeAll<Item>())
+                    {
+                        if (it == null || !it.gameObject.activeInHierarchy || !it.gameObject.scene.IsValid()
+                            || it.name.IndexOf(a[1], StringComparison.OrdinalIgnoreCase) < 0)
+                            continue;
+                        float dd = Flat(p.transform.position, it.transform.position);
+                        if (dd < bestD) { bestD = dd; best = it; }
+                    }
+                    if (best == null) { Out("  nothing to open named like " + a[1]); return; }
+                    p.teleportTo(best.transform.position + new Vector3(2f, 0f, 0f), p.transform.rotation);
+                    p.selectedObject = best.transform;
+                    bool r = best.activate();
+                    Out("  opened " + best.name + "@" + Pos(best.transform.position) + " -> " + r);
+                    return;
+                }
                 case "hit":
                 {
                     // "hit <name> [damage] [here]": hit the nearest named creature.
@@ -1105,6 +1125,29 @@ namespace DWMPHorde.Sync
                         + " jumping=" + c.jumping + " immob=" + c.immobilised + " sleep=" + c.sleeping
                         + " waking=" + c.wakingUp + " spawning=" + c.spawning + " customAni=" + c.playingCustomAni
                         + " beh=" + c.behaviour + " hp=" + Mathf.RoundToInt(c.health));
+                    return;
+                }
+                case "flare":
+                {
+                    // "flare [radius]": nearby creatures' host flare slowdown and movement cap.
+                    int count = CharacterTracker.CopyAll(out Character[] creatures);
+                    float radius = a.Length > 1 ? F(a[1]) : 300f;
+                    int shown = 0;
+                    for (int i = 0; i < count && shown < 20; i++)
+                    {
+                        Character creature = creatures[i];
+                        if (creature == null || !creature.alive || creature.gameObject == p.gameObject
+                            || creature.GetComponent<RemotePlayerProxy>() != null)
+                            continue;
+                        float d = Flat(p.transform.position, creature.transform.position);
+                        if (d > radius)
+                            continue;
+                        Out("  " + creature.name + " d=" + d.ToString("0.0", CultureInfo.InvariantCulture)
+                            + " slowed=" + Patches.NightmareFlareEffects.AnimationSlowed(creature, creature.animator)
+                            + " move=" + Patches.NightmareFlareEffects.MovementModifier(creature).ToString("0.00", CultureInfo.InvariantCulture));
+                        shown++;
+                    }
+                    Out("  " + shown + " creature(s) within " + radius.ToString("0", CultureInfo.InvariantCulture));
                     return;
                 }
                 case "skill":
@@ -2167,6 +2210,88 @@ namespace DWMPHorde.Sync
                                 + " lightsPlayer=" + (l != null && l.lightsPlayer)));
                         }
                     }
+                    return;
+                }
+                case "feeder":
+                {
+                    // "feeder [click|repair]": nearest hideout well, its daily water state, a
+                    // click through Feeder.onClick or repair through vanilla construction.
+                    Feeder best = null;
+                    float bestD = float.MaxValue;
+                    foreach (Feeder f in WorldQueryHelper.GetCachedSceneComponents<Feeder>())
+                    {
+                        if (f == null) continue;
+                        float d = Flat(p.transform.position, f.transform.position);
+                        if (d < bestD) { bestD = d; best = f; }
+                    }
+                    if (best == null) { Out("  no feeder near"); return; }
+                    if (a.Length > 1 && a[1] == "click") best.onClick();
+                    if (a.Length > 1 && a[1] == "repair" && !best.isEnabled)
+                        best.GetComponent<Constructible>()?.construct(manual: false, forceOption: 0);
+                    Out($"  feeder at {Pos(best.transform.position)} active={best.Active} enabled={best.isEnabled} d={bestD:F0}");
+                    return;
+                }
+                case "bags":
+                {
+                    // "bags [radius]": death bags near, their network id and contents.
+                    float radius = a.Length > 1 ? F(a[1]) : 400f;
+                    int n = 0;
+                    foreach (DeathDrop dd in UnityEngine.Object.FindObjectsOfType<DeathDrop>(true))
+                    {
+                        if (dd == null) continue;
+                        float d = Flat(p.transform.position, dd.transform.position);
+                        if (d > radius) continue;
+                        Out($"  bag at {Pos(dd.transform.position)} id={DeathBagNetworkId.GetBagId(dd.gameObject)} active={dd.gameObject.activeInHierarchy} [{Contents(dd.GetComponent<Inventory>())}]");
+                        n++;
+                    }
+                    Out($"  {n} bag(s) within {radius:F0}");
+                    return;
+                }
+                case "gen":
+                {
+                    // "gen [radius]": generators near, their on/fuel state.
+                    float radius = a.Length > 1 ? F(a[1]) : 200f;
+                    int n = 0;
+                    IList<Generator> gens = ListTracker<Generator>.GetAll();
+                    for (int i = 0; i < gens.Count; i++)
+                    {
+                        Generator g = gens[i];
+                        if (g == null) continue;
+                        float d = Flat(p.transform.position, g.transform.position);
+                        if (d > radius) continue;
+                        Out($"  gen at {Pos(g.transform.position)} on={g.isOn} fuel={g.fuel:F1} low={g.lowPower} d={d:F0}");
+                        n++;
+                    }
+                    Out($"  {n} generator(s) within {radius:F0}");
+                    return;
+                }
+                case "porter":
+                {
+                    if (a.Length > 2 && a[1] == "deliver")
+                    {
+                        if (net.Role != NetworkRole.Host) { Out("  host only"); return; }
+                        foreach (Location source in WorldQueryHelper.GetCachedSceneComponents<Location>())
+                        {
+                            if (source == null || source.porterDeliveryPosition == null
+                                || source.name.IndexOf(a[2], StringComparison.OrdinalIgnoreCase) < 0)
+                                continue;
+                            source.transportAllItemsToCurrentHideout();
+                            Out("  requested delivery from " + source.name);
+                            return;
+                        }
+                        Out("  no source hideout");
+                        return;
+                    }
+
+                    int n = 0;
+                    foreach (Inventory inv in WorldQueryHelper.GetCachedSceneComponents<Inventory>())
+                    {
+                        if (inv == null || inv.name.IndexOf("porterPackage", StringComparison.OrdinalIgnoreCase) < 0)
+                            continue;
+                        Out($"  package at {Pos(inv.transform.position)} active={inv.gameObject.activeInHierarchy} slots={inv.slots.Count} [{Contents(inv)}]");
+                        n++;
+                    }
+                    Out($"  {n} porter package(s)");
                     return;
                 }
                 case "corpses":

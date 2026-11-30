@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using DWMPHorde.Logging;
 using DWMPHorde.Networking;
@@ -263,6 +264,40 @@ namespace DWMPHorde.Patches
         }
 
         /// <summary>
+        /// A finished delivery leaves its emptied package on the pad: the player looted it and the
+        /// object stayed behind. The next delivery would place a new package on the same spot and
+        /// <c>FindInventoryByPos</c> could open the stale empty one. Remove empty packages there
+        /// first; one that still holds items is left alone. Every peer runs this from the same
+        /// <see cref="NetMessageType.PorterTransport"/> broadcast, so their copies stay together.
+        /// </summary>
+        private static void RemoveSpentPackages(Vector3 at)
+        {
+            Inventory[] all = Resources.FindObjectsOfTypeAll<Inventory>();
+            for (int i = 0; i < all.Length; i++)
+            {
+                Inventory inv = all[i];
+                if (inv == null || inv.slots == null || !inv.gameObject.scene.IsValid())
+                    continue;
+                if (inv.name.IndexOf("porterPackage", StringComparison.OrdinalIgnoreCase) < 0)
+                    continue;
+                Vector3 delta = inv.transform.position - at;
+                if (delta.x * delta.x + delta.z * delta.z > 2.25f)
+                    continue;
+                bool holdsItems = false;
+                for (int s = 0; s < inv.slots.Count; s++)
+                {
+                    if (inv.slots[s] != null && !InvItemClass.isNull(inv.slots[s].invItem))
+                    {
+                        holdsItems = true;
+                        break;
+                    }
+                }
+                if (!holdsItems)
+                    inv.gameObject.DestroyMe();
+            }
+        }
+
+        /// <summary>
         /// Vanilla body against <paramref name="dest"/>. A peer (not the authority) places the same
         /// package and spawner but leaves the package empty (its contents come from the host when
         /// opened, by position) and leaves the porter and the in-transit flag to the host.
@@ -270,9 +305,15 @@ namespace DWMPHorde.Patches
         private static void Deliver(Location source, Location dest, bool authority)
         {
             List<InvSlot> sourceSlots = new List<InvSlot>(source.getAllInvSlots());
-            Inventory package = Core.AddPrefab("Objects/_Unique/porterPackage", dest.porterDeliveryPosition.transform.position,
+            Vector3 at = dest.porterDeliveryPosition.transform.position;
+            RemoveSpentPackages(at);
+            Inventory package = Core.AddPrefab("Objects/_Unique/porterPackage", at,
                 Quaternion.Euler(90f, 0f, 0f), dest.gameObject, worldSpace: true).GetComponent<Inventory>();
             Core.addToSaveable(package.gameObject, isDynamic: true, assignID: true);
+            // It is set inactive below, so Inventory.Start never runs and the live registry
+            // never sees it. Register it now: the host must find the package by position while
+            // its location is culled, and the client must find its copy when it opens it.
+            SceneRegistries.Dispatch(package);
             if (authority)
             {
                 Inventory.moveSlots(sourceSlots, package.slots);

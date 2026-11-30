@@ -4,6 +4,7 @@ using DWMPHorde.Logging;
 using DWMPHorde.Networking;
 using DWMPHorde.Sync;
 using HarmonyLib;
+using UnityEngine;
 // CoopWorldCopyMeta in DWMPHorde.Networking
 
 namespace DWMPHorde.Patches
@@ -177,6 +178,30 @@ namespace DWMPHorde.Patches
             // Loading a save restores the counter separately from the registered objects.
             while (save.uniqueIdDict.ContainsKey(save.currentUniqueID))
                 save.currentUniqueID++;
+        }
+    }
+
+    /// <summary>
+    /// Vanilla <c>SavedObj.StoreObject</c> leaves <c>pID</c> at its default 0 when the object's
+    /// parent exists but carries no saved identity: no <see cref="SaveableObject"/>, or one that
+    /// never received a unique id. Only a null parent becomes -1. On load <c>SaveManager</c> then
+    /// reports "pID 0 not found in uniqueIdDict" for each such object (a thrown knife stuck in a
+    /// wall is the common case) and drops the parent link anyway. Storing -1 records the same
+    /// outcome without the load error.
+    /// </summary>
+    [HarmonyPatch(typeof(SaveManager.SavedObj), nameof(SaveManager.SavedObj.StoreObject))]
+    internal static class SavedObjParentIdPatch
+    {
+        private static void Postfix(SaveManager.SavedObj __instance, GameObject __0)
+        {
+            if (__instance == null || __instance.pID != 0 || __0 == null)
+                return;
+            Transform parent = __0.transform.parent;
+            if (parent == null)
+                return;
+            SaveableObject parentSaveable = parent.GetComponent<SaveableObject>();
+            if (parentSaveable == null || parentSaveable.uniqueId == 0)
+                __instance.pID = -1;
         }
     }
 

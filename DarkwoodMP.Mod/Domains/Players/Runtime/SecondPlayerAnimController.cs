@@ -194,6 +194,10 @@ namespace DWMPHorde.Players
                 return;
 
             string clipName = _torsoAnimator.CurrentClip?.name;
+            // The torch has no emitter track for the stand-up clip; it always fell back to Idle
+            // and logged a miss once. Treat it as Idle directly.
+            if (string.Equals(clipName, "Get", System.StringComparison.Ordinal))
+                clipName = "Idle";
             if (string.IsNullOrEmpty(clipName))
             {
                 if (!ep.typesDict.TryGetValue("Idle", out var idleEntry))

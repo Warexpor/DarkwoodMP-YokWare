@@ -165,6 +165,7 @@ namespace DWMPHorde
         public short ClipFrame;
         /// <summary>The host's animator keeps this clip moving (a loop, or a once clip vanilla replays every frame).</summary>
         public bool Animating;
+        public bool FlareSlowed;
         /// <summary>The host teleported into this pose: no motion from the previous sample, it is shown at <see cref="T"/>.</summary>
         public bool Cut;
         /// <summary>Made on the client (a pose hold, or the shown pose a timeline starts from), not a host sample.</summary>
@@ -251,6 +252,7 @@ namespace DWMPHorde
                     clip.Clip = x.PrevClip;
                     clip.ClipFrame = 0;
                     clip.Animating = false;
+                    clip.FlareSlowed = false;
                     clip.PrevClip = null;
                     return true;
                 }

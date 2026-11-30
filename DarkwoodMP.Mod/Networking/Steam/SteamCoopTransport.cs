@@ -418,9 +418,19 @@ namespace DWMPHorde.Networking.Steam
             ShutdownInternal(leaveLobby);
         }
 
+        /// <summary>True while the Steam native layer can still be called (false after app teardown).</summary>
+        private static bool SteamNativeReady()
+        {
+            try { return SteamAPI.GetHSteamUser().m_HSteamUser != 0; }
+            catch (Exception ex) { ModLog.Swallowed(ex); return false; }
+        }
+
         private void ShutdownInternal(bool leaveLobby)
         {
-            if (_active)
+            // Steam shuts down before the mod's own teardown on quit; every native call below
+            // would throw "Steamworks is not initialized" and log a swallowed warning.
+            bool steamReady = SteamNativeReady();
+            if (_active && steamReady)
             {
                 try { _owner.CloseAllSteamSessions(); }
                 catch (Exception ex) { ModLog.Swallowed(ex); /* tear */ }
@@ -428,13 +438,13 @@ namespace DWMPHorde.Networking.Steam
 
             CloseAllConnections();
 
-            if (_listenSocket != HSteamListenSocket.Invalid)
+            if (steamReady && _listenSocket != HSteamListenSocket.Invalid)
             {
                 try { SteamNetworkingSockets.CloseListenSocket(_listenSocket); }
                 catch (Exception ex) { ModLog.Swallowed(ex); /* tear */ }
                 _listenSocket = HSteamListenSocket.Invalid;
             }
-            if (_pollGroup != HSteamNetPollGroup.Invalid)
+            if (steamReady && _pollGroup != HSteamNetPollGroup.Invalid)
             {
                 try { SteamNetworkingSockets.DestroyPollGroup(_pollGroup); }
                 catch (Exception ex) { ModLog.Swallowed(ex); /* tear */ }
@@ -443,7 +453,7 @@ namespace DWMPHorde.Networking.Steam
 
             if (leaveLobby)
             {
-                if (_lobbyId.IsValid())
+                if (steamReady && _lobbyId.IsValid())
                 {
                     try { SteamMatchmaking.LeaveLobby(_lobbyId); }
                     catch (Exception ex) { ModLog.Swallowed(ex); /* tear */ }

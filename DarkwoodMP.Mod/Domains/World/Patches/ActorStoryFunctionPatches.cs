@@ -41,6 +41,13 @@ namespace DWMPHorde.Patches
                 return;
             if (InstalledGame.IsNightmare && NightmareDeathDropSelectablePatch.HandleMessage(net, msg.Method))
                 return;
+            if (msg.Method == NightmareTankChaseGate.ChaseStarted || msg.Method == NightmareTankChaseGate.ChaseEnded)
+            {
+                if (InstalledGame.NightmareCoopEnabled && net.Role == NetworkRole.Client
+                    && net.CurrentReceivePlayerId == net.HostPlayerId)
+                    NightmareTankChaseGate.ApplyChase(msg.Method == NightmareTankChaseGate.ChaseStarted);
+                return;
+            }
             if (net.Role == NetworkRole.Host || Player.Instance == null)
                 return;
             if (InstalledGame.NightmareCoopEnabled && net.CurrentReceivePlayerId == net.HostPlayerId
@@ -269,6 +276,7 @@ namespace DWMPHorde.Patches
 
         private static readonly Dictionary<int, bool> _sent = new Dictionary<int, bool>(); // reset-in: Reset
         private static readonly Dictionary<Transform, int> _chasers = new Dictionary<Transform, int>(); // process-scoped: scratch, cleared before each use
+        private static readonly HashSet<Transform> _tankTargets = new HashSet<Transform>(); // process-scoped: scratch, cleared before each use
         private static float _next; // reset-in: Reset
 
         internal static void Reset()
@@ -283,6 +291,8 @@ namespace DWMPHorde.Patches
                 return;
             _next = Time.unscaledTime + 1f;
             _chasers.Clear();
+            _tankTargets.Clear();
+            bool nightmare = InstalledGame.NightmareCoopEnabled;
             int n = CharacterTracker.CopyAll(out Character[] all);
             for (int i = 0; i < n; i++)
             {
@@ -291,11 +301,15 @@ namespace DWMPHorde.Patches
                     continue;
                 _chasers.TryGetValue(c.target, out int k);
                 _chasers[c.target] = k + 1;
+                if (nightmare && NightmareTankChaseGate.IsChasingTank(c))
+                    _tankTargets.Add(c.target);
             }
             foreach (var proxy in net.GetAllProxies())
             {
                 if (proxy == null || proxy.PlayerId <= 0)
                     continue;
+                if (nightmare)
+                    NightmareTankChaseGate.SyncPeer(net, proxy.PlayerId, _tankTargets.Contains(proxy.transform));
                 bool fight = _chasers.ContainsKey(proxy.transform);
                 if (_sent.TryGetValue(proxy.PlayerId, out bool was) && was == fight)
                     continue;
@@ -309,6 +323,7 @@ namespace DWMPHorde.Patches
                 net.SendToPlayer(proxy.PlayerId, NetMessageType.PlayerSpecial, w => msg.Serialize(w), DeliveryMethod.ReliableOrdered);
             }
             _chasers.Clear();
+            _tankTargets.Clear();
         }
     }
 }

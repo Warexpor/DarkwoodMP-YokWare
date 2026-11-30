@@ -1,6 +1,9 @@
 # Reoccurring Nightmare v1.1g — 100% Native Co-op Coverage Plan
 
-Single source of truth for reaching **100% native co-op coverage** of Reoccurring Nightmare (RN) v1.1g on Darkwood 1.4.2.
+This document records the original code audit and later follow-ups for
+Reoccurring Nightmare (RN) v1.1g on Darkwood 1.4.2. The numbered gaps and
+closure ledger describe the audit baseline. See [co-op coverage](COOP_COVERAGE.md#reoccurring-nightmare-v11g)
+for the current verification record.
 
 - **Audit baseline:** `dev` at `03943d7` (Protocol 83, highest message ID 183).
 - **Verified RN v1.1g fixture SHA-256:**
@@ -10,7 +13,9 @@ Single source of truth for reaching **100% native co-op coverage** of Reoccurrin
 - **Coverage status at audit:**
   - **77 / 115 C# files** are already **COVERED** in code or **LOCAL_SAFE** (deterministic local presentation/input/math on identical RN binaries).
   - **345 / 345 serialized objects** are accounted for (**SHARED_IDENTICAL_ASSET** or **COVERED** via host-authoritative worldgen, loot, scenario, and event sync; guaranteed identical on all peers by `GameEdition.NightmareResourcesSha256`).
-  - **38 concrete code gaps** remain across **38 distinct mechanics** (2 Core, 4 World, 4 Night, 13 Items/Trade/Workbench, 15 Combat/AI/FX). Closing these 38 gaps brings RN v1.1g to **100% code coverage**.
+- The baseline identified **38 gaps** across lifecycle, world, night, inventory
+  and combat. Later passes landed fixes for multiple entries and still require
+  scenario-specific verification.
 
 ## Protocol 84 verification
 
@@ -29,8 +34,8 @@ joins within individual mechanics still require Wave 6 verification.
 | 4 | Workbench level, refund and rollback hooks landed. Verify starter stock, first-open mutations and the bench perk combinations. |
 | 5 | Worn armor, effect scale and several combat hooks landed. Remaining code includes remote silencer alert ranges and host-resolved throwable landing outcomes. |
 
-Waves 1–5 remain open for the checks and implementation gaps above. The
-experimental opt-in stays enabled as a requirement for RN co-op.
+At that stage, Waves 1–5 still had the checks and implementation gaps above.
+RN co-op required the experimental opt-in.
 
 ## Protocol 85 follow-up
 
@@ -56,6 +61,19 @@ The campaign scenarios, third-player observation and mid-mechanic late
 joins in Wave 6 remain open. Ordinary multi-slot container moves still use
 the existing optimistic send and rollback path. Full co-op coverage has yet
 to be demonstrated.
+
+## Current code recheck
+
+The Sniffer carries the adjusted start radius through the attack check.
+The host resolves tracked throwable landings and publishes the outcome.
+The shared wardrobe ambush now uses the native flat trigger range for
+same-area players and carries the triggering player into the delayed spawn.
+Tank interaction restrictions now follow the host's actual chase target,
+including when the host replays a client's examination.
+Overlapping flares now share one host slowdown, and creature snapshots
+carry the animation slowdown to clients and late joiners.
+See the [coverage record](COOP_COVERAGE.md#reoccurring-nightmare-v11g) for
+the scenarios exercised in Unity.
 
 ---
 

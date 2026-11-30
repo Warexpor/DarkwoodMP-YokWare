@@ -39,6 +39,8 @@ namespace DWMPHorde.Patches
             if (path == "Items/GasolineTrail" ||
                 path == "Items/DroppedItem" ||
                 path == "Items/DroppedItem_water" ||
+                path == "Objects/_Unique/porterPackage" ||
+                path == "Objects/_Unique/porterPackageSpawner" ||
                 path.StartsWith("Objects/_Unique/deathDrop", StringComparison.Ordinal))
                 return;
 

@@ -115,6 +115,8 @@ namespace DWMPHorde.Networking
 
         private void LateUpdate()
         {
+            if (InstalledGame.NightmareCoopEnabled)
+                NightmareFlareEffects.CommitFrame();
             if (!IsConnected || !_session.Link.HandshakeComplete)
             {
                 // A host with no peers is probed too (Update arms it); its report is due here.

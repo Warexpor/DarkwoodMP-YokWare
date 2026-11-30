@@ -132,6 +132,24 @@ The longer Windows pilots exercised these paths in isolated saves:
   retest loaded the scorch mark on the receiver. The late joiner picked up a
   dropped firearm with its original 42% mounted flashlight charge. The gun
   kept 42% through a shared cabinet transfer and a full client reconnect.
+- Chapter 2 pilots armed existing wardrobes and exercised both initiators.
+  The connected client and a later-joining observer received the Chomper from
+  the host-triggered ambush. On the reverse run, the Chomper started with the
+  triggering client as its target even though the host moved closer before it
+  spawned.
+- In a three-player Chapter 2 pilot, an unchased client could examine while
+  the Tank chased the host. After the Tank switched to that client, the
+  observer could still examine. The host rejected a request sent with stale
+  chase state and restored the requester's examine flags. Examination worked
+  for that player again when the chase ended.
+- In a three-player LAN pilot, the host lit a flare before either client joined.
+  Both clients saw the creature animate at 75% speed after joining and return
+  to normal when the last flare was removed. Overlapping flares applied the
+  slowdown once, and burning out the first left the slowdown in place. A
+  nearby neutral creature kept its original movement and animation rates.
+  A flare held by either the host or a client slowed the creature on the
+  host. A client that left sync range dropped the cached slowdown and saw
+  it again on returning while the flare was still burning.
 
 | Area | What still needs verification or implementation |
 |---|---|
