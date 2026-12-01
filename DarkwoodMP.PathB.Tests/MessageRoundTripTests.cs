@@ -770,12 +770,13 @@ public class MessageRoundTripTests
     [Fact]
     public void PorterTransport_RoundTrips()
     {
-        var msg = new PorterTransportMessage { Source = "hideout_2", Dest = "hideout_1" };
+        var msg = new PorterTransportMessage { Source = "hideout_2", Dest = "hideout_1", RemovedSpentCount = 2 };
         var r = new NetReader(Bytes(msg.Serialize));
         var back = PorterTransportMessage.Deserialize(r);
         Assert.Equal(0, r.AvailableBytes);
         Assert.Equal("hideout_2", back.Source);
         Assert.Equal("hideout_1", back.Dest);
+        Assert.Equal(2, back.RemovedSpentCount);
     }
 
     [Fact]
@@ -1007,6 +1008,24 @@ public class MessageRoundTripTests
         w.Put((byte)9);
         w.PutLongString("{}");
         Assert.Throws<System.IO.InvalidDataException>(() => PartyCharacterMessage.Deserialize(new NetReader(w.CopyData())));
+    }
+
+    [Fact]
+    public void Deserializers_RejectOutOfRangeCounts()
+    {
+        var saveW = new NetWriter();
+        saveW.Put(1); saveW.Put(1); saveW.Put(1); saveW.Put(99);
+        Assert.Throws<System.IO.InvalidDataException>(() => WorldSaveBeginMessage.Deserialize(new NetReader(saveW.CopyData())));
+
+        var tradeW = new NetWriter();
+        tradeW.Put("trader"); tradeW.Put(0f); tradeW.Put(0f); tradeW.Put(0f);
+        tradeW.Put(false); tradeW.Put(false); tradeW.Put(0);
+        tradeW.Put((short)500);
+        Assert.Throws<System.IO.InvalidDataException>(() => TradeCommitMessage.Deserialize(new NetReader(tradeW.CopyData())));
+
+        var digestW = new NetWriter();
+        digestW.Put(1); digestW.Put(100); digestW.Put(1); digestW.Put((byte)64);
+        Assert.Throws<System.IO.InvalidDataException>(() => DesyncDigestMessage.Deserialize(new NetReader(digestW.CopyData())));
     }
 }
 

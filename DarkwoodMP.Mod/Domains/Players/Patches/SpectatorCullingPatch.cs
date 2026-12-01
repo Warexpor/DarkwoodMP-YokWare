@@ -29,7 +29,8 @@ namespace DWMPHorde.Patches
 
         private static void Postfix(WorldGrid __instance)
         {
-            Vector3? body = SpectatorModeController.Instance?.WatcherBodyPosition;
+            var spec = SpectatorModeController.Instance;
+            Vector3? body = spec != null ? spec.WatcherBodyPosition : (Vector3?)null;
             if (__instance == null || !body.HasValue)
                 return;
             float range = GameplayConstants.EntityActivationRange;
@@ -49,16 +50,20 @@ namespace DWMPHorde.Patches
             var nodes = grid.nodes;
             for (int i = 0; i < nodes.Count; i++)
             {
-                Vector2 np = nodes[i].position;
+                var node = nodes[i];
+                if (node == null)
+                    continue;
+                Vector2 np = node.position;
                 if (Mathf.Abs(pos.x - np.x) <= range && Mathf.Abs(pos.z - np.y) <= range)
-                    nodes[i].enter(false);
+                    node.enter(false);
             }
         }
 
         /// <summary>A node by a living spectator's body is not put to sleep (see the class summary).</summary>
         internal static bool KeepsNode(WorldGrid.Node node)
         {
-            Vector3? body = SpectatorModeController.Instance?.WatcherBodyPosition;
+            var spec = SpectatorModeController.Instance;
+            Vector3? body = spec != null ? spec.WatcherBodyPosition : (Vector3?)null;
             if (!body.HasValue || node == null)
                 return false;
             float range = GameplayConstants.EntityActivationRange;

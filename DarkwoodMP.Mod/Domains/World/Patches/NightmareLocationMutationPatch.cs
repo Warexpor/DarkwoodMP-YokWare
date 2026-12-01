@@ -250,11 +250,24 @@ namespace DWMPHorde.Patches
 
         internal static bool CapturePrefab(GameObject result, string path)
         {
-            if (Current == null || result == null || string.IsNullOrEmpty(path) || result.GetComponent<Character>() != null
-                || path.StartsWith("Characters/", StringComparison.OrdinalIgnoreCase))
+            if (Current == null || result == null || !NightmareCampaignPolicy.IsCapturableLocationMutationPrefabPath(path)
+                || result.GetComponent<Character>() != null || IsUiObject(result))
                 return false;
             Current.Spawns[result] = path;
             return true;
+        }
+
+        private static bool IsUiObject(GameObject obj)
+        {
+            int uiLayer = LayerMask.NameToLayer("UI");
+            if (uiLayer >= 0 && obj.layer == uiLayer)
+                return true;
+            UI ui = Singleton<UI>.Instance;
+            if (ui != null && obj.transform.IsChildOf(ui.transform))
+                return true;
+            return obj.GetComponent<UIInvSlot>() != null
+                || obj.GetComponent<UIInvItem>() != null
+                || obj.GetComponent<CharacterMessage>() != null;
         }
 
         private static NightmareLocationMutationMessage Describe(Location location, GameObject item)
@@ -358,6 +371,8 @@ namespace DWMPHorde.Patches
         {
             if (msg.Id == 0 || string.IsNullOrEmpty(msg.LocationName) || !InstalledGame.IsNightmare
                 || (byte)msg.Kind > (byte)NightmareLocationMutationKind.RefreshItem
+                || (msg.Kind == NightmareLocationMutationKind.Spawn
+                    && !NightmareCampaignPolicy.IsCapturableLocationMutationPrefabPath(msg.PrefabPath))
                 || !CombatAuthorityPolicy.IsFinitePosition(msg.RootX, msg.RootY, msg.RootZ)
                 || !CombatAuthorityPolicy.IsFinitePosition(msg.X, msg.Y, msg.Z))
                 return;

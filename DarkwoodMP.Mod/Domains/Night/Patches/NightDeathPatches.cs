@@ -133,7 +133,9 @@ namespace DWMPHorde.Patches
             if (ModRuntime.Network == null || !ModRuntime.Network.IsConnected)
                 return false;
             if (!DeathStateTracker.LocalNightDeath)
-                return IsLocalNightDeathStarting();
+                return IsLocalNightDeathStarting()
+                    || (ModRuntime.Network.Role == NetworkRole.Host
+                        && DeathStateTracker.IsSuppressingTrailingAllDeadSave());
             if (ModRuntime.Network.Role != NetworkRole.Host)
                 return true;
             return DeathStateTracker.PartyWipeDeclared || !DeathStateTracker.AllDeadAtNight

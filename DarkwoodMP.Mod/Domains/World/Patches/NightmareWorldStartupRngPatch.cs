@@ -202,4 +202,86 @@ namespace DWMPHorde.Patches
             return code;
         }
     }
+
+    /// <summary>
+    /// Suppresses client-side RN startup RNG on Item.init (Chapter 2 ShadowArmor 3.5%,
+    /// Wardrobe lock/ambush/loot rolls, and _Tree_medium_body_03 hollow-tree/hole rolls)
+    /// so the host owns world fixtures, locks, armor, and container contents.
+    /// </summary>
+    [HarmonyPatch(typeof(Item), nameof(Item.init))]
+    internal static class NightmareItemStartupRngPatch
+    {
+        private static bool _suppressClientRng; // process-scoped: call-scoped, restored in Finalizer
+
+        private static bool Prepare() => InstalledGame.NightmareCoopEnabled;
+
+        private static void Prefix(Item __instance, out bool __state)
+        {
+            __state = _suppressClientRng;
+            if (ClientWorldHelper.IsClient && (__instance == null || !PersonalPads.Contains(__instance.transform)))
+                _suppressClientRng = true;
+        }
+
+        private static void Finalizer(bool __state)
+        {
+            _suppressClientRng = __state;
+        }
+
+        private static float ClientRngValue()
+            => _suppressClientRng ? 1f : UnityEngine.Random.value;
+
+        private static float ClientRngRange(float min, float max)
+            => _suppressClientRng ? max : UnityEngine.Random.Range(min, max);
+
+        private static void ScheduleHoleSpawn(Controller controller, Action action, int frames)
+        {
+            if (_suppressClientRng)
+                return;
+            NightmareLocationMutations.Schedule(controller, action, frames);
+        }
+
+        private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
+        {
+            var code = new List<CodeInstruction>(instructions);
+            MethodInfo randomValue = AccessTools.PropertyGetter(typeof(UnityEngine.Random), nameof(UnityEngine.Random.value));
+            MethodInfo rangeFloat = AccessTools.Method(typeof(UnityEngine.Random), nameof(UnityEngine.Random.Range),
+                new[] { typeof(float), typeof(float) });
+            MethodInfo wait = AccessTools.Method(typeof(Controller), nameof(Controller.waitFramesAndRun),
+                new[] { typeof(Action), typeof(int) });
+
+            MethodInfo hookValue = AccessTools.Method(typeof(NightmareItemStartupRngPatch), nameof(ClientRngValue));
+            MethodInfo hookRange = AccessTools.Method(typeof(NightmareItemStartupRngPatch), nameof(ClientRngRange));
+            MethodInfo hookWait = AccessTools.Method(typeof(NightmareItemStartupRngPatch), nameof(ScheduleHoleSpawn));
+
+            int valueMatches = 0;
+            int rangeMatches = 0;
+            int waitMatches = 0;
+            for (int i = 0; i < code.Count; i++)
+            {
+                if (code[i].Calls(randomValue))
+                {
+                    code[i].opcode = OpCodes.Call;
+                    code[i].operand = hookValue;
+                    valueMatches++;
+                }
+                else if (code[i].Calls(rangeFloat))
+                {
+                    code[i].opcode = OpCodes.Call;
+                    code[i].operand = hookRange;
+                    rangeMatches++;
+                }
+                else if (code[i].Calls(wait))
+                {
+                    code[i].opcode = OpCodes.Call;
+                    code[i].operand = hookWait;
+                    waitMatches++;
+                }
+            }
+
+            if (valueMatches != 1 || rangeMatches != 21 || waitMatches != 1)
+                throw new InvalidOperationException(
+                    $"Nightmare Item.init hooks changed (value={valueMatches}, range={rangeMatches}, wait={waitMatches})");
+            return code;
+        }
+    }
 }

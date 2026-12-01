@@ -197,7 +197,8 @@ namespace DWMPHorde.Patches
                     PosZ = hitPoint.z,
                     RotX = bloodEuler.x,
                     RotY = bloodEuler.y,
-                    RotZ = bloodEuler.z
+                    RotZ = bloodEuler.z,
+                    Scale = 1f
                 });
 
                 return;

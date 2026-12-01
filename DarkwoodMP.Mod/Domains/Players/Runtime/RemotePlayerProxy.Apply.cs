@@ -68,8 +68,14 @@ namespace DWMPHorde.Players
 
                 // Disable colliders during vault so proxy can pass through window;
                 // re-enable when vault ends.
-                foreach (var col in _cachedColliders)
-                    col.enabled = !nowVaulting;
+                if (_cachedColliders != null)
+                {
+                    for (int i = 0; i < _cachedColliders.Length; i++)
+                    {
+                        if (_cachedColliders[i] != null)
+                            _cachedColliders[i].enabled = !nowVaulting;
+                    }
+                }
                 // Unity dropped the pushables' ignores with the colliders: set again next step.
                 _ignoreDirty = true;
 
@@ -106,6 +112,8 @@ namespace DWMPHorde.Players
 
         private void OnLegAnimationEvent(tk2dSpriteAnimator animator, tk2dSpriteAnimationClip clip, int frameNum)
         {
+            if (clip == null || clip.frames == null || frameNum < 0 || frameNum >= clip.frames.Length)
+                return;
             string eventInfo = clip.GetFrame(frameNum).eventInfo;
             if (eventInfo == "FootHitGround")
                 OnFootstep?.Invoke(PlayerId, false);

@@ -595,7 +595,8 @@ namespace DWMPHorde.Patches
                 PosZ = landed.z,
                 RotX = landedRot.eulerAngles.x,
                 RotY = landedRot.eulerAngles.y,
-                RotZ = landedRot.eulerAngles.z
+                RotZ = landedRot.eulerAngles.z,
+                Scale = 1f
             });
             return false;
         }

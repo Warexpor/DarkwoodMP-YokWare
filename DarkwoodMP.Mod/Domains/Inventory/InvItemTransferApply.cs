@@ -24,7 +24,7 @@ namespace DWMPHorde.Sync
 
         // v1.1g repurposes this field as a percentage for the mounted flashlight.
         internal static bool HasMountedFlashlight(InvItemClass item)
-            => InstalledGame.IsNightmare && !InvItemClass.isNull(item) && item.baseClass.isFirearm
+            => InstalledGame.IsNightmare && !InvItemClass.isNull(item) && item.baseClass != null && item.baseClass.isFirearm
                 && item.upgrades?.Exists(upgrade => upgrade != null && upgrade.name == "itemUpgrade_hardened") == true;
 
         internal static float MountedLightCharge(InvItemClass item)
@@ -64,7 +64,7 @@ namespace DWMPHorde.Sync
                 RecipeTag = !item.isRecipe && item.recipeFor?.Length <= NightmareItemExtras.MaxTagLength ? item.recipeFor : null,
                 Quality = (int)item.modifierQuality,
                 UsedRecipe = item.usedRecipe,
-                Uses = !item.isRecipe && !item.baseClass.hasAmmo ? (int?)item.ammo : null,
+                Uses = !item.isRecipe && item.baseClass != null && !item.baseClass.hasAmmo ? (int?)item.ammo : null,
                 Modifiers = modifiers.ToArray()
             };
         }
@@ -77,9 +77,10 @@ namespace DWMPHorde.Sync
                 item.recipeFor = extras.RecipeTag;
             if (System.Enum.IsDefined(typeof(InvItem.ModifierQuality), extras.Quality))
                 item.modifierQuality = (InvItem.ModifierQuality)extras.Quality;
-            if (extras.UsedRecipe >= 0 && item.baseClass.GetComponent<CraftingRecipes>()?.recipes?.Count > extras.UsedRecipe)
+            CraftingRecipes cr = item.baseClass != null ? item.baseClass.GetComponent<CraftingRecipes>() : null;
+            if (extras.UsedRecipe >= 0 && cr != null && cr.recipes != null && cr.recipes.Count > extras.UsedRecipe)
                 item.usedRecipe = extras.UsedRecipe;
-            if (extras.Uses is int uses && uses >= 0 && !item.isRecipe && !item.baseClass.hasAmmo)
+            if (extras.Uses is int uses && uses >= 0 && !item.isRecipe && item.baseClass != null && !item.baseClass.hasAmmo)
                 item.ammo = uses;
             if (extras.Modifiers == null || extras.Modifiers.Length > NightmareItemExtras.MaxModifiers)
                 return;

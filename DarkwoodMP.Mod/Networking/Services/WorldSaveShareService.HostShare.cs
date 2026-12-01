@@ -261,15 +261,15 @@ namespace DWMPHorde.Networking
 
                 byte[] compressed = null;
                 Exception packEx = null;
-                bool packDone = false;
+                int packDone = 0;
                 byte[] rawCapture = raw;
                 System.Threading.ThreadPool.QueueUserWorkItem(_ =>
                 {
                     try { compressed = Deflate(rawCapture); }
                     catch (Exception ex) { ModLog.Swallowed(ex); packEx = ex; }
-                    finally { packDone = true; }
+                    finally { System.Threading.Volatile.Write(ref packDone, 1); }
                 });
-                while (!packDone)
+                while (System.Threading.Volatile.Read(ref packDone) == 0)
                 {
                     yield return null;
                     if (gen != _shareGeneration) yield break;

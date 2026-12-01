@@ -115,9 +115,12 @@ namespace DWMPHorde.Patches
             return false;
         }
 
-        private static bool Blocked(Item item) => (item.shadowArmor != null && item.shadowArmor.health > 0f)
-            || (item.destroyToAccessInventory && !item.destroyed) || (!item.searched && item.disarmTime > 0f)
-            || item.GetComponent<Locked>()?.locked == true;
+        private static bool Blocked(Item item) => BlockedForHostCommit(item) || (!item.searched && item.disarmTime > 0f);
+
+        private static bool BlockedForHostCommit(Item item) => (item.shadowArmor != null && item.shadowArmor.health > 0f)
+            || (item.destroyToAccessInventory && !item.destroyed)
+            || item.GetComponent<Locked>()?.locked == true
+            || item.GetComponent<Padlock>()?.locked == true;
 
         internal static bool Commit(LanNetworkManager net, int playerId, Inventory inv)
         {
@@ -127,7 +130,7 @@ namespace DWMPHorde.Patches
             var actor = net.GetProxy(playerId);
             Player local = Player.Instance;
             if (item == null || actor == null || local == null || !net.IsPeerReadyForGameplay(playerId)
-                || actor.CachedCharBase?.alive != true || Blocked(item) || PersonalPads.Contains(item.transform)
+                || actor.CachedCharBase?.alive != true || BlockedForHostCommit(item) || PersonalPads.Contains(item.transform)
                 || NightmareWorldPad.ScopeOf(actor.transform) != NightmareWorldPad.ScopeOf(item.transform))
             {
                 ModRuntime.LegacyInfo($"[Container] Nightmare first-open denied for p{playerId} on '{inv.name}' (blocked/scope/state)");
@@ -148,6 +151,12 @@ namespace DWMPHorde.Patches
                 return true;
 
             RemotePlayerProxy previous = _actor;
+            // The client already finished the local pry progress bar (Item.disarm cleared disarmTime
+            // without setting searched), so clear the host copy's disarmTime for this first-open call
+            // and restore it if openInventory aborts before marking the container searched.
+            float prevDisarmTime = item.disarmTime;
+            if (prevDisarmTime > 0f)
+                item.disarmTime = 0f;
             _actor = actor;
             try
             {
@@ -156,6 +165,8 @@ namespace DWMPHorde.Patches
             }
             finally
             {
+                if (!item.searched && prevDisarmTime > 0f)
+                    item.disarmTime = prevDisarmTime;
                 _actor = previous;
             }
         }

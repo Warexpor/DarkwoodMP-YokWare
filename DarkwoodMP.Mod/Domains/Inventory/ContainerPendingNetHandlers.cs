@@ -287,9 +287,11 @@ namespace DWMPHorde.Networking
                 {
                     inv = c.GetComponent<Inventory>();
                     if (inv == null)
+                    {
                         ModRuntime.LegacyInfo($"[Container] HandleContainerStateSync: entity hash {msg.EntityHash} found '{c.name}' but no Inventory");
-                    else
-                        ModRuntime.LegacyInfo($"[Container] HandleContainerStateSync: entity hash OK: '{c.name}' invType={inv.invType}");
+                        return;
+                    }
+                    ModRuntime.LegacyInfo($"[Container] HandleContainerStateSync: entity hash OK: '{c.name}' invType={inv.invType}");
                 }
                 else
                 {
@@ -370,19 +372,25 @@ namespace DWMPHorde.Networking
 
             if (msg.HasCapacity)
             {
-                while (inv.slots.Count > msg.Capacity)
+                int targetCap = msg.Capacity < 0 ? 0 : (msg.Capacity > 128 ? 128 : msg.Capacity);
+                while (inv.slots.Count > targetCap)
                     inv.removeSlot();
-                while (inv.slots.Count < msg.Capacity)
+                while (inv.slots.Count < targetCap)
                     inv.addSlot();
                 if (InstalledGame.IsNightmare && inv.TryGetComponent(out Item inspected))
+                {
                     inspected.searched = msg.Searched;
+                    if (inspected.TryGetComponent(out Character inspectedChar))
+                        inspectedChar.searched = msg.Searched;
+                }
             }
 
             // Recreate slots from host data, skipping slots with pending removes
-            for (int i = 0; i < msg.SlotCount; i++)
+            int slotCount = msg.Slots != null ? System.Math.Min(msg.SlotCount, msg.Slots.Length) : 0;
+            for (int i = 0; i < slotCount; i++)
             {
                 var entry = msg.Slots[i];
-                if (entry.SlotIndex >= inv.slots.Count || string.IsNullOrEmpty(entry.ItemType))
+                if (entry.SlotIndex < 0 || entry.SlotIndex >= inv.slots.Count || string.IsNullOrEmpty(entry.ItemType))
                     continue;
 
                 // Skip slots that the player has pending local removal for

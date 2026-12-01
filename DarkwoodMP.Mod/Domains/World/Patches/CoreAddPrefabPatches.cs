@@ -20,7 +20,6 @@ namespace DWMPHorde.Patches
         {
             if (!GasolineTrailSpawnPatch.AllowSpawn(prefab, position))
                 return false;
-            HitscanBloodPatch.TryForwardBlood(prefab, position, quaternion);
             return true;
         }
 
@@ -28,6 +27,7 @@ namespace DWMPHorde.Patches
         {
             if (NightmareThrowableLandingPatch.CaptureLandingSpawn(__result, prefab))
                 return;
+            HitscanBloodPatch.QueueSpawnedBlood(__result, prefab, position, quaternion);
             GasolineTrailSpawnPatch.OnAddPrefab(__result, prefab, position);
             CoreAddPrefabPhysicsSyncPatch.OnAddPrefab(__result, prefab, position, quaternion);
             AddPrefabRecordPathPatch.OnAddPrefab(__result, prefab);

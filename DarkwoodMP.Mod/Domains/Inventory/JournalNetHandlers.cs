@@ -126,8 +126,9 @@ namespace DWMPHorde.Networking
 
         internal void HandleJournalItem(JournalItemMessage msg)
         {
-            Journal journal = Singleton<UI>.Instance?.journal;
-            if (journal == null) return;
+            UI ui = Singleton<UI>.Instance;
+            Journal journal = ui != null ? ui.journal : null;
+            if (journal == null || string.IsNullOrEmpty(msg.Type)) return;
             // On the title (connected, the world not downloaded yet) the menu's journal has no
             // pages to add to (NRE in addJournalEntry); the world package carries the journal.
             if (_net.Role == NetworkRole.Client && !LanNetworkManager.ClientCanApplyWorldBulk())
@@ -140,7 +141,7 @@ namespace DWMPHorde.Networking
             switch (msg.Kind)
             {
                 case JournalItemKind.Note:
-                    if (!journal.notesDict.ContainsKey(msg.Type))
+                    if (journal.notesDict != null && !journal.notesDict.ContainsKey(msg.Type))
                     {
                         Journal.Note note = new Journal.Note();
                         note.type = msg.Type;
@@ -153,7 +154,7 @@ namespace DWMPHorde.Networking
                     }
                     break;
                 case JournalItemKind.Key:
-                    if (!journal.keysDict.ContainsKey(msg.Type))
+                    if (journal.keysDict != null && !journal.keysDict.ContainsKey(msg.Type))
                     {
                         Journal.Key key = new Journal.Key();
                         key.type = msg.Type;
@@ -164,7 +165,7 @@ namespace DWMPHorde.Networking
                     }
                     break;
                 case JournalItemKind.QuestItem:
-                    if (!journal.itemsDict.ContainsKey(msg.Type))
+                    if (journal.itemsDict != null && !journal.itemsDict.ContainsKey(msg.Type))
                     {
                         Journal.Item item = new Journal.Item();
                         item.type = msg.Type;
@@ -176,7 +177,9 @@ namespace DWMPHorde.Networking
                     break;
                 case JournalItemKind.JournalEntry:
                 {
-                    bool added = journal.journalEntriesDict != null && !journal.journalEntriesDict.ContainsKey(msg.Type);
+                    if (journal.journalEntriesDict == null)
+                        break;
+                    bool added = !journal.journalEntriesDict.ContainsKey(msg.Type);
                     journal.addJournalEntry(msg.Type, noPopup: quiet);
                     if (added && journal.journalEntriesDict.TryGetValue(msg.Type, out Journal.JournalEntry entry))
                         entry.inDream = msg.InDream;

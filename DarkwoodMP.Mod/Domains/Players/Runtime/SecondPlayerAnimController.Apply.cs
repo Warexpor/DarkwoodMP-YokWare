@@ -192,6 +192,8 @@ namespace DWMPHorde.Players
                 return;
             }
 
+            if (clip.frames == null || clip.frames.Length == 0)
+                return;
             int frame = Mathf.Min(senderFrame, clip.frames.Length - 1);
             if (!_torsoAnimator.Playing || _torsoAnimator.CurrentFrame != frame)
                 _torsoAnimator.PlayFromFrame(clip, frame);
@@ -213,7 +215,10 @@ namespace DWMPHorde.Players
                 return;
             _getUpMisses = 0;
             _torsoAnimator.Resume();
-            int left = _torsoAnimator.CurrentClip.frames.Length - 1 - _torsoAnimator.CurrentFrame;
+            tk2dSpriteAnimationFrame[] frames = _torsoAnimator.CurrentClip.frames;
+            if (frames == null || frames.Length == 0)
+                return;
+            int left = frames.Length - 1 - _torsoAnimator.CurrentFrame;
             if (left > GetUpTailFrames)
             {
                 if (ModRuntime.VerboseLogging)

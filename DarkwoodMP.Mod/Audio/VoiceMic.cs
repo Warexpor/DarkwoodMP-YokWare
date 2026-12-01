@@ -140,12 +140,23 @@ namespace DWMPHorde.Audio
                 AudioClip clip = Microphone.Start(DeviceArg(device), true, RingSec, rate);
                 if (clip == null)
                     return false;
+                int actualRate = clip.frequency > 0 ? clip.frequency : rate;
+                Worker worker;
+                try
+                {
+                    worker = new Worker(actualRate);
+                }
+                catch
+                {
+                    Microphone.End(DeviceArg(device));
+                    throw;
+                }
                 _clip = clip;
                 _device = device;
                 _wanted = wanted;
-                _rate = clip.frequency > 0 ? clip.frequency : rate;
+                _rate = actualRate;
                 _readPos = 0;
-                _worker = new Worker(_rate);
+                _worker = worker;
                 _warnedNoDevice = false;
                 ModLog.Event(LogCat.Audio, "[Voice] microphone '" + (string.IsNullOrEmpty(device) ? devices[0] + "' (default)" : device + "'")
                     + " at " + _rate + " Hz");

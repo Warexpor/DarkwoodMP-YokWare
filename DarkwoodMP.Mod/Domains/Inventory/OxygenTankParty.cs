@@ -294,13 +294,14 @@ namespace DWMPHorde.Sync
                 {
                     if (rec.Covered.Contains(key))
                         continue;
-                    rec.Covered.Add(key);
                     if (holds)
                     {
+                        rec.Covered.Add(key);
                         ModRuntime.LegacyInfo($"[OxygenTank] {key} joined with a tank; source {rec.Source} covers them");
                         continue;
                     }
                     DropSpare(net, rec);
+                    rec.Covered.Add(key);
                     ModRuntime.LegacyInfo($"[OxygenTank] {key} joined without a tank; spare dropped at source {rec.Source}");
                 }
             }

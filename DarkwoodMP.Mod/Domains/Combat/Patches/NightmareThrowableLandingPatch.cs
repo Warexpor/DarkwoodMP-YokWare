@@ -271,10 +271,12 @@ namespace DWMPHorde.Patches
                     EnemyAttackSender.Despawn(item.transform);
                     return;
                 }
-                // The host's copy stuck into different geometry; settle this copy at the
-                // host's resting place so both machines show the same pickable item.
+                // The host's copy stuck into different geometry; unparent from whatever door or
+                // prop this copy hit locally and settle it at the host's resting place.
                 if (!msg.Stick)
                     return;
+                if (item.transform.parent != null)
+                    item.transform.SetParent(null, worldPositionStays: true);
                 item.transform.SetPositionAndRotation(at, Quaternion.Euler(90f, msg.Yaw, 0f));
                 copy.Landed = true;
                 ApplyGrounded(item, msg);

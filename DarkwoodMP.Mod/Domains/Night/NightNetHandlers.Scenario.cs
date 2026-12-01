@@ -188,14 +188,14 @@ namespace DWMPHorde.Networking
                 return;
             }
 
-            if (msg.EventIndex >= scenario.customEventAndInts.Count)
+            if (msg.EventIndex < 0 || scenario.customEventAndInts == null || msg.EventIndex >= scenario.customEventAndInts.Count)
             {
                 ModLog.WarnRate(LogCat.World, "scenario-event-index",
-                    $"[ScenarioEventFired] index {msg.EventIndex} out of range (count={scenario.customEventAndInts.Count})");
+                    $"[ScenarioEventFired] index {msg.EventIndex} out of range (count={scenario.customEventAndInts?.Count ?? 0})");
                 return;
             }
 
-            if (scenario.customEventAndInts[msg.EventIndex].customEvent == null)
+            if (scenario.customEventAndInts[msg.EventIndex] == null || scenario.customEventAndInts[msg.EventIndex].customEvent == null)
             {
                 ModLog.WarnRate(LogCat.World, "scenario-event-null",
                     $"[ScenarioEventFired] null CustomEvent at index {msg.EventIndex}");

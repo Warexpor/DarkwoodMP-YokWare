@@ -224,7 +224,7 @@ namespace DWMPHorde.Sync
             bool anyGround = false;
             foreach (Character c in loc.GetComponentsInChildren<Character>(includeInactive: true))
             {
-                if (c.faction != Faction.villagerNeutral)
+                if (c == null || c.faction != Faction.villagerNeutral)
                     continue;
                 if (c.name.IndexOf("musician", System.StringComparison.OrdinalIgnoreCase) >= 0)
                     continue;
@@ -270,9 +270,10 @@ namespace DWMPHorde.Sync
         private static void UpdateWard(bool inVillage)
         {
             Player p = Player.Instance;
-            if (p.effects == null)
+            if (p == null || p.effects == null)
                 return;
-            if (inVillage && Indoors(p._transform.position, out _))
+            Transform pt = p._transform != null ? p._transform : p.transform;
+            if (inVillage && pt != null && Indoors(pt.position, out _))
             {
                 if (!p.effects.hasEffectType(CharacterEffectType.shadowWard))
                     p.effects.activate(new InvItemEffect { type = CharacterEffectType.shadowWard, duration = WardDuration });

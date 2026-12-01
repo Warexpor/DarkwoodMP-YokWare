@@ -205,6 +205,9 @@ namespace DWMPHorde.Networking
             bool pushedActor = msg.ActorPlayerId > 0;
             if (pushedActor)
                 GeFireActorContext.Push(msg.ActorPlayerId);
+            bool destroyOnFire = best.destroyOnFire;
+            Vector3 bestPos = best.transform.position;
+            bool bestOnDreamPad = DreamSyncManager.IsOnDreamPad(best.transform);
             try
             {
                 using (new NetworkApplyGuard())
@@ -216,43 +219,44 @@ namespace DWMPHorde.Networking
             {
                 if (pushedActor)
                     GeFireActorContext.Pop();
-                best.dontRunIfInactive = prevDontRun;
+                if (best != null)
+                    best.dontRunIfInactive = prevDontRun;
                 GameEventPersonalActorPatch.SuppressPersonalForLocalPlayer = prevSuppress;
             }
-            if (!best.fired && !best.multipleFire)
+            if (best != null && !best.fired && !best.multipleFire)
             {
                 ModRuntime.LegacyInfo(
-                    $"[GameEventsSync] fire no-op '{best.name}' at {best.transform.position}");
+                    $"[GameEventsSync] fire no-op '{geName}' at {bestPos}");
                 return false;
             }
+            bool firedNow = best == null || best.fired;
             ModRuntime.LegacyInfo(
-                $"[GameEventsSync] applied '{best.name}' wasFired={wasFired} firedNow={best.fired} at {best.transform.position}");
+                $"[GameEventsSync] applied '{geName}' wasFired={wasFired} firedNow={firedNow} at {bestPos}");
 
             // Keep the destroyOnFire identity here too (host does it at fire time) so a client
             // promoted to host can still send these shells to late joiners.
-            if (best.destroyOnFire)
+            if (destroyOnFire)
             {
-                Vector3 bp = best.transform.position;
                 RecordDestroyedOnFireGameEvent(new GameEventsFiredMessage
                 {
-                    PosX = Mathf.Round(bp.x * 10f) / 10f,
-                    PosY = Mathf.Round(bp.y * 10f) / 10f,
-                    PosZ = Mathf.Round(bp.z * 10f) / 10f,
+                    PosX = Mathf.Round(bestPos.x * 10f) / 10f,
+                    PosY = Mathf.Round(bestPos.y * 10f) / 10f,
+                    PosZ = Mathf.Round(bestPos.z * 10f) / 10f,
                     EventName = geName,
                     ActorPlayerId = 0
-                }, DreamSyncManager.IsOnDreamPad(best.transform));
+                }, bestOnDreamPad);
             }
 
             // After GE (which owns openSound): mute late DoorOpen / skip ForceOpen.
             if (!leaveDoor)
             {
                 DWMPHorde.Patches.DialogueDoorAftermath.OnClientGameEventsApplied(
-                    geName, best.transform.position);
+                    geName, bestPos);
             }
             else
             {
                 DWMPHorde.Patches.DialogueDoorAftermath.OnClientLeaveDoorGameEventsApplied(
-                    geName, best.transform.position);
+                    geName, bestPos);
             }
             return true;
         }
@@ -271,6 +275,12 @@ namespace DWMPHorde.Networking
 
         private void EnsureGeSoftIndex(GameEvents[] all)
         {
+            if (all == null)
+            {
+                _geSoftIndexSource = null;
+                _geSoftByNormName.Clear();
+                return;
+            }
             if (ReferenceEquals(all, _geSoftIndexSource))
                 return;
             _geSoftIndexSource = all;
@@ -301,6 +311,8 @@ namespace DWMPHorde.Networking
             string want, Vector3 pos, Transform dreamRoot, float softMax)
         {
             GameEvents[] all = WorldQueryHelper.GetCachedSceneComponents<GameEvents>();
+            if (all == null || all.Length == 0)
+                return null;
             EnsureGeSoftIndex(all);
 
             string wantNorm = NormalizeGeName(want);

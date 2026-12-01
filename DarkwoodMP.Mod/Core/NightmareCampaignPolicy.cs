@@ -156,5 +156,41 @@ namespace DWMPHorde
             }
             return amountToRemove * difficulty + sizeBonus;
         }
+
+        internal static string RollGeneratorExamineReward(float roll1, float roll2)
+        {
+            if (roll1 < 0.4f)
+                return "playerUpgradeIngredient";
+            if (roll2 < 0.3f)
+                return "ring2";
+            return "chitin";
+        }
+
+        internal static float ComputeBloodScaleRatio(float currentScaleX, float baseScaleX)
+        {
+            if (float.IsNaN(currentScaleX) || float.IsInfinity(currentScaleX)
+                || float.IsNaN(baseScaleX) || float.IsInfinity(baseScaleX)
+                || baseScaleX <= 0.001f || currentScaleX <= 0f)
+                return 1f;
+            float ratio = currentScaleX / baseScaleX;
+            if (ratio < 0.5f) return 0.5f;
+            if (ratio > 2f) return 2f;
+            return ratio;
+        }
+
+        internal static bool IsCapturableLocationMutationPrefabPath(string path)
+        {
+            if (string.IsNullOrEmpty(path))
+                return false;
+            if (path.StartsWith("Characters/", StringComparison.OrdinalIgnoreCase))
+                return false;
+            if (path.StartsWith("UI/", StringComparison.OrdinalIgnoreCase))
+                return false;
+            if (path.Equals("tk2dTextMesh", StringComparison.OrdinalIgnoreCase))
+                return false;
+            if (path.StartsWith("Audio/", StringComparison.OrdinalIgnoreCase))
+                return false;
+            return true;
+        }
     }
 }

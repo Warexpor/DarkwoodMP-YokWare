@@ -148,7 +148,7 @@ namespace DWMPHorde.Patches
                 return false;
             if (!string.Equals(dialogueName, LastChoiceDest, System.StringComparison.Ordinal))
                 return false;
-            return System.Environment.TickCount - LastChoiceTick < 2000;
+            return unchecked((uint)(System.Environment.TickCount - LastChoiceTick)) < 2000u;
         }
     }
 }

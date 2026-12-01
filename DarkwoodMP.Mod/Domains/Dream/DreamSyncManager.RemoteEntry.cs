@@ -463,7 +463,7 @@ namespace DWMPHorde.Sync
         {
             float delay = expireAt - Time.realtimeSinceStartup;
             if (delay > 0f)
-                yield return new WaitForSeconds(delay);
+                yield return new WaitForSecondsRealtime(delay);
             yield return null; // one frame for any pending transitions to settle
             if (gen == _entryWatchGen && _earlyEntryTransitionPlayed && !DreamSession.IsActive && !_localDreamActive)
             {

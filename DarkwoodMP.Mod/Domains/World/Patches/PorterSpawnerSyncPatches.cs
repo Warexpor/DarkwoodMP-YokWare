@@ -231,10 +231,15 @@ namespace DWMPHorde.Patches
                 ModRuntime.Log?.LogWarning("[Porter] transport: no destination hideout — stash left in place");
                 return false;
             }
-            Deliver(__instance, dest, authority: true);
-            var msg = new PorterTransportMessage { Source = __instance.name, Dest = dest.name };
+            int removedSpent = Deliver(__instance, dest, authority: true, clientRemoveCount: 0);
+            var msg = new PorterTransportMessage
+            {
+                Source = __instance.name,
+                Dest = dest.name,
+                RemovedSpentCount = removedSpent
+            };
             net.Broadcast(NetMessageType.PorterTransport, w => msg.Serialize(w), LiteNetLib.DeliveryMethod.ReliableOrdered);
-            ModRuntime.LegacyInfo($"[Porter] transport {__instance.name} -> {dest.name}");
+            ModRuntime.LegacyInfo($"[Porter] transport {__instance.name} -> {dest.name} (removedSpent={removedSpent})");
             return false;
         }
 
@@ -264,19 +269,26 @@ namespace DWMPHorde.Patches
         }
 
         /// <summary>
-        /// A finished delivery leaves its emptied package on the pad: the player looted it and the
-        /// object stayed behind. The next delivery would place a new package on the same spot and
-        /// <c>FindInventoryByPos</c> could open the stale empty one. Remove empty packages there
-        /// first; one that still holds items is left alone. Every peer runs this from the same
-        /// <see cref="NetMessageType.PorterTransport"/> broadcast, so their copies stay together.
+        /// Host: removes emptied packages on the delivery pad so the next delivery does not stack
+        /// on top of a spent one, and returns how many were removed.
+        /// Client: removes up to <paramref name="removeCount"/> existing packages at the pad as
+        /// directed by the host (preferring locally empty copies first), instead of guessing from
+        /// local slots which stay empty until opened or can hold stale cached items.
         /// </summary>
-        private static void RemoveSpentPackages(Vector3 at)
+        private static int RemoveSpentPackages(Vector3 at, bool authority, int removeCount)
         {
+            if (!authority && removeCount <= 0)
+                return 0;
+
             Inventory[] all = Resources.FindObjectsOfTypeAll<Inventory>();
+            var emptyCandidates = new List<Inventory>();
+            var otherCandidates = new List<Inventory>();
             for (int i = 0; i < all.Length; i++)
             {
                 Inventory inv = all[i];
                 if (inv == null || inv.slots == null || !inv.gameObject.scene.IsValid())
+                    continue;
+                if (PersonalPads.Contains(inv.transform))
                     continue;
                 if (inv.name.IndexOf("porterPackage", StringComparison.OrdinalIgnoreCase) < 0)
                     continue;
@@ -293,8 +305,33 @@ namespace DWMPHorde.Patches
                     }
                 }
                 if (!holdsItems)
-                    inv.gameObject.DestroyMe();
+                    emptyCandidates.Add(inv);
+                else if (!authority)
+                    otherCandidates.Add(inv);
             }
+
+            int removed = 0;
+            if (authority)
+            {
+                for (int i = 0; i < emptyCandidates.Count; i++)
+                {
+                    emptyCandidates[i].gameObject.DestroyMe();
+                    removed++;
+                }
+                return removed;
+            }
+
+            for (int i = 0; i < emptyCandidates.Count && removed < removeCount; i++)
+            {
+                emptyCandidates[i].gameObject.DestroyMe();
+                removed++;
+            }
+            for (int i = 0; i < otherCandidates.Count && removed < removeCount; i++)
+            {
+                otherCandidates[i].gameObject.DestroyMe();
+                removed++;
+            }
+            return removed;
         }
 
         /// <summary>
@@ -302,13 +339,16 @@ namespace DWMPHorde.Patches
         /// package and spawner but leaves the package empty (its contents come from the host when
         /// opened, by position) and leaves the porter and the in-transit flag to the host.
         /// </summary>
-        private static void Deliver(Location source, Location dest, bool authority)
+        private static int Deliver(Location source, Location dest, bool authority, int clientRemoveCount)
         {
             List<InvSlot> sourceSlots = new List<InvSlot>(source.getAllInvSlots());
             Vector3 at = dest.porterDeliveryPosition.transform.position;
-            RemoveSpentPackages(at);
-            Inventory package = Core.AddPrefab("Objects/_Unique/porterPackage", at,
-                Quaternion.Euler(90f, 0f, 0f), dest.gameObject, worldSpace: true).GetComponent<Inventory>();
+            int removedSpent = RemoveSpentPackages(at, authority, clientRemoveCount);
+            GameObject pkgGo = Core.AddPrefab("Objects/_Unique/porterPackage", at,
+                Quaternion.Euler(90f, 0f, 0f), dest.gameObject, worldSpace: true);
+            Inventory package = pkgGo != null ? pkgGo.GetComponent<Inventory>() : null;
+            if (package == null)
+                return removedSpent;
             Core.addToSaveable(package.gameObject, isDynamic: true, assignID: true);
             // It is set inactive below, so Inventory.Start never runs and the live registry
             // never sees it. Register it now: the host must find the package by position while
@@ -336,11 +376,12 @@ namespace DWMPHorde.Patches
             dest.events.Add(spawner.GetComponent<EventTriggers>());
             spawner.events[0].targetGameObjects[0] = package.gameObject;
             if (!authority)
-                return;
+                return removedSpent;
             GameObject porter = Singleton<UniqueObjects>.Instance.getObject("porter");
             if (porter != null)
                 porter.GetComponent<Character>().removeMe();
             Singleton<Flags>.Instance.setFlag("porter_inTransit", activeModifier: true);
+            return removedSpent;
         }
 
         internal static void ApplyOnClient(LanNetworkManager net, PorterTransportMessage msg)
@@ -355,7 +396,7 @@ namespace DWMPHorde.Patches
                 return;
             }
             using (new NetworkApplyGuard())
-                Deliver(source, dest, authority: false);
+                Deliver(source, dest, authority: false, clientRemoveCount: msg.RemovedSpentCount);
         }
 
         private static Location FindLocation(string name, bool needDelivery)

@@ -102,6 +102,8 @@ namespace DWMPHorde.Networking
                 }
             }
 
+            Item openItem = inv.GetComponent<Item>();
+            bool wasSearched = openItem != null && openItem.searched;
             if (msg.FirstOpenId > 0 && !NightmareContainerOpenPatch.Commit(_net, requester, inv))
             {
                 DenyFirstOpen(requester, msg.FirstOpenId);
@@ -135,8 +137,9 @@ namespace DWMPHorde.Networking
             }
 
             // Shared world: mark container searched for everyone (hover text).
-            Item openItem = inv.GetComponent<Item>();
-            if (openItem != null && !openItem.searched)
+            // Check wasSearched captured before Commit, since Commit marks openItem.searched while
+            // IsApplyingRemoteState suppresses ContainerSearchedPatch's broadcast.
+            if (openItem != null && !wasSearched)
             {
                 openItem.searched = true;
                 Character oc = inv.GetComponent<Character>();

@@ -215,7 +215,13 @@ namespace DWMPHorde
             NetworkResetRegistry.Register(DreamSyncManager.OnNetworkStopped);
             NetworkResetRegistry.Register(PlayerPositionManager.Clear);
             NetworkResetRegistry.Register(() =>
-                ModRuntime.Network?.PlayerFXHandlers?.ResetConsumedDropGuids());
+            {
+                if (ModRuntime.Network != null)
+                {
+                    ModRuntime.Network.PlayerFXHandlers?.ResetConsumedDropGuids();
+                    ModRuntime.Network.CombatDeathStateHandlers?.Reset();
+                }
+            });
             NetworkResetRegistry.Register(EntityStateBroadcastService.Stop);
             NetworkResetRegistry.Register(MeleeSensorDeduplicatePatch.Reset);
             NetworkResetRegistry.Register(HostMeleeSensorPatch.Reset);
@@ -345,6 +351,7 @@ namespace DWMPHorde
             NetworkResetRegistry.Register(NightmareThrowableLandingPatch.Reset);
             NetworkResetRegistry.Register(NightmareFlareEffects.Reset);
             NetworkResetRegistry.Register(NightmareWorkbenchCraftPatch.Reset);
+            NetworkResetRegistry.Register(NightmareGeneratorExamineSync.Reset);
             NetworkResetRegistry.Register(EpilogueNetHandlers.EpilogueCredits.Reset);
             // A host lost mid-share must not leave the client black and locked.
             NetworkResetRegistry.Register(ChapterWaitScreen.Release);
@@ -406,7 +413,8 @@ namespace DWMPHorde
         /// </summary>
         public static void Stop()
         {
-            Network?.StopNetwork();
+            if (Network != null)
+                Network.StopNetwork();
             Networking.Steam.NightmareSteamRuntime.Shutdown();
             UiInputLock.ReleaseAll();
             ModConfig.FlushPendingSave();

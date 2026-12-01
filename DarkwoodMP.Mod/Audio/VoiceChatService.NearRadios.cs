@@ -137,7 +137,9 @@ namespace DWMPHorde.Audio
             _selfNearId = nearId;
             s.Mode = HearMode.NearRadio;
             // Radio processing stays on through the tail, so the squelch closes what it opened.
-            s.RadioMode = nearId != 0 || s.RadioWasActive;
+            bool radioOn = nearId != 0 || s.RadioWasActive;
+            s.RadioMode = radioOn;
+            s.WalkieActive = radioOn;
             s.LevelEnv = since > 0.4f ? 0f : s.Level;
 
             if (s.Beh != null)

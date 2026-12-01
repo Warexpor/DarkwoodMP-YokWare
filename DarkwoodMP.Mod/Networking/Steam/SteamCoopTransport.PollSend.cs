@@ -100,7 +100,7 @@ namespace DWMPHorde.Networking.Steam
             try
             {
                 SteamNetworkingMessage_t msg = SteamNetworkingMessage_t.FromIntPtr(ptr);
-                if (msg.m_cbSize < 1)
+                if (msg.m_cbSize < 1 || msg.m_cbSize > 2 * 1024 * 1024)
                     return;
 
                 // Frame = type byte + body: copy the body once, straight out of the Steam buffer.

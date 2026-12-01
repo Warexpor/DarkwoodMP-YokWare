@@ -403,33 +403,44 @@ namespace DWMPHorde.Patches
             if (!force)
                 NightEventAnchor.KeepPassing(e, _anchors);
             bool fired = false;
-            for (int a = 0; a < _anchors.Count; a++)
+            try
             {
-                Location loc = _anchors[a].Key;
-                GeFireActorContext.Push(_anchors[a].Value);
-                try
+                for (int a = 0; a < _anchors.Count; a++)
                 {
-                    for (int i = 0; i < e.gameEvents.Count; i++)
+                    Location loc = _anchors[a].Key;
+                    if (loc == null)
+                        continue;
+                    GeFireActorContext.Push(_anchors[a].Value);
+                    try
                     {
-                        if (e.gameEvents[i] == null)
-                            continue;
-                        GameEvents scene = Core.AddPrefab(e.gameEvents[i].gameObject, Vector3.zero,
-                            Quaternion.identity, loc.gameObject).GetComponent<GameEvents>();
-                        NightEventAnchor.NoteScene(scene.transform, loc);
-                        NightEventAnchor.PlayingScene = true;
-                        try { scene.fire(); }
-                        finally { NightEventAnchor.PlayingScene = false; }
-                        fired = true;
+                        for (int i = 0; i < e.gameEvents.Count; i++)
+                        {
+                            if (e.gameEvents[i] == null)
+                                continue;
+                            GameObject spawned = Core.AddPrefab(e.gameEvents[i].gameObject, Vector3.zero,
+                                Quaternion.identity, loc.gameObject);
+                            GameEvents scene = spawned != null ? spawned.GetComponent<GameEvents>() : null;
+                            if (scene == null)
+                                continue;
+                            NightEventAnchor.NoteScene(scene.transform, loc);
+                            NightEventAnchor.PlayingScene = true;
+                            try { scene.fire(); }
+                            finally { NightEventAnchor.PlayingScene = false; }
+                            fired = true;
+                        }
+                    }
+                    finally
+                    {
+                        GeFireActorContext.Pop();
                     }
                 }
-                finally
-                {
-                    GeFireActorContext.Pop();
-                }
+                if (fired)
+                    NightEventAnchor.NoteFired(_anchors);
             }
-            if (fired)
-                NightEventAnchor.NoteFired(_anchors);
-            _anchors.Clear();
+            finally
+            {
+                _anchors.Clear();
+            }
             e.randomizeStartTime();
             if (fired)
             {

@@ -42,9 +42,13 @@ namespace DWMPHorde.Patches
                 Location big = host.whereAmI.bigLocation;
                 if (big != null && !big.isOutsideLocation)
                 {
-                    best = host._transform;
-                    bestSq = (host._transform.position - from).sqrMagnitude;
-                    home = big;
+                    Transform ht = host._transform != null ? host._transform : host.transform;
+                    if (ht != null)
+                    {
+                        best = ht;
+                        bestSq = (ht.position - from).sqrMagnitude;
+                        home = big;
+                    }
                 }
             }
             var net = ModRuntime.Network;

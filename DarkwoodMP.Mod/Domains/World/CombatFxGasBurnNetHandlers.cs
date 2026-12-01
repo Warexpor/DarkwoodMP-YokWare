@@ -176,6 +176,7 @@ namespace DWMPHorde.Networking
             if (_net.Role != NetworkRole.Host) return;
 
             Liquid[] all = WorldQueryHelper.GetCachedSceneComponents<Liquid>();
+            if (all == null) return;
             int trails = 0, burning = 0;
             for (int i = 0; i < all.Length; i++)
             {

@@ -274,7 +274,10 @@ namespace DWMPHorde.Patches
                 return true;
             }
             if (!__instance.alive)
+            {
+                BansheeVictims.Release(__instance);
                 return false;
+            }
             BansheeVictims.SetSightLight(__instance, true);
             __instance.canSeeEnemyFar = Core.trueDistance(victim, __instance.transform) < __instance.farViewDistance;
             BansheeVictims.Agitate(__instance, victimId, overlay: HostBansheeSeePlayerPatch.InsideSighting);
@@ -303,7 +306,10 @@ namespace DWMPHorde.Patches
             if (victimId < 0)
                 return true;
             if (!__instance.alive)
+            {
+                BansheeVictims.Release(__instance);
                 return false;
+            }
 
             // Vanilla onBansheeSeePlayer with the victim in place of Player.Instance.
             PlayerTargetArbiter.SetTarget(__instance, victim, "onBansheeSeePlayer");

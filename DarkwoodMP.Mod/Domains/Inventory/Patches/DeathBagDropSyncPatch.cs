@@ -21,25 +21,13 @@ namespace DWMPHorde.Patches
             if (!NetGuard.Connected(out _))
                 return;
 
-            // Remember the bags themselves: a death inside an outside location can remove
-            // another child of ItemContainer in the same frame, so an index/count diff misses
-            // the new bag. Snapshot both the container and the live registry: a client whose
-            // world came from a load may have no ItemContainer at all (vanilla only makes it
-            // on a fresh start), and then the bag lands at the scene root instead.
+            // Remember every DeathDrop currently in the scene (whether under Core.ItemContainer,
+            // at scene root on a save-loaded client with no ItemContainer, or inactive) so
+            // FindNewBag's scene fallback cannot confuse a pre-existing root bag with the new one.
             __state = new HashSet<int>();
-            if (Core.ItemContainer != null)
+            foreach (DeathDrop bag in UnityEngine.Object.FindObjectsOfType<DeathDrop>(includeInactive: true))
             {
-                Transform root = Core.ItemContainer.transform;
-                for (int i = 0; i < root.childCount; i++)
-                {
-                    DeathDrop bag = root.GetChild(i).GetComponent<DeathDrop>();
-                    if (bag != null)
-                        __state.Add(bag.GetInstanceID());
-                }
-            }
-            else
-            {
-                foreach (DeathDrop bag in UnityEngine.Object.FindObjectsOfType<DeathDrop>())
+                if (bag != null)
                     __state.Add(bag.GetInstanceID());
             }
             foreach (DeathDrop live in Players.DeathBagRegistry.Live)
@@ -102,7 +90,7 @@ namespace DWMPHorde.Patches
             }
             // Last resort, once per death: a bag parented outside ItemContainer (a client with
             // no ItemContainer) is found by a scene scan.
-            DeathDrop[] all = UnityEngine.Object.FindObjectsOfType<DeathDrop>();
+            DeathDrop[] all = UnityEngine.Object.FindObjectsOfType<DeathDrop>(includeInactive: true);
             for (int i = 0; i < all.Length; i++)
             {
                 if (all[i] != null && !before.Contains(all[i].GetInstanceID()))

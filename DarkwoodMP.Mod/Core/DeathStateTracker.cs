@@ -33,7 +33,7 @@ namespace DWMPHorde
                 if (_nightParticipantsCaptured)
                     return _nightParticipantIds.Count;
                 var net = ModRuntime.Network;
-                return net?.RemotePlayerCount ?? 0;
+                return net != null ? net.RemotePlayerCount : 0;
             }
         }
 
@@ -135,9 +135,17 @@ namespace DWMPHorde
         /// </summary>
         private static bool _clearSkippedDayAfterStartDay;
 
+        /// <summary>
+        /// Host: when <see cref="TryResolveNightMorning"/> ran while the host's own
+        /// <c>Player.onDeath</c> coroutine was mid-wait before its trailing <c>Save()</c>,
+        /// hold that single trailing save until this unscaled deadline so the morning writes once.
+        /// </summary>
+        private static float _suppressTrailingOnDeathSaveUntil; // reset-in: ResetSession
+
         private const float LocalDeathBagWaitSeconds = 5.5f;
         private const float RemoteDeathBagWaitSeconds = 5.5f;
         private const float RemoteNoBagFadeWaitSeconds = 3.8f;
+        private const float TrailingOnDeathSaveSuppressSeconds = 1.5f;
 
         /// <summary>
         /// Freeze (or raise) the remote-player set used for AllRemoteDead.
@@ -224,6 +232,9 @@ namespace DWMPHorde
             return clear;
         }
 
+        internal static bool IsSuppressingTrailingAllDeadSave()
+            => _suppressTrailingOnDeathSaveUntil > 0f && Time.unscaledTime < _suppressTrailingOnDeathSaveUntil;
+
         /// <summary>
         /// Session / world boundary (network stop, chapter or save reload, start over):
         /// <see cref="Reset"/> plus the marks that deliberately survive it within one
@@ -237,6 +248,7 @@ namespace DWMPHorde
             _hostMorningEdgeDay = -1;
             _lastHostClockTime = -1;
             _armDeathSaveSuppress = false;
+            _suppressTrailingOnDeathSaveUntil = 0f;
             ClearMorningDeadMarks();
         }
 
@@ -374,7 +386,8 @@ namespace DWMPHorde
             bool inNightWindow = IsNightDeathWindow();
             if (inNightWindow)
                 _remoteDiedInNightWindow.Add(playerId);
-            if (!isReplay && inNightWindow && playerId > 0 && ModRuntime.Network?.Role == NetworkRole.Host)
+            var net = ModRuntime.Network;
+            if (!isReplay && inNightWindow && playerId > 0 && net != null && net.Role == NetworkRole.Host)
                 _remoteDeathBagPendingUntil[playerId] = Time.unscaledTime
                     + (hasDropBag ? RemoteDeathBagWaitSeconds : RemoteNoBagFadeWaitSeconds);
             if (permadeathEligible)
@@ -548,6 +561,8 @@ namespace DWMPHorde
                     _morningDeadIds.Add(id);
                 _morningDeadDay = wipeCtrl != null ? wipeCtrl.day + 1 : -1;
 
+                HostClearHomesOfMorningDead(net);
+
                 net.Broadcast(NetMessageType.NightDeathState,
                     w => new NightDeathStateMessage { IsDead = true, AllDeadTrigger = true }.Serialize(w),
                     LiteNetLib.DeliveryMethod.ReliableOrdered);
@@ -581,20 +596,22 @@ namespace DWMPHorde
 
                 // startDay reads skippedDay when it decides to schedule its own Save, and it
                 // can run a frame after skipDay while the host is still hitching. Keep the
-                // flag set; the Postfix on Controller.startDay clears it once the day edge
-                // has read it, so the deferred Save does not duplicate ours below.
-                bool prevSkippedDay = hostPlayer != null && hostPlayer.skippedDay;
+                // flag set until startDay has read it; also clear it when Player.onDeath had
+                // already raised it (host died last), so onDeath does not pause the torso for
+                // 4 s or write a duplicate world save 0.5 s later.
+                bool hostOnDeathPendingSave = hostPlayer != null && hostPlayer.skippedDay;
                 if (hostPlayer != null)
                 {
                     hostPlayer.skippedDay = true;
-                    if (!prevSkippedDay)
-                        _clearSkippedDayAfterStartDay = true;
+                    _clearSkippedDayAfterStartDay = true;
                 }
                 if (Singleton<Controller>.Instance != null)
                     Singleton<Controller>.Instance.skipDay();
 
                 if (Singleton<SaveManager>.Instance != null)
                     Singleton<SaveManager>.Instance.Save(doJson: true);
+                if (hostOnDeathPendingSave)
+                    _suppressTrailingOnDeathSaveUntil = Time.unscaledTime + TrailingOnDeathSaveSuppressSeconds;
 
                 return true;
             }

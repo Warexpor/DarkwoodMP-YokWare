@@ -3,11 +3,144 @@
 ## Versioning
 
 The current product line is `0.9.x`. The product version is
-**0.9.8-RO**. The current Horde wire protocol is **86**. Every install in a session
+**0.9.9-RO**. The current Horde wire protocol is **87**. Every install in a session
 needs the same DLL; the protocol is checked on join.
+
+## 0.9.9-RO — Complete Reoccurring Nightmare v1.1g code parity
+
+- **Follow-up hardening of 0.9.8-RO co-op fixes:** Audited all 0.9.8-RO changes
+  against vanilla and Reoccurring Nightmare decompiled code and fixed seven
+  regressions and edge cases:
+  - **Host-authoritative porter package cleanup:** Clients no longer decide
+    locally whether an existing `porterPackage` on the delivery pad is empty
+    (which could delete an unopened full package on a second delivery or keep a
+    stale cached package the host had already emptied). The host now removes
+    spent packages authoritatively and sends `RemovedSpentCount` in
+    `PorterTransport` so clients remove the exact same count
+    (`PorterSpawnerSyncPatches`, `SyncMessages`).
+  - **Hideout well sync before repair and on poison-well days:** `SendFeederStatesTo`
+    now skips unrepaired wells, `TryApplyFeederState` holds both active and
+    inactive updates until construction enables the well (preventing a queued
+    repair from refilling an already-drunk well on late join), and morning
+    refills push the incremented host day ahead of `FeederState` on the
+    poison-well mutator so the well color matches (`StationNetHandlers`,
+    `StationSyncPatches`).
+  - **All-dead night morning single save and split-hideout respawn cleanup:**
+    When the host died last at night, `TryResolveNightMorning` now clears
+    `Player.skippedDay` cleanly after `startDay` and holds the trailing
+    `Player.onDeath` save so the morning writes the world once (without a 4 s
+    torso pause), and calls `HostClearHomesOfMorningDead` so clients waking in
+    other hideouts have enemies and traps cleared around their spawn
+    (`DeathStateTracker`, `NightDeathPatches`).
+  - **Nightmare skill backup restore & edition probe reflection:** Fixed
+    `ClientStateBackup.Restore` looking up `PlayerSkills.EnemyOfTheForest` as a
+    property instead of a field (which prevented clearing or restoring the
+    skill on client reconnect), and added `BindingFlags.Static` to the
+    `SteamManager.UseSteam` edition probe (`ClientStateBackup.Restore`,
+    `InstalledGame`).
+  - **Relocated vanilla thrown knives, death-bag scan, and zero-delta barter
+    rep:** Settling a vanilla stuck knife on a client now unparents it from any
+    door or prop it hit locally before moving it to the host's resting spot;
+    `DeathBagDropSyncPatch` snapshots all scene `DeathDrop` objects symmetrically
+    in `Prefix` and fallback lookup; and `TradeCommit` broadcasts authoritative
+    shared trader reputation even on an equal-value barter when the client's
+    local estimate differed (`NightmareThrowableLandingPatch`,
+    `DeathBagDropSyncPatch`, `TradeCommit`).
+- **Clients can now open unsearched crates (Reoccurring Nightmare):** Wooden and
+  metal crates (and waterlogged crates in Reoccurring Nightmare) use a pry progress
+  bar (`disarmTime > 0`). In Reoccurring Nightmare, finishing the pry bar clears
+  `disarmTime` locally without setting `searched` so first-open hooks still run;
+  when the client then sent its first-open request, the host's copy still had
+  `disarmTime > 0`, so the host rejected every unsearched crate as blocked. The
+  host first-open commit now accepts pried crates, clears `disarmTime` during its
+  authoritative open (restoring it if opening aborts), and broadcasts the searched
+  flag to all peers. Finishing a crate's pry bar also no longer hits the trap
+  disarm harvest sync (which could remove a waterlogged crate whose gas timer
+  sets `disabled = true`) (`NightmareContainerOpenPatch`, `TrapDisarmHarvestSync`,
+  `ContainerDeathDropNetHandlers`, `ContainerPendingNetHandlers`).
+- **Clients no longer see the host's inventory UI when the host loots (Reoccurring
+  Nightmare):** Opening an unsearched container on the host wrapped `Item.openInventory`
+  in `NightmareLocationMutations` to record world mutations, and its prefab capture
+  filter only excluded `Characters/`. Every `UI/InvSlot`, `UI/InvItem`, stack
+  counter, and `tk2dTextMesh` spawned by the host's backpack and container windows
+  was captured and broadcast as a location spawn, rendering the host's inventory
+  slots directly onto the client's UI camera. `NightmareLocationMutations` now
+  filters out `UI/`, `tk2dTextMesh`, `Audio/`, UI-layer objects, and anything
+  parented under `UI` on both capture and receive (`NightmareLocationMutationPatch`,
+  `NightmareCampaignPolicy`).
+- **Host-authoritative Generator hidden loot (Reoccurring Nightmare):** Examining a
+  generator in Reoccurring Nightmare grants one hidden reward (`playerUpgradeIngredient`,
+  `ring2`, or `chitin`) and removes the generator's `Examinable` component. Previously,
+  a client examining a generator rolled an item locally and then triggered the host to
+  roll a second item for the host, while other peers kept the `Examinable` component and
+  could loot the same generator again. Clients now defer generator examination to the host,
+  which validates reach and Tank chase state, rolls once, sends the localized message and
+  item to the examining player only, and removes the `Examinable` component across all live
+  and late-joining peers (`NightmareGeneratorExaminePatch`, `ExaminableSyncPatches`,
+  `ExaminableNetHandlers`, `ActorStoryFunctionPatches`, `LanNetworkManager.SessionHandlers.LateJoin`).
+- **Enemy barks now reach clients (Reoccurring Nightmare):** `NightmareEnemyBarkPatch`
+  checked `maxAmmo == 451` in a `Postfix` after `Character.doAttack` had already reset
+  `maxAmmo` to `20`, so special enemy barks (Torch Villagers, Dream Black Chomper, and
+  Sow Villagers) never broadcast to clients. The patch now captures the `451` sentinel in
+  `Prefix` before `doAttack` clears it (`NightmareCombatUtilityPatches`).
+- **Client startup RNG suppression for `Item.init` and `Character.Start` (Reoccurring Nightmare):**
+  Clients could still run overhaul startup rolls in `Item.init` (Chapter 2 container
+  `ShadowArmor`, locked/ambush `Wardrobe` loot, and `_Tree_medium_body_03` hollow-tree/hole
+  rolls) and `Character.Start` (`sub_burned_01` `HumanSpider` bonus `ChomperRed` spawns,
+  `ShadowArmor`, and random creature loot). Clients now suppress those rolls on shared world
+  pads so host saves, `ShadowArmorState`, `BarricadeBulk`, and `ContainerStateSync` stay
+  authoritative (`NightmareWorldStartupRngPatch`, `NightmareCombatUtilityPatches`).
+- **Scaled blood splatters and impact FX parity (Reoccurring Nightmare):** Blood splatters
+  spawned through `Core.AddPrefab` were forwarded in `Prefix` before callers multiplied
+  `transform.localScale` (continuous damage `0.85-1.1x`, death/beartrap `0.85-1.1x`,
+  creature hits `1.6x`, player hits `1.5x`, acid blood `1.1-1.2x`), and `Bullet.onCollide`
+  read raw pooled `localScale.x` instead of the `1.3x` multiplier. Blood spawns now capture
+  their post-spawn scale ratio on the same frame in `LateUpdate` before broadcasting,
+  projectile impacts send the exact `1.3x` multiplier, hitscan/shooter fallback sends set
+  explicit `1x` scale, and receivers clamp scale safely to `0.5-2.0x` (`BulletFXSyncPatch`,
+  `CoreAddPrefabPatches`, `LanNetworkManager.Tick.Drag`, `PlayerFXNetHandlers`).
+- **Shadow Armor 2D distance parity and proxy sync cleanup (Reoccurring Nightmare):**
+  `ShadowArmor.checkIfInLight`'s nearest-player distance check now uses 2D `Core.trueDistance`
+  to match native overhaul range math, and player-worn `ShadowArmor` proxy health sync uses
+  a cached field reference instead of per-packet reflection (`NightmareCombatUtilityPatches`,
+  `ShadowArmorSyncPatches`).
+- **Protocol 87:** Bumped wire protocol to `87` so clients and hosts agree on host-deferred
+  Reoccurring Nightmare generator examination.
 
 ## 0.9.8-RO — Co-op bug fixes & Reoccurring Nightmare parity
 
+- **Full-codebase stability and exception-safety hardening:** Fixed verified crash,
+  leak, and stuck-state bugs found across a full-mod audit without altering vanilla
+  visuals or gameplay rules:
+  - **Walkie-talkie self-echo now uses the radio filter:** Talking on a keyed walkie
+    near another player's active radio never marked the self-echo speaker as walkie-active,
+    so the voice bypassed the radio bandpass filter, static, and squelch tail.
+  - **Pooled sound muffle cutoff restored cleanly:** Peer wall-muffle overrides now
+    save and restore the original `AudioLowPassFilter.cutoffFrequency` before returning
+    pooled audio sources to the game, and a microphone worker startup failure no longer
+    leaves a half-started capture handle throwing each frame.
+  - **Dream entry watchdog and dialogue edge cases:** The remote dream-entry watchdog
+    now uses unscaled realtime so a paused game cannot stall recovery; promoted dialogue
+    listeners release the NPC lock cleanly if their dialogue window is gone; portrait
+    transitions, dawn fades, and host dialogue-outcome applies guard torn-down UI safely;
+    and dialogue choice deduplication handles 24.9-day `TickCount` wraparound.
+  - **Combat, night, and shadow cleanup:** Dead banshees now release remote agitation
+    so clients are not left with a stuck scream/overlay; Dark Day shadow waves release
+    their slot count when a remote owner dies or leaves before delayed spawns fire;
+    remote day-death save coalescing resets on session stop and cannot wedge if the
+    controller reloads; and night/world event patches guard null scene/singleton lookups.
+  - **Inventory, containers, journal, and drops:** Container take/place/state handlers
+    reject negative slot indices, clamp wire capacity, and stop falling through to a
+    nearby container when a resolved entity has no inventory; failed dropped-item
+    spawns destroy their empty shell instead of leaking it; oxygen-tank party coverage
+    records a joiner only after the spare drop succeeds; and deferred journal bulk syncs
+    re-queue when the UI is not ready yet.
+  - **Config, UI, and wire hardening:** Startup config migrations defer saving so a
+    read-only config file cannot abort mod boot; Russian title-art fallback now loads
+    the English texture set; menu text commits bail safely if their callback rebuilt
+    the screen; Steam unauthenticated-peer timeouts clear session link state; and
+    `WorldSaveBegin`, `TradeCommit`, and `DesyncDigest` reject out-of-range counts
+    instead of misparsing or over-allocating.
 - **The porter's package could not be looted by clients:** The host could lose
   track of the package while it was inactive, and the general object-spawn sync
   could create a second, empty package on the client. The delivery now registers

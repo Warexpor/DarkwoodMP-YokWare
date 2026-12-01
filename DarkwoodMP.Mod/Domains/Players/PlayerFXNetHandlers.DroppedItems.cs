@@ -53,7 +53,8 @@ namespace DWMPHorde.Networking
             if (dx * dx + dz * dz > 1.5f * 1.5f)
                 return false;
             Inventory inv = item.GetComponent<Inventory>();
-            InvItemClass held = inv != null && inv.slots != null && inv.slots.Count > 0 ? inv.slots[0].invItem : null;
+            InvItemClass held = inv != null && inv.slots != null && inv.slots.Count > 0 && inv.slots[0] != null
+                ? inv.slots[0].invItem : null;
             if (InvItemClass.isNull(held) || held.isRecipe != msg.IsRecipe || held.amount != msg.Amount)
                 return false;
             string type = held.isRecipe ? held.recipeFor : held.type;
@@ -107,7 +108,11 @@ namespace DWMPHorde.Networking
             if (go == null) return;
 
             Inventory inv = go.GetComponent<Inventory>();
-            if (inv == null || inv.slots == null || inv.slots.Count == 0) return;
+            if (inv == null || inv.slots == null || inv.slots.Count == 0 || inv.slots[0] == null)
+            {
+                UnityEngine.Object.Destroy(go);
+                return;
+            }
 
             InvSlot slot = inv.slots[0];
             slot.inventory = inv;
@@ -118,6 +123,7 @@ namespace DWMPHorde.Networking
             {
                 ModRuntime.Log?.LogWarning("[DroppedItemSpawn] failed to create item for " + msg.ItemType
                     + " recipe=" + msg.IsRecipe);
+                UnityEngine.Object.Destroy(go);
                 return;
             }
 

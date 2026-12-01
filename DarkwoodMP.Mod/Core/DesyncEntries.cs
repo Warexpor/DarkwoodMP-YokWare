@@ -223,8 +223,11 @@ namespace DWMPHorde.Sync
                 return false;
             for (int k = 0; k < pa.Length; k++)
             {
-                if (!int.TryParse(pa[k], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int x)
-                    || !int.TryParse(pb[k], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int y)
+                int ha = pa[k].IndexOf('#'), hb = pb[k].IndexOf('#');
+                string sa = ha >= 0 ? pa[k].Substring(0, ha) : pa[k];
+                string sb = hb >= 0 ? pb[k].Substring(0, hb) : pb[k];
+                if (!int.TryParse(sa, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int x)
+                    || !int.TryParse(sb, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int y)
                     || Math.Abs(x - y) > 1)
                     return false;
             }

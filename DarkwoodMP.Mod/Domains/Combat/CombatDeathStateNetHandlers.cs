@@ -138,6 +138,14 @@ namespace DWMPHorde.Networking
         private const float RemoteDeathSaveCoalesceSec = 15f;
         private float _lastRemoteDeathSaveAt = -1000f;
         private bool _remoteDeathSavePending;
+        private float _remoteDeathSavePendingAt = -1000f;
+
+        internal void Reset()
+        {
+            _lastRemoteDeathSaveAt = -1000f;
+            _remoteDeathSavePending = false;
+            _remoteDeathSavePendingAt = -1000f;
+        }
 
         /// <summary>
         /// A remote day death persists the world on the host, but a full SaveManager.Save per
@@ -146,12 +154,14 @@ namespace DWMPHorde.Networking
         /// </summary>
         private void RequestRemoteDeathSave()
         {
-            if (_remoteDeathSavePending)
+            if (_remoteDeathSavePending
+                && Time.unscaledTime - _remoteDeathSavePendingAt < RemoteDeathSaveCoalesceSec + 5f)
                 return;
 
             float wait = RemoteDeathSaveCoalesceSec - (Time.unscaledTime - _lastRemoteDeathSaveAt);
             if (wait <= 0f)
             {
+                _remoteDeathSavePending = false;
                 SaveAfterRemoteDeath();
                 return;
             }
@@ -160,6 +170,7 @@ namespace DWMPHorde.Networking
             if (ctrl == null)
                 return;
             _remoteDeathSavePending = true;
+            _remoteDeathSavePendingAt = Time.unscaledTime;
             ctrl.Invoke(delegate
             {
                 _remoteDeathSavePending = false;
@@ -330,6 +341,12 @@ namespace DWMPHorde.Networking
         internal void HandleFinalDreamsceneDeath(FinalDreamsceneDeathMessage msg)
         {
             int playerId = _net.CurrentReceivePlayerId;
+            if (playerId <= 0)
+            {
+                ModLog.WarnRate(LogCat.Death, "final-dream-death-unknown-sender",
+                    "[FinalDreamscene] ignored remote death with unknown sender id=" + playerId);
+                return;
+            }
             ModRuntime.LegacyInfo($"[FinalDreamscene] Received remote death notification for player {playerId}");
 
             RemotePlayerProxy diedProxy = _net.GetProxy(playerId);

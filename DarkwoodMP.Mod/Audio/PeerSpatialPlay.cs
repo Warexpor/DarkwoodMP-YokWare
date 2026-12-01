@@ -32,6 +32,8 @@ namespace DWMPHorde.Audio
             public AudioLowPassFilter AddedMuffle;
             public AudioLowPassFilter DisabledMuffle;
             public AudioLowPassFilter EnabledMuffle;
+            public AudioLowPassFilter CutoffMuffle;
+            public float SavedCutoff;
         }
 
         private static readonly Dictionary<AudioSource, Saved> _saved = new Dictionary<AudioSource, Saved>(); // process-scoped: pooled sources holding a peer falloff, until they return to the pool
@@ -88,10 +90,18 @@ namespace DWMPHorde.Audio
                     f = src.gameObject.AddComponent<AudioLowPassFilter>();
                     s.AddedMuffle = f;
                 }
-                else if (!f.enabled)
+                else
                 {
-                    f.enabled = true;
-                    s.EnabledMuffle = f;
+                    if (s.CutoffMuffle == null)
+                    {
+                        s.CutoffMuffle = f;
+                        s.SavedCutoff = f.cutoffFrequency;
+                    }
+                    if (!f.enabled)
+                    {
+                        f.enabled = true;
+                        s.EnabledMuffle = f;
+                    }
                 }
                 f.cutoffFrequency = cutoff;
             }
@@ -122,6 +132,8 @@ namespace DWMPHorde.Audio
             src.maxDistance = s.Max;
             if (s.AddedMuffle != null)
                 UnityEngine.Object.Destroy(s.AddedMuffle);
+            if (s.CutoffMuffle != null)
+                s.CutoffMuffle.cutoffFrequency = s.SavedCutoff;
             if (s.DisabledMuffle != null)
                 s.DisabledMuffle.enabled = true;
             if (s.EnabledMuffle != null)

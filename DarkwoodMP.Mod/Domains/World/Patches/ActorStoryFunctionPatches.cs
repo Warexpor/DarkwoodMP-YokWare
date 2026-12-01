@@ -86,6 +86,18 @@ namespace DWMPHorde.Patches
                 NightmareRadioTowerGate.ApplyClientGateMessage(msg.Method);
                 return;
             }
+            if (InstalledGame.IsNightmare && net.CurrentReceivePlayerId == net.HostPlayerId
+                && msg.Method?.StartsWith(NightmareGeneratorExamineSync.LootPrefix, System.StringComparison.Ordinal) == true)
+            {
+                NightmareGeneratorExamineSync.ApplyClientLoot(msg.Method);
+                return;
+            }
+            if (InstalledGame.IsNightmare && net.CurrentReceivePlayerId == net.HostPlayerId
+                && msg.Method?.StartsWith(NightmareGeneratorExamineSync.StripPrefix, System.StringComparison.Ordinal) == true)
+            {
+                NightmareGeneratorExamineSync.ApplyClientStrip(msg.Method);
+                return;
+            }
             if (msg.Method != null && msg.Method.StartsWith(AuraShakePrefix, System.StringComparison.Ordinal))
             {
                 string[] parts = msg.Method.Substring(AuraShakePrefix.Length).Split(':');

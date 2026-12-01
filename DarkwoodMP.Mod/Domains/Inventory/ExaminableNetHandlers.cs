@@ -28,6 +28,8 @@ namespace DWMPHorde.Networking
                 if (best == null)
                 {
                     ModRuntime.Log?.LogWarning($"[ExamineSync] host: no Examinable near {pos} name={msg.ObjectName}");
+                    if (NightmareGeneratorExamineSync.IsGeneratorObjectName(msg.ObjectName))
+                        NightmareGeneratorExamineSync.SendStripToPeer(_net, _net.CurrentReceivePlayerId, pos, msg.ObjectName);
                     if (msg.HasDraw)
                         DescriptionDeck.Apply(msg.DrawPool, msg.DrawLine, msg.DrawRefreshed);
                     BroadcastDrawOnly(msg);
@@ -42,6 +44,8 @@ namespace DWMPHorde.Networking
                     NightmareRadioTowerGate.SendGateMessageToPeer(_net, requesterId, NightmareTankChaseGate.Reason);
                     return;
                 }
+                if (NightmareGeneratorExamineSync.TryHostCommitRemote(_net, requesterId, best))
+                    return;
                 if (NightmareRadioTowerGate.IsBlocked(best.gameObject, requesterId, checkChurchSpot: false, out string gateReason))
                 {
                     NightmareRadioTowerGate.SendGateMessageToPeer(_net, requesterId, gateReason);

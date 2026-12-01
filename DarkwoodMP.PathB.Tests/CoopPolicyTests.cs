@@ -654,5 +654,18 @@ public class CoopPolicyTests
         Assert.False(ClientRecipeRestorePolicy.ShouldRepopulateCraftingSlots(0));
         Assert.True(ClientRecipeRestorePolicy.ShouldRepopulateCraftingSlots(12));
     }
+
+    [Fact]
+    public void MorningVisitorAndAttackBudget_HandleMissingArraysAndNonFiniteTokens()
+    {
+        Assert.Equal(-1, MorningVisitorPolicy.Pick(null, null, -1));
+        Assert.Equal(0, MorningVisitorPolicy.Pick(new[] { 1, 1 }, new[] { 2 }, -1));
+        Assert.Equal(1, MorningVisitorPolicy.Pick(new[] { 1, 1 }, null, 1));
+
+        float atk = float.NaN, dmg = 100f;
+        Assert.False(CombatAuthorityPolicy.TryConsumeAttackBudget(ref atk, ref dmg, 0.1f, 10, 10f, 10f, 100f, 100f));
+        atk = 5f; dmg = float.NaN;
+        Assert.False(CombatAuthorityPolicy.TryConsumeAttackBudget(ref atk, ref dmg, 0.1f, 10, 10f, 10f, 100f, 100f));
+    }
 }
 

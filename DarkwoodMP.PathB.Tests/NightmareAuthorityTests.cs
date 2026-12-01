@@ -123,4 +123,114 @@ public class NightmareAuthorityTests
     [InlineData(6, 1, "noiseLure", 0)]
     public void BenchRefundUsesTheHostTierAndPerk(int level, int preference, string product, int expected)
         => Assert.Equal(expected, NightmareCampaignPolicy.BenchRefundAmount(level, preference, product));
+
+    [Theory]
+    [InlineData(0.0f, 0.9f, "playerUpgradeIngredient")]
+    [InlineData(0.39f, 0.9f, "playerUpgradeIngredient")]
+    [InlineData(0.4f, 0.0f, "ring2")]
+    [InlineData(0.4f, 0.29f, "ring2")]
+    [InlineData(0.4f, 0.3f, "chitin")]
+    [InlineData(0.99f, 0.99f, "chitin")]
+    public void GeneratorExamineLootFollowsNativeOdds(float roll1, float roll2, string expected)
+        => Assert.Equal(expected, NightmareCampaignPolicy.RollGeneratorExamineReward(roll1, roll2));
+
+    [Theory]
+    [InlineData(1.6f, 1.0f, 1.6f)]
+    [InlineData(1.7f, 2.0f, 0.85f)]
+    [InlineData(0.1f, 1.0f, 0.5f)]
+    [InlineData(5.0f, 1.0f, 2.0f)]
+    [InlineData(float.NaN, 1.0f, 1.0f)]
+    [InlineData(1.5f, 0.0f, 1.0f)]
+    public void BloodScaleRatioCapturesPostSpawnMultipliersAndClampsSafely(float currentX, float baseX, float expected)
+        => Assert.Equal(expected, NightmareCampaignPolicy.ComputeBloodScaleRatio(currentX, baseX), 3);
+
+    [Fact]
+    public void EnemyBarkPatchCapturesMaxAmmoBeforeDoAttackResetsIt()
+    {
+        string source = TestPaths.Read("DarkwoodMP.Mod", "Domains", "Combat", "Patches", "NightmareCombatUtilityPatches.cs");
+        int patchIdx = source.IndexOf("internal static class NightmareEnemyBarkPatch", StringComparison.Ordinal);
+        int prefixIdx = source.IndexOf("private static void Prefix(Character __instance, out bool __state)", patchIdx, StringComparison.Ordinal);
+        int checkIdx = source.IndexOf("__instance.maxAmmo == 451", prefixIdx, StringComparison.Ordinal);
+        int postfixIdx = source.IndexOf("private static void Postfix(Character __instance, bool __state)", patchIdx, StringComparison.Ordinal);
+        Assert.True(patchIdx >= 0 && prefixIdx > patchIdx && checkIdx > prefixIdx && postfixIdx > checkIdx);
+    }
+
+    [Fact]
+    public void ClientStartupGuardsCoverItemInitAndCharacterStart()
+    {
+        string worldRng = TestPaths.Read("DarkwoodMP.Mod", "Domains", "World", "Patches", "NightmareWorldStartupRngPatch.cs");
+        Assert.Contains("internal static class NightmareItemStartupRngPatch", worldRng);
+        Assert.Contains("[HarmonyPatch(typeof(Item), nameof(Item.init))]", worldRng);
+
+        string combatUtil = TestPaths.Read("DarkwoodMP.Mod", "Domains", "Combat", "Patches", "NightmareCombatUtilityPatches.cs");
+        Assert.Contains("internal static class NightmareClientCharacterStartGuardPatch", combatUtil);
+        Assert.Contains("[HarmonyPatch(typeof(Character), nameof(Character.Start))]", combatUtil);
+    }
+
+    [Theory]
+    [InlineData("UI/InvSlot", false)]
+    [InlineData("UI/InvItem", false)]
+    [InlineData("UI/UIItemAmount", false)]
+    [InlineData("UI/UIItemAmmo", false)]
+    [InlineData("UI/PlayerMessage", false)]
+    [InlineData("UI/Padlock", false)]
+    [InlineData("ui/invslot", false)]
+    [InlineData("tk2dTextMesh", false)]
+    [InlineData("Characters/ChomperRed", false)]
+    [InlineData("Audio/ambient", false)]
+    [InlineData("", false)]
+    [InlineData(null, false)]
+    [InlineData("fx/fog/fog_big_01_masked", true)]
+    [InlineData("items/gas_flamable", true)]
+    [InlineData("loot_containers/_random_loot/crate_inwater_01", true)]
+    [InlineData("furnitures/cottage/wardrobe_big_1", true)]
+    [InlineData("objects/safeFloor_01", true)]
+    public void NightmareLocationMutationNeverCapturesUiOrCharacterPrefabs(string path, bool capturable)
+        => Assert.Equal(capturable, NightmareCampaignPolicy.IsCapturableLocationMutationPrefabPath(path));
+
+    [Fact]
+    public void HostFirstOpenAllowsDisarmedCratesAndClearsHostDisarmTimer()
+    {
+        string source = TestPaths.Read("DarkwoodMP.Mod", "Domains", "Inventory", "Patches", "NightmareContainerOpenPatch.cs");
+        Assert.Contains("private static bool BlockedForHostCommit(Item item)", source);
+        Assert.Contains("BlockedForHostCommit(item)", source);
+        Assert.Contains("float prevDisarmTime = item.disarmTime;", source);
+        Assert.Contains("item.disarmTime = 0f;", source);
+    }
+
+    [Fact]
+    public void TrapDisarmHarvestSyncIgnoresContainerDisarmProgressBars()
+    {
+        string source = TestPaths.Read("DarkwoodMP.Mod", "Domains", "Doors", "Patches", "TrapDisarmHarvestSync.cs");
+        Assert.Contains("Trigger trigger = trap.GetComponent<Trigger>();", source);
+        Assert.Contains("if (trigger == null || !trigger.canDisarm) return;", source);
+    }
+
+    [Fact]
+    public void ReflectionProbesMatchNightmareFieldAndStaticPropertySignatures()
+    {
+        string restoreSource = TestPaths.Read("DarkwoodMP.Mod", "Networking", "Services", "ClientStateBackup.Restore.cs");
+        Assert.Contains("typeof(PlayerSkills).GetField(\"EnemyOfTheForest\"", restoreSource);
+        Assert.DoesNotContain("GetProperty(\"EnemyOfTheForest\"", restoreSource);
+
+        string gameSource = TestPaths.Read("DarkwoodMP.Mod", "Bootstrap", "InstalledGame.cs");
+        Assert.Contains("BindingFlags.Static", gameSource);
+        Assert.Contains("typeof(SteamManager).GetProperty(\"UseSteam\"", gameSource);
+    }
+
+    [Fact]
+    public void FeederSyncSkipsUnrepairedWellsAndHoldsInactiveStateUntilEnabled()
+    {
+        string source = TestPaths.Read("DarkwoodMP.Mod", "Domains", "Doors", "StationNetHandlers.cs");
+        Assert.Contains("if (feeder == null || !feeder.isEnabled) return false;", source);
+        Assert.Contains("if (f == null || !f.isEnabled || PersonalPads.Contains(f.transform)) continue;", source);
+    }
+
+    [Fact]
+    public void PorterPackageRemovalIsHostAuthoritative()
+    {
+        string source = TestPaths.Read("DarkwoodMP.Mod", "Domains", "World", "Patches", "PorterSpawnerSyncPatches.cs");
+        Assert.Contains("RemovedSpentCount = removedSpent", source);
+        Assert.Contains("if (!authority && removeCount <= 0)", source);
+    }
 }

@@ -24,22 +24,28 @@ namespace DWMPHorde.Patches
         // another disarm, and statics would be overwritten before the Postfix reads them.
         private struct State
         {
+            public bool IsDisarmableTrigger;
             public Vector3 Pos;
             public string Name;
         }
 
         private static void Prefix(Item __instance, out State __state)
         {
-            TrapDisarmHarvestTracker.SilentDisarmDepth++;
             __state = default;
             if (__instance == null || __instance.gameObject == null) return;
+            Trigger t = __instance.GetComponent<Trigger>();
+            if (t == null || !t.canDisarm) return;
+            __state.IsDisarmableTrigger = true;
             __state.Pos = __instance.transform.position;
             __state.Name = __instance.gameObject.name;
+            TrapDisarmHarvestTracker.SilentDisarmDepth++;
         }
 
         private static void Postfix(Item __instance, State __state)
         {
             // SilentDisarmDepth cleared in Finalizer (covers throw before/during Postfix).
+            if (!__state.IsDisarmableTrigger)
+                return;
 
             // Destroy path: ObjectDestroyTrapPatch already SendWorldObjectRemoved.
             // Extra TrySendRemoved was a 2nd/3rd wire packet (debounce now drops them).
@@ -53,9 +59,9 @@ namespace DWMPHorde.Patches
         // SilentDisarmDepth sticky → IsSilentDisarm forever mis-routes
         // switchToTriggered / Object.Destroy trap wire as silent harvest.
         [HarmonyFinalizer]
-        private static void Finalizer()
+        private static void Finalizer(State __state)
         {
-            if (TrapDisarmHarvestTracker.SilentDisarmDepth > 0)
+            if (__state.IsDisarmableTrigger && TrapDisarmHarvestTracker.SilentDisarmDepth > 0)
                 TrapDisarmHarvestTracker.SilentDisarmDepth--;
         }
 
@@ -201,6 +207,10 @@ namespace DWMPHorde.Patches
             if (__instance == null || !__instance.disarmingTrap) return;
             Item trap = Traverse.Create(__instance).Field("trapBeingDisarmed").GetValue<Item>();
             if (trap == null || trap.gameObject == null) return;
+            // Crates with disarmTime > 0 use the same progress bar without a disarmable Trigger
+            // (and crate_inWater_01 uses disabled=true as a gas timer, which is not a trap destroy).
+            Trigger trigger = trap.GetComponent<Trigger>();
+            if (trigger == null || !trigger.canDisarm) return;
             __state.Trap = trap;
             __state.Pos = trap.transform.position;
             __state.Name = trap.gameObject.name;

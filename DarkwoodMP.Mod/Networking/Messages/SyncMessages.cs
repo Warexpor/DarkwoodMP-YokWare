@@ -444,7 +444,9 @@ namespace DWMPHorde.Networking
         private static TradeEntry[] GetEntries(NetReader r)
         {
             int n = r.GetShort();
-            var a = new TradeEntry[n < 0 ? 0 : n];
+            if (n < 0 || n > 64)
+                throw new System.IO.InvalidDataException("TradeCommit entry count " + n);
+            var a = new TradeEntry[n];
             for (int i = 0; i < a.Length; i++)
                 a[i] = TradeEntry.Deserialize(r);
             return a;
@@ -813,17 +815,21 @@ namespace DWMPHorde.Networking
         public string Source;
         /// <summary>The hideout the package goes to.</summary>
         public string Dest;
+        /// <summary>Number of spent packages the host removed at the delivery pad before placing the new one.</summary>
+        public int RemovedSpentCount;
 
         public void Serialize(NetWriter w)
         {
             w.Put(Source ?? "");
             w.Put(Dest ?? "");
+            w.Put(RemovedSpentCount);
         }
 
         public static PorterTransportMessage Deserialize(NetReader r) => new PorterTransportMessage
         {
             Source = r.GetString(),
-            Dest = r.GetString()
+            Dest = r.GetString(),
+            RemovedSpentCount = r.GetInt()
         };
     }
 

@@ -77,12 +77,26 @@ namespace DWMPHorde.Config
 
         internal void NotifyValueChanged(string section, string key, object value)
         {
+            string prevRaw = TryGetRaw(section, key);
             string raw = FormatValue(value);
-            if (_deferDepth == 0)
-                Save();
-            else
-                _dirty = true;
             SetRaw(section, key, raw);
+            if (_deferDepth == 0)
+            {
+                try
+                {
+                    Save();
+                }
+                catch
+                {
+                    if (prevRaw != null)
+                        SetRaw(section, key, prevRaw);
+                    throw;
+                }
+            }
+            else
+            {
+                _dirty = true;
+            }
         }
 
         /// <summary>
@@ -172,8 +186,18 @@ namespace DWMPHorde.Config
             if (!File.Exists(_path))
                 return;
 
+            string[] lines;
+            try
+            {
+                lines = File.ReadAllLines(_path);
+            }
+            catch
+            {
+                return;
+            }
+
             string section = "";
-            foreach (string line in File.ReadAllLines(_path))
+            foreach (string line in lines)
             {
                 string t = line.Trim();
                 if (t.Length == 0 || t.StartsWith("#", StringComparison.Ordinal))

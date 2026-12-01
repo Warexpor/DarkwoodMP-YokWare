@@ -64,7 +64,14 @@ namespace DWMPHorde.Patches
             if (!NetGuard.ConnectedHost(out var net))
                 return;
             // Also when a peer's leave request ended it (that runs under the apply guard).
-            HostAwayMorning.OnEnded(byKillingTrader);
+            try
+            {
+                HostAwayMorning.OnEnded(byKillingTrader);
+            }
+            catch (System.Exception ex)
+            {
+                ModLog.Warn(LogCat.World, "[DayNight] HostAwayMorning.OnEnded failed: " + ex.Message);
+            }
             if (LanNetworkManager.IsApplyingRemoteState || TraverseHack.ApplyingFromNetwork)
                 return;
 

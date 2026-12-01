@@ -278,4 +278,18 @@ public class EntityTimelineTests
         // Another body under a recycled id knows nothing of it.
         Assert.False(log.TryIntermediate(4, "Idle", out _, out _));
     }
+
+    [Fact]
+    public void ArrivalJitter_IgnoresNonFiniteSamples_AndEmptyTimelineNewestIsSafe()
+    {
+        var jitter = new ArrivalJitter();
+        jitter.Add(0.05f);
+        jitter.Add(float.NaN);
+        jitter.Add(float.PositiveInfinity);
+        Assert.False(float.IsNaN(jitter.Margin));
+        Assert.True(jitter.Margin >= 0f);
+
+        var tl = new EntityTimeline();
+        Assert.Equal(default, tl.Newest);
+    }
 }

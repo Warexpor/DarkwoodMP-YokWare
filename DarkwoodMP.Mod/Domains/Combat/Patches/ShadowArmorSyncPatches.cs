@@ -204,6 +204,9 @@ namespace DWMPHorde.Sync
     /// </summary>
     internal static class NightmarePlayerShadowArmorSync
     {
+        private static readonly AccessTools.FieldRef<ShadowArmor, float> DestHealthRef =
+            AccessTools.FieldRefAccess<ShadowArmor, float>("destHealth"); // process-scoped: cached reflection handle
+
         internal static void SyncProxyArmor(Players.RemotePlayerProxy proxy, float armorHealth)
         {
             if (proxy == null || !InstalledGame.NightmareCoopEnabled)
@@ -221,7 +224,7 @@ namespace DWMPHorde.Sync
                         existing = proxy.gameObject.AddComponent<ShadowArmor>();
                         existing.maxHealth = Mathf.Max(100f, armorHealth);
                         existing.health = armorHealth;
-                        Traverse.Create(existing).Field("destHealth").SetValue(armorHealth);
+                        DestHealthRef(existing) = armorHealth;
                     }
                     finally
                     {
@@ -231,7 +234,7 @@ namespace DWMPHorde.Sync
                 else
                 {
                     existing.health = armorHealth;
-                    Traverse.Create(existing).Field("destHealth").SetValue(armorHealth);
+                    DestHealthRef(existing) = armorHealth;
                 }
 
                 if (proxy.CachedCharBase != null)

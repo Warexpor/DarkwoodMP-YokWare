@@ -155,17 +155,24 @@ namespace DWMPHorde.Patches
         private static void VanillaTick(CharacterSpawner spawner)
         {
             Player p = Player.Instance;
-            if (p == null || p.ignoreNightSickness || !Singleton<Controller>.Instance.isHardNight || Core.isDay()
-                || Singleton<Dreams>.Instance.dreaming)
+            Controller ctrl = Singleton<Controller>.Instance;
+            Dreams dreams = Singleton<Dreams>.Instance;
+            if (p == null || p.ignoreNightSickness || ctrl == null || !ctrl.isHardNight || Core.isDay()
+                || (dreams != null && dreams.dreaming))
                 return;
-            bool weakOven = IsWeakOvenOverride(p.isInside, p.whereAmI?.location);
-            if (p.effects.hasEffectType(CharacterEffectType.shadowWard) && !weakOven)
+            Location where = p.whereAmI != null ? p.whereAmI.location : null;
+            bool weakOven = IsWeakOvenOverride(p.isInside, where);
+            if (p.effects != null && p.effects.hasEffectType(CharacterEffectType.shadowWard) && !weakOven)
                 return;
             if (weakOven)
                 ShowLocalWeakOvenWarning();
-            Vector3 position = Core.randomPosAround(p._transform.position, 1500f, 2000f, canBeInside: true, mustBeInsideGraph: false);
-            Character component = Core.AddPrefab("characters/fakechars/NightWorms_01", position,
-                Quaternion.Euler(90f, Random.Range(0, 360), 0f), null).GetComponent<Character>();
+            Transform pt = p._transform != null ? p._transform : p.transform;
+            Vector3 position = Core.randomPosAround(pt.position, 1500f, 2000f, canBeInside: true, mustBeInsideGraph: false);
+            GameObject go = Core.AddPrefab("characters/fakechars/NightWorms_01", position,
+                Quaternion.Euler(90f, Random.Range(0, 360), 0f), null);
+            Character component = go != null ? go.GetComponent<Character>() : null;
+            if (component == null)
+                return;
             component.attackPlayer();
             spawner.nocturnalCharacters.Add(component.gameObject);
         }
