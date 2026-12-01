@@ -50,13 +50,21 @@ namespace DWMPHorde.Sync
                 return;
             if (_depth == 1)
             {
-                try { DWMPHorde.Patches.JournalSyncHelpers.EndWorldApplyDiffAndBroadcastRemoves(); }
-                catch (Exception ex) { ModLog.Swallowed(ex); /* ignore */ }
-                if (_autoPushedActor)
+                try
                 {
-                    GeFireActorContext.Pop();
-                    _autoPushedActor = false;
+                    try { DWMPHorde.Patches.JournalSyncHelpers.EndWorldApplyDiffAndBroadcastRemoves(); }
+                    catch (Exception ex) { ModLog.Swallowed(ex); /* ignore */ }
+                    if (_autoPushedActor)
+                    {
+                        _autoPushedActor = false;
+                        GeFireActorContext.Pop();
+                    }
                 }
+                finally
+                {
+                    _depth = 0;
+                }
+                return;
             }
             _depth--;
         }
@@ -78,8 +86,13 @@ namespace DWMPHorde.Sync
 
         public static void Reset()
         {
+            if (_autoPushedActor)
+            {
+                _autoPushedActor = false;
+                try { GeFireActorContext.Pop(); }
+                catch (Exception ex) { ModLog.Swallowed(ex); /* ignore */ }
+            }
             _depth = 0;
-            _autoPushedActor = false;
         }
     }
 }

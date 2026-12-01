@@ -76,7 +76,7 @@ namespace DWMPHorde.Patches
             for (int i = 0; i < __instance.customEventAndInts.Count; i++)
             {
                 var cei = __instance.customEventAndInts[i];
-                if (cei.customEvent == __instance.currentEvent)
+                if (cei != null && cei.customEvent == __instance.currentEvent)
                 {
                     // By scenario, not nightId: two nights share an id.
                     if (__instance == _lastSentScenario && i == _lastSentEventIndex)

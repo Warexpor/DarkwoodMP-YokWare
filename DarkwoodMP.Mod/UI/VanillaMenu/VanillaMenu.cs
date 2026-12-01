@@ -381,8 +381,18 @@ namespace YokWare.VanillaMenu
         {
             if (Signature != null && !ConfirmUp && VmTextField.Editing == null)
             {
-                string sig = Signature();
-                if (sig != _builtSignature)
+                string sig = null;
+                bool gotSig = false;
+                try
+                {
+                    sig = Signature();
+                    gotSig = true;
+                }
+                catch (Exception ex)
+                {
+                    Debug.LogError("[YokWare menu] " + Name + " signature failed: " + ex);
+                }
+                if (gotSig && sig != _builtSignature)
                 {
                     Rebuild();
                     return;
@@ -1101,6 +1111,8 @@ namespace YokWare.VanillaMenu
             Vm.EditLock?.Invoke(false);
             try { _set?.Invoke(v); }
             catch (Exception ex) { Debug.LogError("[YokWare menu] field: " + ex); }
+            if (this == null || _button == null)
+                return;
             Show();
         }
 

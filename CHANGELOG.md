@@ -8,6 +8,38 @@ needs the same DLL; the protocol is checked on join.
 
 ## 0.9.8-RO — Co-op bug fixes & Reoccurring Nightmare parity
 
+- **Full-codebase stability and exception-safety hardening:** Fixed verified crash,
+  leak, and stuck-state bugs found across a full-mod audit without altering vanilla
+  visuals or gameplay rules:
+  - **Walkie-talkie self-echo now uses the radio filter:** Talking on a keyed walkie
+    near another player's active radio never marked the self-echo speaker as walkie-active,
+    so the voice bypassed the radio bandpass filter, static, and squelch tail.
+  - **Pooled sound muffle cutoff restored cleanly:** Peer wall-muffle overrides now
+    save and restore the original `AudioLowPassFilter.cutoffFrequency` before returning
+    pooled audio sources to the game, and a microphone worker startup failure no longer
+    leaves a half-started capture handle throwing each frame.
+  - **Dream entry watchdog and dialogue edge cases:** The remote dream-entry watchdog
+    now uses unscaled realtime so a paused game cannot stall recovery; promoted dialogue
+    listeners release the NPC lock cleanly if their dialogue window is gone; portrait
+    transitions, dawn fades, and host dialogue-outcome applies guard torn-down UI safely;
+    and dialogue choice deduplication handles 24.9-day `TickCount` wraparound.
+  - **Combat, night, and shadow cleanup:** Dead banshees now release remote agitation
+    so clients are not left with a stuck scream/overlay; Dark Day shadow waves release
+    their slot count when a remote owner dies or leaves before delayed spawns fire;
+    remote day-death save coalescing resets on session stop and cannot wedge if the
+    controller reloads; and night/world event patches guard null scene/singleton lookups.
+  - **Inventory, containers, journal, and drops:** Container take/place/state handlers
+    reject negative slot indices, clamp wire capacity, and stop falling through to a
+    nearby container when a resolved entity has no inventory; failed dropped-item
+    spawns destroy their empty shell instead of leaking it; oxygen-tank party coverage
+    records a joiner only after the spare drop succeeds; and deferred journal bulk syncs
+    re-queue when the UI is not ready yet.
+  - **Config, UI, and wire hardening:** Startup config migrations defer saving so a
+    read-only config file cannot abort mod boot; Russian title-art fallback now loads
+    the English texture set; menu text commits bail safely if their callback rebuilt
+    the screen; Steam unauthenticated-peer timeouts clear session link state; and
+    `WorldSaveBegin`, `TradeCommit`, and `DesyncDigest` reject out-of-range counts
+    instead of misparsing or over-allocating.
 - **The porter's package could not be looted by clients:** The host could lose
   track of the package while it was inactive, and the general object-spawn sync
   could create a second, empty package on the client. The delivery now registers

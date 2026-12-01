@@ -205,7 +205,8 @@ namespace DWMPHorde.Networking
 
             if (msg.Action == ContainerAction.RechargeMountedLight)
             {
-                InvItemClass item = msg.SlotIndex < inv.slots.Count ? inv.slots[msg.SlotIndex].invItem : null;
+                InvSlot lightSlot = msg.SlotIndex >= 0 && msg.SlotIndex < inv.slots.Count ? inv.slots[msg.SlotIndex] : null;
+                InvItemClass item = lightSlot != null ? lightSlot.invItem : null;
                 if (!InvItemTransferApply.HasMountedFlashlight(item) || item.type != msg.ItemType || item.amount != msg.Amount)
                 {
                     if (fromClient)
@@ -233,10 +234,10 @@ namespace DWMPHorde.Networking
                 if (fromClient && msg.Action == ContainerAction.RemoveItem && msg.ToolGrabId > 0)
                     NightmareSharedToolPatch.RecordHostGrab(_net.CurrentReceivePlayerId, msg);
 
-                if (msg.SlotIndex < inv.slots.Count)
+                if (msg.SlotIndex >= 0 && msg.SlotIndex < inv.slots.Count)
                 {
                     InvSlot slot = inv.slots[msg.SlotIndex];
-                    if (!InvItemClass.isNull(slot.invItem))
+                    if (slot != null && !InvItemClass.isNull(slot.invItem))
                     {
                         // Soft type check on clients (host already validated).
                         if (!string.IsNullOrEmpty(msg.ItemType)
@@ -307,7 +308,7 @@ namespace DWMPHorde.Networking
                     return;
                 }
 
-                if (msg.SlotIndex < inv.slots.Count)
+                if (msg.SlotIndex >= 0 && msg.SlotIndex < inv.slots.Count && inv.slots[msg.SlotIndex] != null)
                 {
                     InvSlot slot = inv.slots[msg.SlotIndex];
                     if (fromClient && InstalledGame.IsNightmare)
@@ -399,7 +400,7 @@ namespace DWMPHorde.Networking
                 reason = "no inv";
                 return false;
             }
-            if (msg.SlotIndex >= inv.slots.Count)
+            if (msg.SlotIndex < 0 || msg.SlotIndex >= inv.slots.Count || inv.slots[msg.SlotIndex] == null)
             {
                 reason = "bad slot";
                 return false;

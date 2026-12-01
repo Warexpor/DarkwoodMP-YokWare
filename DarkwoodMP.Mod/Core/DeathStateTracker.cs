@@ -33,7 +33,7 @@ namespace DWMPHorde
                 if (_nightParticipantsCaptured)
                     return _nightParticipantIds.Count;
                 var net = ModRuntime.Network;
-                return net?.RemotePlayerCount ?? 0;
+                return net != null ? net.RemotePlayerCount : 0;
             }
         }
 
@@ -374,7 +374,8 @@ namespace DWMPHorde
             bool inNightWindow = IsNightDeathWindow();
             if (inNightWindow)
                 _remoteDiedInNightWindow.Add(playerId);
-            if (!isReplay && inNightWindow && playerId > 0 && ModRuntime.Network?.Role == NetworkRole.Host)
+            var net = ModRuntime.Network;
+            if (!isReplay && inNightWindow && playerId > 0 && net != null && net.Role == NetworkRole.Host)
                 _remoteDeathBagPendingUntil[playerId] = Time.unscaledTime
                     + (hasDropBag ? RemoteDeathBagWaitSeconds : RemoteNoBagFadeWaitSeconds);
             if (permadeathEligible)

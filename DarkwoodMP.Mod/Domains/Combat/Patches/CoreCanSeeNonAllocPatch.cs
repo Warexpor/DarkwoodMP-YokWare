@@ -20,6 +20,11 @@ namespace DWMPHorde.Patches
 
         private static bool Prefix(Transform t1, Transform t2, ref bool __result)
         {
+            if (t1 == null || t2 == null)
+            {
+                __result = false;
+                return false;
+            }
             float maxDistance = Core.trueDistance(t1, t2);
             Vector3 from = t1.position;
             int n = Physics.RaycastNonAlloc(from, t2.position - from, Hits, maxDistance, SightMask);

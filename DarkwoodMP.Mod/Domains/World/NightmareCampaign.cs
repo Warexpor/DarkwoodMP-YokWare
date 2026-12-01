@@ -191,8 +191,10 @@ namespace DWMPHorde.Sync
                 return true;
             }
             value = 0;
+            if (_preferences == null)
+                return false;
             int index = PreferenceIndex(key);
-            if (index < 0)
+            if (index < 0 || index >= _preferences.Length)
                 return false;
             value = _preferencePresence.HasValue && !HasPreference(index) ? fallback : _preferences[index];
             return true;
@@ -200,8 +202,11 @@ namespace DWMPHorde.Sync
 
         internal static bool TryHasPreference(string key, out bool present)
         {
+            present = false;
+            if (_preferences == null)
+                return false;
             int index = PreferenceIndex(key);
-            present = index >= 0 && HasPreference(index);
+            present = index >= 0 && index < _preferences.Length && HasPreference(index);
             return index >= 0;
         }
 
@@ -215,8 +220,10 @@ namespace DWMPHorde.Sync
                 RestoreShadowHint(value);
                 return true;
             }
+            if (_preferences == null)
+                return false;
             int index = PreferenceIndex(key);
-            if (index < 0)
+            if (index < 0 || index >= _preferences.Length)
                 return false;
             if (index < BenchVariantCount)
                 return true;

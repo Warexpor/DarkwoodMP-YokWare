@@ -37,7 +37,11 @@ namespace DWMPHorde.Networking
                     return;
                 }
 
-                ApplyJournalBulkSync(msg);
+                if (!ApplyJournalBulkSync(msg))
+                {
+                    _pendingJournalBulk = msg;
+                    _hasPendingJournalBulk = true;
+                }
             }
             catch (Exception ex)
             {
@@ -47,15 +51,16 @@ namespace DWMPHorde.Networking
             }
         }
 
-        internal void ApplyJournalBulkSync(JournalBulkSyncMessage msg)
+        internal bool ApplyJournalBulkSync(JournalBulkSyncMessage msg)
         {
             if (!LanNetworkManager.ClientCanApplyWorldBulk())
-                return;
+                return false;
 
-            Journal journal = Singleton<UI>.Instance?.journal;
+            UI ui = Singleton<UI>.Instance;
+            Journal journal = ui != null ? ui.journal : null;
             if (journal == null || journal.notesDict == null || journal.keysDict == null
                 || journal.itemsDict == null || journal.journalEntriesDict == null)
-                return;
+                return false;
 
             if (msg.NoteTypes != null)
             {
@@ -134,6 +139,7 @@ namespace DWMPHorde.Networking
                 $"[BulkSync] Journal applied notes={msg.NoteTypes?.Length ?? 0} keys={msg.KeyTypes?.Length ?? 0} " +
                 $"quest={msg.QuestItemTypes?.Length ?? 0} entries={msg.JournalEntryTypes?.Length ?? 0} " +
                 $"locs={msg.LocationTypes?.Length ?? 0}");
+            return true;
         }
 
         /// <summary>
@@ -145,17 +151,17 @@ namespace DWMPHorde.Networking
             if (_net.Role != NetworkRole.Client)
                 return;
 
+            UI ui = Singleton<UI>.Instance;
             if (_hasPendingJournalBulk && LanNetworkManager.ClientCanApplyWorldBulk()
-                && Singleton<UI>.Instance?.journal != null)
+                && ui != null && ui.journal != null)
             {
                 var pending = _pendingJournalBulk;
                 try
                 {
                     _hasPendingJournalBulk = false;
                     _pendingJournalBulk = default;
-                    ApplyJournalBulkSync(pending);
                     // If still not actually applied (gate / null), re-queue
-                    if (!LanNetworkManager.ClientCanApplyWorldBulk())
+                    if (!ApplyJournalBulkSync(pending))
                     {
                         _pendingJournalBulk = pending;
                         _hasPendingJournalBulk = true;

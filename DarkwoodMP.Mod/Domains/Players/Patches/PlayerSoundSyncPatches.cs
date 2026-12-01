@@ -370,12 +370,16 @@ namespace DWMPHorde.Patches
 
         private static System.Collections.Generic.IEnumerable<System.Reflection.MethodBase> TargetMethods()
         {
-            yield return AccessTools.Method(typeof(Player), "getHit", new[]
+            var getHit = AccessTools.Method(typeof(Player), "getHit", new[]
             {
                 typeof(float), typeof(Transform), typeof(bool), typeof(bool), typeof(bool),
                 typeof(bool), typeof(bool), typeof(bool), typeof(bool)
             });
-            yield return AccessTools.Method(typeof(Player), "getHitByShadow", new[] { typeof(float) });
+            if (getHit != null)
+                yield return getHit;
+            var getHitByShadow = AccessTools.Method(typeof(Player), "getHitByShadow", new[] { typeof(float) });
+            if (getHitByShadow != null)
+                yield return getHitByShadow;
         }
 
         private static void Prefix(Player __instance, out bool __state)

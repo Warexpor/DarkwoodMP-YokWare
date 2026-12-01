@@ -43,6 +43,8 @@ namespace DWMPHorde.Networking
                 Chapter = r.GetInt(),
                 SectionCount = r.GetByte()
             };
+            if (m.SectionCount > 32)
+                throw new System.IO.InvalidDataException("DesyncDigest section count " + m.SectionCount);
             m.SectionIds = new byte[m.SectionCount];
             m.Hashes = new uint[m.SectionCount];
             m.Counts = new int[m.SectionCount];

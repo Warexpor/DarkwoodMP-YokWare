@@ -163,6 +163,8 @@ namespace DWMPHorde
         /// <param name="hostIndex">The host's hideout, or -1 when the host is not home.</param>
         public static int Pick(int[] playerCounts, int[] lowestPlayerIds, int hostIndex)
         {
+            if (playerCounts == null || playerCounts.Length == 0)
+                return -1;
             int best = -1;
             for (int i = 0; i < playerCounts.Length; i++)
             {
@@ -175,7 +177,9 @@ namespace DWMPHorde
                 }
                 if (playerCounts[i] < playerCounts[best] || best == hostIndex)
                     continue;
-                if (i == hostIndex || lowestPlayerIds[i] < lowestPlayerIds[best])
+                if (i == hostIndex
+                    || (lowestPlayerIds != null && i < lowestPlayerIds.Length && best < lowestPlayerIds.Length
+                        && lowestPlayerIds[i] < lowestPlayerIds[best]))
                     best = i;
             }
             return best;

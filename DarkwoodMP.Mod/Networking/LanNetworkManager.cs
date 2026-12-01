@@ -178,8 +178,14 @@ namespace DWMPHorde.Networking
             }
         }
 
-        /// <summary>Handshaked peer IDs used for session and night-death accounting.</summary>
-        public IEnumerable<int> GetHandshakedPeerIds() => _session.Link.Handshaked;
+        /// <summary>Snapshot of handshaked peer IDs used for session and night-death accounting.</summary>
+        public IEnumerable<int> GetHandshakedPeerIds()
+        {
+            var list = new List<int>(_session.Link.Handshaked.Count);
+            foreach (int id in _session.Link.Handshaked)
+                list.Add(id);
+            return list;
+        }
 
         /// <summary>
         /// True while applying inbound/remote state. ORs <see cref="NetworkApplyGuard.IsActive"/>

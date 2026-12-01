@@ -249,6 +249,8 @@ namespace DWMPHorde.Patches
         private static bool WolfComes()
         {
             var flags = Singleton<Flags>.Instance;
+            if (flags == null)
+                return false;
             var wg = Singleton<WorldGenerator>.Instance;
             return !flags.isFlagTrue("wolf_killed")
                 && (flags.isFlagTrue("wolf_inPlayerHideout")

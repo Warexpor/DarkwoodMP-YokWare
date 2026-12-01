@@ -191,7 +191,10 @@ namespace DWMPHorde.Networking
                         RemotePlayerProxy p = _net.GetProxy(owner);
                         CharBase pcb = p != null ? p.CachedCharBase : null;
                         if (p == null || (pcb != null && !pcb.alive) || DeathStateTracker.IsRemoteNightDead(owner))
+                        {
+                            if (darkDay) PeerShadows.FinishOne(owner);
                             return;
+                        }
                         spawnOrigin = p.transform.position;
                     }
 

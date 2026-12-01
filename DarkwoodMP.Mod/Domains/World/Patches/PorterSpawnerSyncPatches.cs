@@ -307,8 +307,11 @@ namespace DWMPHorde.Patches
             List<InvSlot> sourceSlots = new List<InvSlot>(source.getAllInvSlots());
             Vector3 at = dest.porterDeliveryPosition.transform.position;
             RemoveSpentPackages(at);
-            Inventory package = Core.AddPrefab("Objects/_Unique/porterPackage", at,
-                Quaternion.Euler(90f, 0f, 0f), dest.gameObject, worldSpace: true).GetComponent<Inventory>();
+            GameObject pkgGo = Core.AddPrefab("Objects/_Unique/porterPackage", at,
+                Quaternion.Euler(90f, 0f, 0f), dest.gameObject, worldSpace: true);
+            Inventory package = pkgGo != null ? pkgGo.GetComponent<Inventory>() : null;
+            if (package == null)
+                return;
             Core.addToSaveable(package.gameObject, isDynamic: true, assignID: true);
             // It is set inactive below, so Inventory.Start never runs and the live registry
             // never sees it. Register it now: the host must find the package by position while

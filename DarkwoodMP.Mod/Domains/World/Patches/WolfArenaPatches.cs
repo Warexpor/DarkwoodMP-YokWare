@@ -112,19 +112,25 @@ namespace DWMPHorde.Patches
             if (actor <= 0 || actor == net.LocalPlayerId)
                 return true;
 
-            if (Singleton<Flags>.Instance.isFlagTrue("wolf_releasedDogs"))
+            Flags flags = Singleton<Flags>.Instance;
+            Controller ctrl = Singleton<Controller>.Instance;
+            if (flags == null || ctrl == null)
+                return false;
+            if (flags.isFlagTrue("wolf_releasedDogs"))
                 return false;
             Transform events = __instance.transform.Find("Events");
             if (events == null)
                 return false;
-            if (Singleton<Controller>.Instance.CurrentTime < 900)
+            if (ctrl.CurrentTime < 900)
             {
                 Fire(events, "playerEnteredAndIsDay_med_wolf_01");
+                Transform checkT = events.Find("checkForObjects_med_wolf_01");
+                CheckForObjects checkObj = checkT != null ? checkT.GetComponent<CheckForObjects>() : null;
                 if (PeerItemPresence.PlayerHasAnyItem(actor))
                     Fire(events, "playerEnteredAndIsArmed_med_wolf_01");
-                else if (events.Find("checkForObjects_med_wolf_01").GetComponent<CheckForObjects>().areTherePlayerObjectsInsideMe())
+                else if (checkObj != null && checkObj.areTherePlayerObjectsInsideMe())
                     Fire(events, "playerEnteredAndIsArmed_med_wolf_01");
-                else if (Singleton<Flags>.Instance.isFlagTrue("wolf_playerEnteredWhenArmed"))
+                else if (flags.isFlagTrue("wolf_playerEnteredWhenArmed"))
                     Fire(events, "playerReturnedWhenWasArmed_med_wolf_01");
                 else
                     Fire(events, "playerEnteredAndIsUnarmed_med_wolf_01");
@@ -133,8 +139,9 @@ namespace DWMPHorde.Patches
             {
                 Transform dialogue = events.Find("Dialogue");
                 Transform late = dialogue != null ? dialogue.Find("dialogue_tooLateToEnter_med_wolf_01") : null;
-                if (late != null)
-                    late.GetComponent<GameEvents>().fire();
+                GameEvents lateGe = late != null ? late.GetComponent<GameEvents>() : null;
+                if (lateGe != null)
+                    lateGe.fire();
             }
             return false;
         }

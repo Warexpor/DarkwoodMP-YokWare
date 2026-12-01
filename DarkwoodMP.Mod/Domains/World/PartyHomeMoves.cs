@@ -245,11 +245,16 @@ namespace DWMPHorde.Patches
         /// <summary>Client: the host's moves replace this copy's.</summary>
         internal static void Apply(LanNetworkManager net, PartyHomeMovesMessage msg)
         {
-            if (net == null || net.Role != NetworkRole.Client || msg.Chapter == null)
+            if (net == null || net.Role != NetworkRole.Client || msg.Chapter == null
+                || msg.FX == null || msg.FY == null || msg.FZ == null
+                || msg.TX == null || msg.TY == null || msg.TZ == null)
                 return;
+            int count = msg.Chapter.Length;
+            count = Math.Min(count, Math.Min(msg.FX.Length, Math.Min(msg.FY.Length, msg.FZ.Length)));
+            count = Math.Min(count, Math.Min(msg.TX.Length, Math.Min(msg.TY.Length, msg.TZ.Length)));
             _campaign = CoopWorldCopyMeta.TryGetCampaignIdForCurrentProfile() ?? "";
             _moves.Clear();
-            for (int i = 0; i < msg.Chapter.Length; i++)
+            for (int i = 0; i < count; i++)
             {
                 _moves.Add(new Move
                 {

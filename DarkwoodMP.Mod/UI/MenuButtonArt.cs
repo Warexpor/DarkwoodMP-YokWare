@@ -39,7 +39,10 @@ namespace DWMPHorde
         {
             ArtSet set = Loc.Russian ? Russian : English;
             if (!EnsureLoaded(set) && set != English)
+            {
                 set = English;
+                EnsureLoaded(set);
+            }
             return set.Idle != null ? set : null;
         }
 

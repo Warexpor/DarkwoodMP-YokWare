@@ -316,7 +316,7 @@ namespace DWMPHorde.Networking
                 Light2D lt = emitter.GetComponent<Light2D>();
                 if (lt != null)
                 {
-                    lt.unlightGraphNodes();
+                    try { lt.unlightGraphNodes(); } catch (Exception ex) { ModLog.Swallowed(ex); /* graph may be torn down */ }
                     if (lt.lightsPlayer)
                     {
                         var ctrl = Singleton<Controller>.Instance;
@@ -336,7 +336,7 @@ namespace DWMPHorde.Networking
                 Light2D fl = flare.GetComponent<Light2D>();
                 if (fl != null)
                 {
-                    fl.unlightGraphNodes();
+                    try { fl.unlightGraphNodes(); } catch (Exception ex) { ModLog.Swallowed(ex); /* graph may be torn down */ }
                     if (fl.lightsPlayer)
                     {
                         var ctrl = Singleton<Controller>.Instance;

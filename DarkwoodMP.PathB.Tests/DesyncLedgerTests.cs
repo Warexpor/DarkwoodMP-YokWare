@@ -20,6 +20,8 @@ public class DesyncLedgerTests
         Assert.All(diffs, d => Assert.StartsWith("Chest@", d.Key));
         Assert.False(DesyncEntries.Neighbours("Wardrobe@1,2,3", "Chest@1,2,3"));
         Assert.True(DesyncEntries.Neighbours("Door@-639,11,23690", "Door@-638,11,23691"));
+        Assert.True(DesyncEntries.Neighbours("Door@-639,11,23690", "Door@-638,11,23691#2"));
+        Assert.True(DesyncEntries.Neighbours("Door@-639,11,23690#3", "Door@-638,11,23691#2"));
     }
 
     [Fact]

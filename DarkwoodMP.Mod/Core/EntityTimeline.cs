@@ -129,6 +129,8 @@ namespace DWMPHorde
 
         public void Add(float age)
         {
+            if (float.IsNaN(age) || float.IsInfinity(age))
+                return;
             if (!_has)
             {
                 _has = true;
@@ -208,7 +210,7 @@ namespace DWMPHorde
         private float _clipShownT = float.NegativeInfinity;
 
         public int Count => _count;
-        public TimelineSample Newest => _s[_count - 1];
+        public TimelineSample Newest => _count > 0 ? _s[_count - 1] : default;
 
         public void Clear()
         {

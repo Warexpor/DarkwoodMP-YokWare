@@ -551,7 +551,8 @@ namespace DWMPHorde.Networking
 
         private static void CloseControllerInventory(Player player)
         {
-            if (Singleton<Globals>.Instance?.controllerMode == true && player.Inventory?.open == true)
+            Globals globals = Singleton<Globals>.Instance;
+            if (globals != null && globals.controllerMode && player != null && player.Inventory != null && player.Inventory.open)
                 player.getIntoInventory();
         }
 
@@ -577,9 +578,13 @@ namespace DWMPHorde.Networking
                     p.itemBeingDragged.stopDragging(force: true);
                 p.stopDragging();
             }
-            Singleton<InventoryController>.Instance?.itemPopup?.hide();
+            InventoryController invCtrl = Singleton<InventoryController>.Instance;
+            if (invCtrl != null && invCtrl.itemPopup != null)
+                invCtrl.itemPopup.hide();
             p.deselectObject(force: true);
-            ui.blackScreen.GetComponent<tk2dBaseSprite>().color = new Color(1f, 1f, 1f, 0f);
+            tk2dBaseSprite blackSprite = ui.blackScreen != null ? ui.blackScreen.GetComponent<tk2dBaseSprite>() : null;
+            if (blackSprite != null)
+                blackSprite.color = new Color(1f, 1f, 1f, 0f);
             ui.tweenBlackScreen(new Color(1f, 1f, 1f, 1f), 0.8f);
             ctrl.fadeAudio(fadeOut: true, 4f, musicToo: false);
             ctrl.Invoke(delegate

@@ -203,7 +203,7 @@ namespace DWMPHorde.Players
                 if (!ep.typesDict.TryGetValue("Idle", out var idleEntry))
                     return;
                 int f = _torsoAnimator != null ? _torsoAnimator.CurrentFrame : 0;
-                if (idleEntry.positions == null || idleEntry.positions.Count <= f)
+                if (idleEntry.positions == null || f < 0 || idleEntry.positions.Count <= f)
                     return;
                 Vector2 p = idleEntry.positions[f];
                 if (_particleEmitter != null)
@@ -231,7 +231,7 @@ namespace DWMPHorde.Players
             }
 
             int frame = _torsoAnimator.CurrentFrame;
-            if (entry.positions == null || entry.positions.Count <= frame)
+            if (entry.positions == null || frame < 0 || entry.positions.Count <= frame)
                 return;
 
             Vector2 pos = entry.positions[frame];

@@ -44,6 +44,17 @@ namespace DWMPHorde.Networking
                     "Steam peer p" + playerId + " never proved the host password within "
                     + (int)SteamUnauthGraceSec + "s — dropped");
                 RemovePeerSlot(playerId);
+                _session.Link.Handshaked.Remove(playerId);
+                _session.Link.Rejected.Remove(playerId);
+                _session.Link.LoadingWorld.Remove(playerId);
+                _session.Link.CoopReconnect.Remove(playerId);
+                _session.Link.AwaitingLateJoinBulk.Remove(playerId);
+                _session.Link.PendingHeavyLateJoinBulk.Remove(playerId);
+                _session.Link.UnverifiedInWorldClaims.Remove(playerId);
+                _session.Link.LastPlayerStateSequence.Remove(playerId);
+                _session.Link.LastPhysicsStateSequence.Remove(playerId);
+                _session.Link.LastReliablePhysicsStateSequence.Remove(playerId);
+                ClearStableClientKey(playerId);
             }
         }
         private CSteamID _currentReceiveSteamId = CSteamID.Nil;

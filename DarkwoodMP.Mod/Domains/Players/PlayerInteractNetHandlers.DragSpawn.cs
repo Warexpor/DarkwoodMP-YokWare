@@ -124,12 +124,17 @@ namespace DWMPHorde.Networking
             {
                 // Find by name as a safety check
                 GameObject go = null;
-                foreach (Item candidate in WorldQueryHelper.GetCachedSceneComponents<Item>())
+                Item[] sceneItems = WorldQueryHelper.GetCachedSceneComponents<Item>();
+                if (sceneItems != null)
                 {
-                    if (candidate.GetInstanceID() == id)
+                    for (int i = 0; i < sceneItems.Length; i++)
                     {
-                        go = candidate.gameObject;
-                        break;
+                        Item candidate = sceneItems[i];
+                        if (candidate != null && candidate.GetInstanceID() == id)
+                        {
+                            go = candidate.gameObject;
+                            break;
+                        }
                     }
                 }
 

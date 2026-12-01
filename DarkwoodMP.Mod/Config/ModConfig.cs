@@ -243,6 +243,29 @@ namespace DWMPHorde.Config
                 _quitHooked = true;
                 UnityEngine.Application.quitting += FlushPendingSave;
             }
+            config.BeginDeferredSave();
+            try
+            {
+                BindSettings(config);
+            }
+            finally
+            {
+                // A read-only or locked cfg must not abort startup: every setting is already bound
+                // with its in-memory value, the file is only a convenience.
+                try
+                {
+                    config.EndDeferredSave();
+                    config.Save();
+                }
+                catch (System.Exception ex)
+                {
+                    ModRuntime.Log?.LogWarning("Config save failed (" + config.ConfigFilePath + "): " + ex.Message);
+                }
+            }
+        }
+
+        private static void BindSettings(ModConfigStore config)
+        {
             ConnectAddress = config.Bind("Network", "ConnectAddress", "127.0.0.1", "Default IP address shown in the connect field.");
             ConnectPort = config.Bind("Network", "ConnectPort", PluginInfo.DefaultPort,
                 "Default UDP port for LAN connections (1-65535; out-of-range values are clamped with a warning).");
@@ -407,17 +430,6 @@ namespace DWMPHorde.Config
             {
                 AllowJoinDuringDream.Value = true;
                 dreamJoinDefaulted.Value = true;
-            }
-
-            // A read-only or locked cfg must not abort startup: every setting is already bound
-            // with its in-memory value, the file is only a convenience.
-            try
-            {
-                config.Save();
-            }
-            catch (System.Exception ex)
-            {
-                ModRuntime.Log?.LogWarning("Config save failed (" + config.ConfigFilePath + "): " + ex.Message);
             }
         }
 

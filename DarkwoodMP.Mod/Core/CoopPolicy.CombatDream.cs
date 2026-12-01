@@ -63,6 +63,8 @@ namespace DWMPHorde
                 if (damageTokens > damageBurst) damageTokens = damageBurst;
             }
             if (damage < 0) damage = 0;
+            if (!IsFinite(attackTokens) || !IsFinite(damageTokens))
+                return false;
             if (attackTokens < 1f || damageTokens < damage)
                 return false;
             attackTokens -= 1f;

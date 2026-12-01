@@ -98,10 +98,12 @@ namespace DWMPHorde.Sync
                 DescriptionDeck.ApplyBulk(msg);
                 return;
             }
-            if (msg.Kind != CosmeticStateMessage.KindMovers || msg.MoverNames == null)
+            if (msg.Kind != CosmeticStateMessage.KindMovers || msg.MoverNames == null
+                || msg.MoverX == null || msg.MoverZ == null || msg.MoverKeys == null)
                 return;
+            int count = Math.Min(msg.MoverNames.Length, Math.Min(msg.MoverX.Length, Math.Min(msg.MoverZ.Length, msg.MoverKeys.Length)));
             int applied = 0, missing = 0;
-            for (int i = 0; i < msg.MoverNames.Length; i++)
+            for (int i = 0; i < count; i++)
             {
                 AnchorRec best = FindMover(msg.MoverNames[i], msg.MoverX[i], msg.MoverZ[i]);
                 if (best == null)

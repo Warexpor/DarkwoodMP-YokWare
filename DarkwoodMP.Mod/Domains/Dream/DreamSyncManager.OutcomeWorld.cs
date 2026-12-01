@@ -90,7 +90,7 @@ namespace DWMPHorde.Sync
             if (dreams.preset != null && Core.getTrueLocationName(dreams.preset.name) == Core.getTrueLocationName(presetName))
                 return dreams.preset;
             try { return dreams.getPreset(Core.getTrueLocationName(presetName)); }
-            catch (KeyNotFoundException) { return null; }
+            catch (Exception ex) { Logging.ModLog.Swallowed(ex); return null; }
         }
 
         private static GameEvents FindWorldEvent(string type)

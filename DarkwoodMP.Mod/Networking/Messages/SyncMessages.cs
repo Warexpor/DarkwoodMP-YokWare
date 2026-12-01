@@ -444,7 +444,9 @@ namespace DWMPHorde.Networking
         private static TradeEntry[] GetEntries(NetReader r)
         {
             int n = r.GetShort();
-            var a = new TradeEntry[n < 0 ? 0 : n];
+            if (n < 0 || n > 64)
+                throw new System.IO.InvalidDataException("TradeCommit entry count " + n);
+            var a = new TradeEntry[n];
             for (int i = 0; i < a.Length; i++)
                 a[i] = TradeEntry.Deserialize(r);
             return a;

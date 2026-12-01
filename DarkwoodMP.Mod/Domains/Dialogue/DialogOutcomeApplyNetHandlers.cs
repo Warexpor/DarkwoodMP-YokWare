@@ -229,7 +229,8 @@ namespace DWMPHorde.Networking
         {
             if (string.IsNullOrEmpty(msg.NpcName) || _net.Role != NetworkRole.Host) return;
 
-            var dw = Singleton<UI>.Instance?.dialogueWindow;
+            UI ui = Singleton<UI>.Instance;
+            var dw = ui != null ? ui.dialogueWindow : null;
             if (dw == null) return;
 
             // Linear / source board commit (no dest). Decision-board world outcomes live here.
@@ -415,7 +416,8 @@ namespace DWMPHorde.Networking
                 finally
                 {
                     DialogHostApplyGuard.EndWorldOnly();
-                    var dwUi = Singleton<UI>.Instance?.dialogueWindow;
+                    UI uiAfter = Singleton<UI>.Instance;
+                    var dwUi = uiAfter != null ? uiAfter.dialogueWindow : null;
                     if (dwUi == null || !dwUi.displayingDialogue)
                         DWMPHorde.Patches.DialogHostPresentation.ScrubAndDisarm(dwUi);
                 }
@@ -435,7 +437,8 @@ namespace DWMPHorde.Networking
                 return;
             }
 
-            var dw = Singleton<UI>.Instance?.dialogueWindow;
+            UI ui = Singleton<UI>.Instance;
+            var dw = ui != null ? ui.dialogueWindow : null;
             if (dw == null) return;
 
             CharacterDialogue.Dialogue dialogue = null;

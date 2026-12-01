@@ -88,33 +88,46 @@ namespace DWMPHorde.Patches
 
         private static void Finalizer(Controller __instance)
         {
-            for (int i = 0; i < PadStash.Count; i++)
+            try
             {
-                if (PadStash[i] != null && !__instance.logicLights.Contains(PadStash[i]))
-                    __instance.logicLights.Add(PadStash[i]);
+                List<Light2D> logicLights = __instance != null ? __instance.logicLights : null;
+                if (logicLights != null)
+                {
+                    for (int i = 0; i < PadStash.Count; i++)
+                    {
+                        if (PadStash[i] != null && !logicLights.Contains(PadStash[i]))
+                            logicLights.Add(PadStash[i]);
+                    }
+                }
+                PadStash.Clear();
+                if (Stash.Count == 0)
+                    return;
+                OutsideLocations ol = Singleton<OutsideLocations>.Instance;
+                Dreams dreams = Singleton<Dreams>.Instance;
+                bool lightNow = Player.Instance != null && !Player.Instance.inEpilogue
+                    && (ol == null || !ol.loading)
+                    && (dreams == null || (!dreams.switchingDream && !dreams.dreaming));
+                // A peer still in a dream this player woke up from: the pad's path graph went with the
+                // dream's end here (StashLeftDreamPadLights), so its beam lights nothing; looked up, it
+                // threw in AstarPath.GetNodesAround every pass until that peer woke too.
+                Transform leftPad = Sync.DreamSyncManager.GetLoadedDreamPad();
+                for (int i = 0; i < Stash.Count; i++)
+                {
+                    Light2D lt = Stash[i];
+                    if (lt == null)
+                        continue;
+                    if (logicLights != null && !logicLights.Contains(lt))
+                        logicLights.Add(lt);
+                    if (lightNow && lt.gameObject.activeInHierarchy
+                        && (leftPad == null || !Sync.DreamSyncManager.IsInPadSlot(leftPad, lt.transform.position)))
+                        lt.lightGraphNodes(BeamBounds(lt));
+                }
             }
-            PadStash.Clear();
-            if (Stash.Count == 0)
-                return;
-            bool lightNow = Player.Instance != null && !Player.Instance.inEpilogue
-                && !Singleton<OutsideLocations>.Instance.loading
-                && !Singleton<Dreams>.Instance.switchingDream && !Singleton<Dreams>.Instance.dreaming;
-            // A peer still in a dream this player woke up from: the pad's path graph went with the
-            // dream's end here (StashLeftDreamPadLights), so its beam lights nothing; looked up, it
-            // threw in AstarPath.GetNodesAround every pass until that peer woke too.
-            Transform leftPad = Sync.DreamSyncManager.GetLoadedDreamPad();
-            for (int i = 0; i < Stash.Count; i++)
+            finally
             {
-                Light2D lt = Stash[i];
-                if (lt == null)
-                    continue;
-                if (!__instance.logicLights.Contains(lt))
-                    __instance.logicLights.Add(lt);
-                if (lightNow && lt.gameObject.activeInHierarchy
-                    && (leftPad == null || !Sync.DreamSyncManager.IsInPadSlot(leftPad, lt.transform.position)))
-                    lt.lightGraphNodes(BeamBounds(lt));
+                PadStash.Clear();
+                Stash.Clear();
             }
-            Stash.Clear();
         }
 
         /// <summary>

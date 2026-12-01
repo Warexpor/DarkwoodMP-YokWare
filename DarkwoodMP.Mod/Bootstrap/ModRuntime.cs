@@ -215,7 +215,13 @@ namespace DWMPHorde
             NetworkResetRegistry.Register(DreamSyncManager.OnNetworkStopped);
             NetworkResetRegistry.Register(PlayerPositionManager.Clear);
             NetworkResetRegistry.Register(() =>
-                ModRuntime.Network?.PlayerFXHandlers?.ResetConsumedDropGuids());
+            {
+                if (ModRuntime.Network != null)
+                {
+                    ModRuntime.Network.PlayerFXHandlers?.ResetConsumedDropGuids();
+                    ModRuntime.Network.CombatDeathStateHandlers?.Reset();
+                }
+            });
             NetworkResetRegistry.Register(EntityStateBroadcastService.Stop);
             NetworkResetRegistry.Register(MeleeSensorDeduplicatePatch.Reset);
             NetworkResetRegistry.Register(HostMeleeSensorPatch.Reset);
@@ -406,7 +412,8 @@ namespace DWMPHorde
         /// </summary>
         public static void Stop()
         {
-            Network?.StopNetwork();
+            if (Network != null)
+                Network.StopNetwork();
             Networking.Steam.NightmareSteamRuntime.Shutdown();
             UiInputLock.ReleaseAll();
             ModConfig.FlushPendingSave();

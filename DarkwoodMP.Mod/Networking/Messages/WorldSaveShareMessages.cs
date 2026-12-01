@@ -117,7 +117,7 @@ namespace DWMPHorde.Networking
                 FileCount = r.GetInt()
             };
             if (msg.FileCount < 0 || msg.FileCount > 8)
-                msg.FileCount = 0;
+                throw new System.IO.InvalidDataException("WorldSaveBegin file count " + msg.FileCount);
 
             msg.FileNames = new string[msg.FileCount];
             msg.UncompressedSizes = new int[msg.FileCount];

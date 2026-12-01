@@ -132,7 +132,8 @@ namespace DWMPHorde.Networking
                     Sync.SharedDrag.PromoteFollower(msg);
                     Sync.SharedDrag.ClearCoHolder(msg.ObjectName, msg.ClaimedByPlayerId);
                     DWMPHorde.Audio.ItemMovingSoundHelper.SoftStopNetwork(msg.ObjectName);
-                    _net.PlayerInteractHandlers.LastDragSyncPos.Remove(msg.ObjectName);
+                    if (!string.IsNullOrEmpty(msg.ObjectName))
+                        _net.PlayerInteractHandlers.LastDragSyncPos.Remove(msg.ObjectName);
                     Sync.WorldPhysicsSyncService.ReleaseClientPushHoldByName(msg.ObjectName);
                     return;
                 }
@@ -191,7 +192,8 @@ namespace DWMPHorde.Networking
                     ModRuntime.LegacyInfo($"[DragSync] STOP IsDragging=false for {msg.ObjectName} — ForceStopByName issued");
                 }
 
-                _net.PlayerInteractHandlers.LastDragSyncPos.Remove(msg.ObjectName);
+                if (!string.IsNullOrEmpty(msg.ObjectName))
+                    _net.PlayerInteractHandlers.LastDragSyncPos.Remove(msg.ObjectName);
                 CleanupSpawnedDragProxy(msg.ObjectName);
                 // The copy played back from this dragger runs on to the pose the drag ended on
                 // (the STOP carries it) and turns physical when its timeline gets there; it keeps

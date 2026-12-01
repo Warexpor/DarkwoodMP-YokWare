@@ -924,8 +924,13 @@ namespace DWMPHorde.Sync
                 // About to open: it opens as this player's own talk. Handed over before the host's
                 // Open reached this player, nothing was going to open it: the talk sat with
                 // nobody's window, holding the NPC until the lease ran out.
-                _openAsOwner = _npc != null;
-                if (_openAsOwner && !_openWaiting && dw != null)
+                if (_npc == null || dw == null)
+                {
+                    GiveUpHandedTalk();
+                    return;
+                }
+                _openAsOwner = true;
+                if (!_openWaiting)
                     Run(OpenWhenIdle(dw));
                 return;
             }
@@ -1364,7 +1369,9 @@ namespace DWMPHorde.Sync
         /// <summary>Vanilla's changePortrait / changePortraitWithOverlayAnim presentation, without its board advance.</summary>
         private static IEnumerator ChangePortrait(DialogueWindow dw, int portrait, bool overlay)
         {
-            Singleton<UI>.Instance.tweenBlackScreenTop(overlay ? new Color(1f, 1f, 1f, 1f) : new Color(0f, 0f, 0f, 1f), 1f);
+            UI ui = Singleton<UI>.Instance;
+            if (ui != null)
+                ui.tweenBlackScreenTop(overlay ? new Color(1f, 1f, 1f, 1f) : new Color(0f, 0f, 0f, 1f), 1f);
             yield return new WaitForSecondsRealtime(1.5f);
             if (dw == null || dw.npc == null)
                 yield break; // closed: the close has its own fade
@@ -1372,12 +1379,17 @@ namespace DWMPHorde.Sync
             {
                 // Handed the talk mid-fade (its own options are up now): lift the black. Left
                 // up, it hid the window and vanilla drops Esc while it is up.
-                Singleton<UI>.Instance.tweenBlackScreenTop(new Color(0f, 0f, 0f, 0f), 1f);
+                ui = Singleton<UI>.Instance;
+                if (ui != null)
+                    ui.tweenBlackScreenTop(new Color(0f, 0f, 0f, 0f), 1f);
                 yield break;
             }
-            Renderer r = dw.portrait.GetComponent<Renderer>();
-            if (r != null && r.material.mainTexture != null)
-                Resources.UnloadAsset(r.material.mainTexture);
+            if (dw.portrait != null)
+            {
+                Renderer r = dw.portrait.GetComponent<Renderer>();
+                if (r != null && r.material != null && r.material.mainTexture != null)
+                    Resources.UnloadAsset(r.material.mainTexture);
+            }
             dw.npc.portraitType = (CharacterDialogue.PortraitType)portrait;
             if (dw.npc.characterDialogue != null)
                 dw.npc.characterDialogue.portraitType = (CharacterDialogue.PortraitType)portrait;
@@ -1386,10 +1398,15 @@ namespace DWMPHorde.Sync
                 // The view closed while the clip was loading: the close has its own fade.
                 if (dw == null || dw.npc == null)
                     return;
-                VideoPlayer vp = dw.portrait.GetComponent<VideoPlayer>();
-                if (vp != null)
-                    vp.Play();
-                Singleton<UI>.Instance.tweenBlackScreenTop(new Color(0f, 0f, 0f, 0f), 1f);
+                if (dw.portrait != null)
+                {
+                    VideoPlayer vp = dw.portrait.GetComponent<VideoPlayer>();
+                    if (vp != null)
+                        vp.Play();
+                }
+                UI doneUi = Singleton<UI>.Instance;
+                if (doneUi != null)
+                    doneUi.tweenBlackScreenTop(new Color(0f, 0f, 0f, 0f), 1f);
             };
             if (AccessTools.Method(typeof(DialogueWindow), "setPortrait")?.Invoke(dw, new object[] { done }) is IEnumerator it)
                 Run(it);
