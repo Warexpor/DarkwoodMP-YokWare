@@ -643,11 +643,11 @@ namespace DWMPHorde.Networking
         }
 
         // Plain reflection: these three exist only on the overhaul, and AccessTools logged a
-        // warning for each missing one on a stock launch.
+        // warning for each missing one on a stock launch. EnemyOfTheForest is a field; the other two are properties.
         private const System.Reflection.BindingFlags AnyInstance =
             System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic;
-        private static readonly System.Reflection.PropertyInfo RnEnemyOfTheForestProp =
-            typeof(PlayerSkills).GetProperty("EnemyOfTheForest", AnyInstance); // process-scoped: reflection cache
+        private static readonly System.Reflection.FieldInfo RnEnemyOfTheForestField =
+            typeof(PlayerSkills).GetField("EnemyOfTheForest", AnyInstance); // process-scoped: reflection cache
         private static readonly System.Reflection.PropertyInfo RnElectricianProp =
             typeof(PlayerSkills).GetProperty("Electrician", AnyInstance); // process-scoped: reflection cache
         private static readonly System.Reflection.PropertyInfo RnCookProp =
@@ -657,7 +657,7 @@ namespace DWMPHorde.Networking
         {
             if (!InstalledGame.IsNightmare || ps == null)
                 return;
-            RnEnemyOfTheForestProp?.SetValue(ps, false, null);
+            RnEnemyOfTheForestField?.SetValue(ps, false);
             RnElectricianProp?.SetValue(ps, false, null);
             RnCookProp?.SetValue(ps, false, null);
         }
@@ -667,12 +667,13 @@ namespace DWMPHorde.Networking
             if (!InstalledGame.IsNightmare || ps == null || string.IsNullOrEmpty(name))
                 return null;
             string resourcePath;
-            System.Reflection.PropertyInfo prop;
+            System.Reflection.FieldInfo field = null;
+            System.Reflection.PropertyInfo prop = null;
             switch (name)
             {
                 case "enemyOfTheForest":
                     resourcePath = "skills/notused/enemyoftheforest";
-                    prop = RnEnemyOfTheForestProp;
+                    field = RnEnemyOfTheForestField;
                     break;
                 case "electrician":
                     resourcePath = "skills/notused/electrician";
@@ -691,6 +692,7 @@ namespace DWMPHorde.Networking
             PlayerSkill skill = prefab.GetComponent<PlayerSkill>();
             if (skill == null)
                 return null;
+            field?.SetValue(ps, true);
             prop?.SetValue(ps, true, null);
             prefab.SetActive(false);
             return skill;

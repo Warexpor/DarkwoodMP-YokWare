@@ -290,8 +290,10 @@ namespace DWMPHorde.Networking
         {
             Vector3 pos = new Vector3(msg.PosX, msg.PosY, msg.PosZ);
             Feeder feeder = WorldQueryHelper.FindNearest<Feeder>(pos, 2f);
-            // Vanilla ignores makeActive until construction has enabled the well.
-            if (feeder == null || (msg.Active && !feeder.isEnabled)) return false;
+            // Hold both active and inactive states until construction enables the well:
+            // Feeder.enable() refills the well to Active=true, so dropping an earlier
+            // Active=false before enable() would leave a drunk well full after repair.
+            if (feeder == null || !feeder.isEnabled) return false;
             if (feeder.Active == msg.Active) return true;
 
             using (new NetworkApplyGuard())
@@ -331,7 +333,7 @@ namespace DWMPHorde.Networking
             for (int i = 0; i < all.Length; i++)
             {
                 Feeder f = all[i];
-                if (f == null || PersonalPads.Contains(f.transform)) continue;
+                if (f == null || !f.isEnabled || PersonalPads.Contains(f.transform)) continue;
                 Vector3 p = f.transform.position;
                 var msg = new FeederStateMessage
                 {

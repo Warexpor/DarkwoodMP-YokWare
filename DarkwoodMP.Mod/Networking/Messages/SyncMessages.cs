@@ -815,17 +815,21 @@ namespace DWMPHorde.Networking
         public string Source;
         /// <summary>The hideout the package goes to.</summary>
         public string Dest;
+        /// <summary>Number of spent packages the host removed at the delivery pad before placing the new one.</summary>
+        public int RemovedSpentCount;
 
         public void Serialize(NetWriter w)
         {
             w.Put(Source ?? "");
             w.Put(Dest ?? "");
+            w.Put(RemovedSpentCount);
         }
 
         public static PorterTransportMessage Deserialize(NetReader r) => new PorterTransportMessage
         {
             Source = r.GetString(),
-            Dest = r.GetString()
+            Dest = r.GetString(),
+            RemovedSpentCount = r.GetInt()
         };
     }
 

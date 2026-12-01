@@ -8,6 +8,44 @@ needs the same DLL; the protocol is checked on join.
 
 ## 0.9.9-RO — Complete Reoccurring Nightmare v1.1g code parity
 
+- **Follow-up hardening of 0.9.8-RO co-op fixes:** Audited all 0.9.8-RO changes
+  against vanilla and Reoccurring Nightmare decompiled code and fixed seven
+  regressions and edge cases:
+  - **Host-authoritative porter package cleanup:** Clients no longer decide
+    locally whether an existing `porterPackage` on the delivery pad is empty
+    (which could delete an unopened full package on a second delivery or keep a
+    stale cached package the host had already emptied). The host now removes
+    spent packages authoritatively and sends `RemovedSpentCount` in
+    `PorterTransport` so clients remove the exact same count
+    (`PorterSpawnerSyncPatches`, `SyncMessages`).
+  - **Hideout well sync before repair and on poison-well days:** `SendFeederStatesTo`
+    now skips unrepaired wells, `TryApplyFeederState` holds both active and
+    inactive updates until construction enables the well (preventing a queued
+    repair from refilling an already-drunk well on late join), and morning
+    refills push the incremented host day ahead of `FeederState` on the
+    poison-well mutator so the well color matches (`StationNetHandlers`,
+    `StationSyncPatches`).
+  - **All-dead night morning single save and split-hideout respawn cleanup:**
+    When the host died last at night, `TryResolveNightMorning` now clears
+    `Player.skippedDay` cleanly after `startDay` and holds the trailing
+    `Player.onDeath` save so the morning writes the world once (without a 4 s
+    torso pause), and calls `HostClearHomesOfMorningDead` so clients waking in
+    other hideouts have enemies and traps cleared around their spawn
+    (`DeathStateTracker`, `NightDeathPatches`).
+  - **Nightmare skill backup restore & edition probe reflection:** Fixed
+    `ClientStateBackup.Restore` looking up `PlayerSkills.EnemyOfTheForest` as a
+    property instead of a field (which prevented clearing or restoring the
+    skill on client reconnect), and added `BindingFlags.Static` to the
+    `SteamManager.UseSteam` edition probe (`ClientStateBackup.Restore`,
+    `InstalledGame`).
+  - **Relocated vanilla thrown knives, death-bag scan, and zero-delta barter
+    rep:** Settling a vanilla stuck knife on a client now unparents it from any
+    door or prop it hit locally before moving it to the host's resting spot;
+    `DeathBagDropSyncPatch` snapshots all scene `DeathDrop` objects symmetrically
+    in `Prefix` and fallback lookup; and `TradeCommit` broadcasts authoritative
+    shared trader reputation even on an equal-value barter when the client's
+    local estimate differed (`NightmareThrowableLandingPatch`,
+    `DeathBagDropSyncPatch`, `TradeCommit`).
 - **Clients can now open unsearched crates (Reoccurring Nightmare):** Wooden and
   metal crates (and waterlogged crates in Reoccurring Nightmare) use a pry progress
   bar (`disarmTime > 0`). In Reoccurring Nightmare, finishing the pry bar clears

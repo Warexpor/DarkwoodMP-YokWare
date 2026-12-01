@@ -45,10 +45,11 @@ namespace DWMPHorde
                     resources = Path.Combine(data, "Resources.assets");
 
                 // Plain reflection: AccessTools logs a warning for each member the stock game
-                // does not have, and this probe runs on every launch.
-                const BindingFlags anyInstance = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
-                bool hasNightmareCode = typeof(NightScenario).GetMethod("spawnKamikaze", anyInstance) != null
-                    || typeof(SteamManager).GetProperty("UseSteam", anyInstance) != null;
+                // does not have, and this probe runs on every launch. Include Static because
+                // SteamManager.UseSteam is a static property.
+                const BindingFlags anyMember = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
+                bool hasNightmareCode = typeof(NightScenario).GetMethod("spawnKamikaze", anyMember) != null
+                    || typeof(SteamManager).GetProperty("UseSteam", anyMember) != null;
                 Edition = GameEditionPolicy.Identify(
                     Fingerprint(typeof(Player).Assembly.Location), Fingerprint(resources), hasNightmareCode);
             }

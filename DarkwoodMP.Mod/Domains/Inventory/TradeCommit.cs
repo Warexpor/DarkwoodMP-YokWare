@@ -235,7 +235,7 @@ namespace DWMPHorde.Patches
                 }
                 Create(slot, msg.Sold[i]);
             }
-            if (standing != null && authoritativeRepDelta != 0)
+            if (standing != null && (authoritativeRepDelta != 0 || authoritativeRepDelta != msg.RepDelta))
             {
                 standing.reputation += authoritativeRepDelta;
                 // Everyone, the trading client too: its own number was a guess from its copy.

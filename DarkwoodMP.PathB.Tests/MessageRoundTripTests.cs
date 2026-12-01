@@ -770,12 +770,13 @@ public class MessageRoundTripTests
     [Fact]
     public void PorterTransport_RoundTrips()
     {
-        var msg = new PorterTransportMessage { Source = "hideout_2", Dest = "hideout_1" };
+        var msg = new PorterTransportMessage { Source = "hideout_2", Dest = "hideout_1", RemovedSpentCount = 2 };
         var r = new NetReader(Bytes(msg.Serialize));
         var back = PorterTransportMessage.Deserialize(r);
         Assert.Equal(0, r.AvailableBytes);
         Assert.Equal("hideout_2", back.Source);
         Assert.Equal("hideout_1", back.Dest);
+        Assert.Equal(2, back.RemovedSpentCount);
     }
 
     [Fact]

@@ -205,4 +205,32 @@ public class NightmareAuthorityTests
         Assert.Contains("Trigger trigger = trap.GetComponent<Trigger>();", source);
         Assert.Contains("if (trigger == null || !trigger.canDisarm) return;", source);
     }
+
+    [Fact]
+    public void ReflectionProbesMatchNightmareFieldAndStaticPropertySignatures()
+    {
+        string restoreSource = TestPaths.Read("DarkwoodMP.Mod", "Networking", "Services", "ClientStateBackup.Restore.cs");
+        Assert.Contains("typeof(PlayerSkills).GetField(\"EnemyOfTheForest\"", restoreSource);
+        Assert.DoesNotContain("GetProperty(\"EnemyOfTheForest\"", restoreSource);
+
+        string gameSource = TestPaths.Read("DarkwoodMP.Mod", "Bootstrap", "InstalledGame.cs");
+        Assert.Contains("BindingFlags.Static", gameSource);
+        Assert.Contains("typeof(SteamManager).GetProperty(\"UseSteam\"", gameSource);
+    }
+
+    [Fact]
+    public void FeederSyncSkipsUnrepairedWellsAndHoldsInactiveStateUntilEnabled()
+    {
+        string source = TestPaths.Read("DarkwoodMP.Mod", "Domains", "Doors", "StationNetHandlers.cs");
+        Assert.Contains("if (feeder == null || !feeder.isEnabled) return false;", source);
+        Assert.Contains("if (f == null || !f.isEnabled || PersonalPads.Contains(f.transform)) continue;", source);
+    }
+
+    [Fact]
+    public void PorterPackageRemovalIsHostAuthoritative()
+    {
+        string source = TestPaths.Read("DarkwoodMP.Mod", "Domains", "World", "Patches", "PorterSpawnerSyncPatches.cs");
+        Assert.Contains("RemovedSpentCount = removedSpent", source);
+        Assert.Contains("if (!authority && removeCount <= 0)", source);
+    }
 }

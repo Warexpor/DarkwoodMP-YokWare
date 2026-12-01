@@ -154,8 +154,12 @@ namespace DWMPHorde.Sync
         {
             if (__instance == null || !__instance.Active)
                 return;
-            if (!NetGuard.ConnectedHost(out _))
+            if (!NetGuard.ConnectedHost(out var net))
                 return;
+            // On the poison-well mutator, Feeder.makeActive colors the well by day % 4;
+            // push the incremented host day ahead of the refill on the ordered channel.
+            if (InstalledGame.NightmareCoopEnabled && Core.currentProfile != null && Core.currentProfile.int4 == 8)
+                net.SendTimeSyncTo(-1);
             StationSyncHelpers.SendFeederState(__instance, "refill");
         }
     }
