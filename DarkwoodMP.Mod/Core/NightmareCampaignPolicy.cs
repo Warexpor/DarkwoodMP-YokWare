@@ -177,5 +177,20 @@ namespace DWMPHorde
             if (ratio > 2f) return 2f;
             return ratio;
         }
+
+        internal static bool IsCapturableLocationMutationPrefabPath(string path)
+        {
+            if (string.IsNullOrEmpty(path))
+                return false;
+            if (path.StartsWith("Characters/", StringComparison.OrdinalIgnoreCase))
+                return false;
+            if (path.StartsWith("UI/", StringComparison.OrdinalIgnoreCase))
+                return false;
+            if (path.Equals("tk2dTextMesh", StringComparison.OrdinalIgnoreCase))
+                return false;
+            if (path.StartsWith("Audio/", StringComparison.OrdinalIgnoreCase))
+                return false;
+            return true;
+        }
     }
 }

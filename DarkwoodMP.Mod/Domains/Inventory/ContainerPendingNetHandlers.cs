@@ -378,7 +378,11 @@ namespace DWMPHorde.Networking
                 while (inv.slots.Count < targetCap)
                     inv.addSlot();
                 if (InstalledGame.IsNightmare && inv.TryGetComponent(out Item inspected))
+                {
                     inspected.searched = msg.Searched;
+                    if (inspected.TryGetComponent(out Character inspectedChar))
+                        inspectedChar.searched = msg.Searched;
+                }
             }
 
             // Recreate slots from host data, skipping slots with pending removes

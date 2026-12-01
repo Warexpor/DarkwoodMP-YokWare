@@ -166,4 +166,43 @@ public class NightmareAuthorityTests
         Assert.Contains("internal static class NightmareClientCharacterStartGuardPatch", combatUtil);
         Assert.Contains("[HarmonyPatch(typeof(Character), nameof(Character.Start))]", combatUtil);
     }
+
+    [Theory]
+    [InlineData("UI/InvSlot", false)]
+    [InlineData("UI/InvItem", false)]
+    [InlineData("UI/UIItemAmount", false)]
+    [InlineData("UI/UIItemAmmo", false)]
+    [InlineData("UI/PlayerMessage", false)]
+    [InlineData("UI/Padlock", false)]
+    [InlineData("ui/invslot", false)]
+    [InlineData("tk2dTextMesh", false)]
+    [InlineData("Characters/ChomperRed", false)]
+    [InlineData("Audio/ambient", false)]
+    [InlineData("", false)]
+    [InlineData(null, false)]
+    [InlineData("fx/fog/fog_big_01_masked", true)]
+    [InlineData("items/gas_flamable", true)]
+    [InlineData("loot_containers/_random_loot/crate_inwater_01", true)]
+    [InlineData("furnitures/cottage/wardrobe_big_1", true)]
+    [InlineData("objects/safeFloor_01", true)]
+    public void NightmareLocationMutationNeverCapturesUiOrCharacterPrefabs(string path, bool capturable)
+        => Assert.Equal(capturable, NightmareCampaignPolicy.IsCapturableLocationMutationPrefabPath(path));
+
+    [Fact]
+    public void HostFirstOpenAllowsDisarmedCratesAndClearsHostDisarmTimer()
+    {
+        string source = TestPaths.Read("DarkwoodMP.Mod", "Domains", "Inventory", "Patches", "NightmareContainerOpenPatch.cs");
+        Assert.Contains("private static bool BlockedForHostCommit(Item item)", source);
+        Assert.Contains("BlockedForHostCommit(item)", source);
+        Assert.Contains("float prevDisarmTime = item.disarmTime;", source);
+        Assert.Contains("item.disarmTime = 0f;", source);
+    }
+
+    [Fact]
+    public void TrapDisarmHarvestSyncIgnoresContainerDisarmProgressBars()
+    {
+        string source = TestPaths.Read("DarkwoodMP.Mod", "Domains", "Doors", "Patches", "TrapDisarmHarvestSync.cs");
+        Assert.Contains("Trigger trigger = trap.GetComponent<Trigger>();", source);
+        Assert.Contains("if (trigger == null || !trigger.canDisarm) return;", source);
+    }
 }

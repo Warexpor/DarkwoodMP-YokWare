@@ -8,6 +8,28 @@ needs the same DLL; the protocol is checked on join.
 
 ## 0.9.9-RO — Complete Reoccurring Nightmare v1.1g code parity
 
+- **Clients can now open unsearched crates (Reoccurring Nightmare):** Wooden and
+  metal crates (and waterlogged crates in Reoccurring Nightmare) use a pry progress
+  bar (`disarmTime > 0`). In Reoccurring Nightmare, finishing the pry bar clears
+  `disarmTime` locally without setting `searched` so first-open hooks still run;
+  when the client then sent its first-open request, the host's copy still had
+  `disarmTime > 0`, so the host rejected every unsearched crate as blocked. The
+  host first-open commit now accepts pried crates, clears `disarmTime` during its
+  authoritative open (restoring it if opening aborts), and broadcasts the searched
+  flag to all peers. Finishing a crate's pry bar also no longer hits the trap
+  disarm harvest sync (which could remove a waterlogged crate whose gas timer
+  sets `disabled = true`) (`NightmareContainerOpenPatch`, `TrapDisarmHarvestSync`,
+  `ContainerDeathDropNetHandlers`, `ContainerPendingNetHandlers`).
+- **Clients no longer see the host's inventory UI when the host loots (Reoccurring
+  Nightmare):** Opening an unsearched container on the host wrapped `Item.openInventory`
+  in `NightmareLocationMutations` to record world mutations, and its prefab capture
+  filter only excluded `Characters/`. Every `UI/InvSlot`, `UI/InvItem`, stack
+  counter, and `tk2dTextMesh` spawned by the host's backpack and container windows
+  was captured and broadcast as a location spawn, rendering the host's inventory
+  slots directly onto the client's UI camera. `NightmareLocationMutations` now
+  filters out `UI/`, `tk2dTextMesh`, `Audio/`, UI-layer objects, and anything
+  parented under `UI` on both capture and receive (`NightmareLocationMutationPatch`,
+  `NightmareCampaignPolicy`).
 - **Host-authoritative Generator hidden loot (Reoccurring Nightmare):** Examining a
   generator in Reoccurring Nightmare grants one hidden reward (`playerUpgradeIngredient`,
   `ring2`, or `chitin`) and removes the generator's `Examinable` component. Previously,
