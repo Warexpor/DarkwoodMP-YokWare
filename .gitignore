@@ -69,7 +69,8 @@ secrets.*
 appsettings.*.local.json
 
 # Local-only workspace (not part of the public ship tree)
-/docs/
+/docs/TODO.md
+/docs/skins/
 /research/
 /scripts/*
 !/scripts/check-dualbox-perf.sh
@@ -84,6 +85,7 @@ appsettings.*.local.json
 /libs/
 
 # Agent / editor local
+AGENTS.md
 .agents/
 .claude/
 CLAUDE.md
@@ -92,6 +94,7 @@ CLAUDE_old.md
 .cursor/
 .vscode/
 *.DotSettings.user
+.gigatool/
 
 # Co-op skin painter + preview (local work in progress)
 scripts/skins/

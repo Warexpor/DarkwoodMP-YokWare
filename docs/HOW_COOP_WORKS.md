@@ -8,13 +8,12 @@ system follows, what each player can and cannot do, what is shared, what is
 personal, what is duplicated or scaled for the party, and what is still open.
 
 It describes the current build. The version, the wire protocol and the install
-steps are in the [README](../../README.md). What changed and when is in the
-[CHANGELOG](../../CHANGELOG.md). Related documents:
+steps are in the [README](../README.md). What changed and when is in the
+[CHANGELOG](../CHANGELOG.md). Related documents:
 
 | Document | What it covers |
 |---|---|
 | [ARCHITECTURE.md](ARCHITECTURE.md) | Source layout, wire format, dispatch, patch and test rules (for contributors) |
-| [COOP_COVERAGE.md](COOP_COVERAGE.md) | Per-domain code and runtime coverage, decompile notes on parked mechanics |
 | [CONFIG.md](CONFIG.md) | Every config key and its default |
 | [LOGGING.md](LOGGING.md) | Log presets and what to send for support |
 
@@ -1322,10 +1321,7 @@ Explicitly parked or left as is:
 
 Runtime verification still pending:
 
-- A full dual-box and three-player campaign soak by hand. Every domain is code
-  covered; the recent releases are unit-tested and checked in automated
-  three-player pilot runs, not yet in a human playtest. See
-  [COOP_COVERAGE.md](COOP_COVERAGE.md) for the per-domain status.
+- A full dual-box and three-player campaign playthrough by hand across all chapters and Reoccurring Nightmare modifiers.
 
 ---
 
