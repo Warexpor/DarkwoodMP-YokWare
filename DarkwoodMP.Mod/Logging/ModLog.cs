@@ -447,7 +447,7 @@ namespace DWMPHorde.Logging
                 Event(LogCat.Core, "  Bug report: quit cleanly, send every player's " + LoaderLogPath);
                 Event(LogCat.Core, "  Max capture: set [Logging] LogPreset=Trace");
                 Event(LogCat.Core, "  Path B: Horde host-authoritative sync | GPLv3 | " + PluginInfo.Authors);
-                Event(LogCat.Core, "  Docs: DarkwoodMP.Mod/docs/CONFIG.md + LOGGING.md");
+                Event(LogCat.Core, "  Docs: docs/CONFIG.md + docs/LOGGING.md");
                 Event(LogCat.Core, "================================================");
             }
             finally

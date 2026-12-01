@@ -27,7 +27,7 @@ Pull requests welcome under **GPLv3**. The supported product line is Path B
 
 Before opening a pull request against `dev`:
 
-- Read [DarkwoodMP.Mod/docs/ARCHITECTURE.md](DarkwoodMP.Mod/docs/ARCHITECTURE.md):
+- Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md):
   it lists the rules for new messages, handlers, patches and session state.
 - Build the mod against your local game install and run
   `dotnet test DarkwoodMP.PathB.Tests -c Release` (CI runs the same tests).

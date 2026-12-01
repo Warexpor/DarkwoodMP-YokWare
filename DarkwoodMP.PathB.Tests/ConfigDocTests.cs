@@ -25,7 +25,7 @@ public class ConfigDocTests
     [Fact]
     public void ConfigDoc_ListsEveryBoundKeyUnderItsSection()
     {
-        string doc = TestPaths.Read("DarkwoodMP.Mod", "docs", "CONFIG.md");
+        string doc = TestPaths.Read("docs", "CONFIG.md");
 
         // Split into "## Section" chunks.
         var chunks = Regex.Split(doc, @"^## ", RegexOptions.Multiline).Skip(1)
@@ -43,7 +43,7 @@ public class ConfigDocTests
     [Fact]
     public void ConfigDoc_HasNoKeysThatAreNotBound()
     {
-        string doc = TestPaths.Read("DarkwoodMP.Mod", "docs", "CONFIG.md");
+        string doc = TestPaths.Read("docs", "CONFIG.md");
         var bound = BoundKeys().Select(k => k.Key).ToHashSet();
         var documented = Regex.Matches(doc, @"^\| `(\w+)` \|", RegexOptions.Multiline)
             .Select(m => m.Groups[1].Value);

@@ -57,9 +57,10 @@ public class ReleaseConsistencyTests
         string[][] docs =
         {
             new[] { "CONTRIBUTORS.md" },
-            new[] { "DarkwoodMP.Mod", "docs", "HOW_COOP_WORKS.md" },
-            new[] { "DarkwoodMP.Mod", "docs", "CONFIG.md" },
-            new[] { "DarkwoodMP.Mod", "docs", "COOP_COVERAGE.md" },
+            new[] { "docs", "HOW_COOP_WORKS.md" },
+            new[] { "docs", "CONFIG.md" },
+            new[] { "docs", "ARCHITECTURE.md" },
+            new[] { "docs", "LOGGING.md" },
         };
         foreach (string[] doc in docs)
             Assert.DoesNotContain(PluginInfo.Version, TestPaths.Read(doc));
@@ -69,17 +70,18 @@ public class ReleaseConsistencyTests
     public void Readme_VersionProtocolAndHighestMessageIdMatch()
     {
         string readme = Readme;
+        string arch = TestPaths.Read("docs", "ARCHITECTURE.md");
 
         Assert.Equal(PluginInfo.Version,
             Regex.Match(readme, @"\|\s*Product\s*\|\s*YokWare Branch \*\*([^*]+)\*\*").Groups[1].Value);
         Assert.Equal(PluginInfo.ProtocolVersion.ToString(),
             Regex.Match(readme, @"\|\s*Wire\s*\|\s*Horde protocol \*\*(\d+)\*\*").Groups[1].Value);
 
-        var highest = Regex.Match(readme, @"highest assigned message ID is (\d+) \(`(\w+)`\)");
-        Assert.True(highest.Success, "README 'highest assigned message ID' sentence missing");
+        var highest = Regex.Match(arch, @"highest assigned message ID is (\d+) \(`(\w+)`\)");
+        Assert.True(highest.Success, "docs/ARCHITECTURE.md 'highest assigned message ID' sentence missing");
         Assert.Equal((int)(byte)NetMessageType._Highest, int.Parse(highest.Groups[1].Value));
         Assert.True(Enum.TryParse(highest.Groups[2].Value, out NetMessageType named),
-            "README names a message that is not in NetMessageType: " + highest.Groups[2].Value);
+            "docs/ARCHITECTURE.md names a message that is not in NetMessageType: " + highest.Groups[2].Value);
         Assert.Equal((byte)NetMessageType._Highest, (byte)named);
     }
 
