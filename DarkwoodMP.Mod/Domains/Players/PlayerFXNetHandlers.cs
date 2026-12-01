@@ -251,8 +251,9 @@ namespace DWMPHorde.Networking
                     Transform pooled = Core.AddPooledPrefab(msg.PoolName, msg.PrefabName, pos, rot);
                     fx = pooled != null ? pooled.gameObject : null;
                 }
-                if (fx != null && msg.Scale > 0.25f && msg.Scale <= 3f && Mathf.Abs(msg.Scale - 1f) > 0.01f)
-                    fx.transform.localScale *= msg.Scale;
+                if (fx != null && msg.Scale > 0.25f && !float.IsNaN(msg.Scale) && !float.IsInfinity(msg.Scale)
+                    && Mathf.Abs(msg.Scale - 1f) > 0.01f)
+                    fx.transform.localScale *= Mathf.Clamp(msg.Scale, 0.5f, 2f);
             }
             finally
             {

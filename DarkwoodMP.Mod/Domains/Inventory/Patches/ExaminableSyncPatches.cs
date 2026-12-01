@@ -154,21 +154,62 @@ namespace DWMPHorde.Patches
     [HarmonyPatch(typeof(Examinable), "examine")]
     public static class ExaminableExaminePatch
     {
-        private static void Prefix(Examinable __instance, out bool __state)
+        private struct ExamineState
         {
-            __state = false;
-            if (__instance == null) return;
-            if (ModRuntime.Network == null || !ModRuntime.Network.IsConnected) return;
-            // A host re-run of a client's examine already holds that client's draw.
-            if (LanNetworkManager.IsApplyingRemoteState) return;
-            if (ModRuntime.Network.Role == NetworkRole.Client)
-            {
-                __state = NightmareRadioTowerGate.IsBlocked(__instance.gameObject, ModRuntime.Network.LocalPlayerId, checkChurchSpot: false, out _);
-            }
-            DescriptionDeck.BeginExamine();
+            public bool RadioBlocked;
+            public bool HostGenerator;
+            public Vector3 GeneratorPos;
+            public string GeneratorName;
         }
 
-        private static void Postfix(Examinable __instance, bool __state, bool __runOriginal)
+        private static bool Prefix(Examinable __instance, out ExamineState __state)
+        {
+            __state = default;
+            if (__instance == null) return true;
+            if (ModRuntime.Network == null || !ModRuntime.Network.IsConnected) return true;
+            // A host re-run of a client's examine already holds that client's draw.
+            if (LanNetworkManager.IsApplyingRemoteState) return true;
+
+            var net = ModRuntime.Network;
+            if (net.Role == NetworkRole.Client)
+            {
+                if (!PersonalPads.Contains(__instance.transform)
+                    && NightmareGeneratorExamineSync.IsNightmareGenerator(__instance))
+                {
+                    if (Core.currentProfile?.chapter == 2 && NightmareTankChaseGate.LocalChasedByTank(__instance.transform))
+                    {
+                        NightmareTankChaseGate.ShowTooDangerous();
+                        return false;
+                    }
+                    Vector3 cp = __instance.transform.position;
+                    var request = new ExamineObjectMessage
+                    {
+                        Action = ExamineObjectMessage.ActionRequest,
+                        PosX = cp.x,
+                        PosY = cp.y,
+                        PosZ = cp.z,
+                        ObjectName = __instance.name ?? ""
+                    };
+                    net.Send(NetMessageType.ExamineObject, w => request.Serialize(w), DeliveryMethod.ReliableOrdered);
+                    ModRuntime.LegacyInfo($"[ExamineSync] client RN generator request {__instance.name} at {cp}");
+                    return false;
+                }
+                __state.RadioBlocked = NightmareRadioTowerGate.IsBlocked(__instance.gameObject, net.LocalPlayerId, checkChurchSpot: false, out _);
+            }
+            else if (net.Role == NetworkRole.Host
+                && !HostApplyGuard.Active
+                && !PersonalPads.Contains(__instance.transform)
+                && NightmareGeneratorExamineSync.IsNightmareGenerator(__instance))
+            {
+                __state.HostGenerator = true;
+                __state.GeneratorPos = __instance.transform.position;
+                __state.GeneratorName = __instance.gameObject.name;
+            }
+            DescriptionDeck.BeginExamine();
+            return true;
+        }
+
+        private static void Postfix(Examinable __instance, ExamineState __state, bool __runOriginal)
         {
             if (__instance == null) return;
             if (ModRuntime.Network == null || !ModRuntime.Network.IsConnected) return;
@@ -187,7 +228,7 @@ namespace DWMPHorde.Patches
             if (net.Role == NetworkRole.Client)
             {
                 if (LanNetworkManager.IsApplyingRemoteState) return;
-                if (__state || !__runOriginal)
+                if (__state.RadioBlocked || !__runOriginal)
                 {
                     DescriptionDeck.TakeDraw(out _, out _, out _);
                     return;
@@ -224,6 +265,13 @@ namespace DWMPHorde.Patches
                 return;
 
             if (!NetGuard.Host(out net)) return;
+
+            if (__state.HostGenerator && __runOriginal)
+            {
+                DescriptionDeck.TakeDraw(out _, out _, out _);
+                NightmareGeneratorExamineSync.RecordAndBroadcastStrip(net, __state.GeneratorPos, __state.GeneratorName);
+                return;
+            }
 
             // Host (local or via request): fan out examined state and the pool line drawn.
             var state = ExaminableNetHandlers.DescribeState(__instance);

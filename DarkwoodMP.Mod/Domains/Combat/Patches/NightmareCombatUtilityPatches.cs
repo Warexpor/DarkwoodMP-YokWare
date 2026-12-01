@@ -203,7 +203,7 @@ namespace DWMPHorde.Patches
                     continue;
                 if (NightmareWorldPad.ScopeOf(proxy.transform) != NightmareWorldPad.ScopeOf(a))
                     continue;
-                float d = Vector3.Distance(pos, proxy.transform.position);
+                float d = Core.trueDistance(pos, proxy.transform.position);
                 if (d < best)
                     best = d;
             }
@@ -367,9 +367,15 @@ namespace DWMPHorde.Patches
 
         private static bool Prepare() => InstalledGame.NightmareCoopEnabled;
 
-        private static void Postfix(Character __instance)
+        private static void Prefix(Character __instance, out bool __state)
         {
-            if (__instance == null || __instance.maxAmmo != 451 || !NetGuard.ConnectedHost(out LanNetworkManager net))
+            __state = __instance != null && __instance.maxAmmo == 451
+                && NetGuard.ConnectedHost(out _);
+        }
+
+        private static void Postfix(Character __instance, bool __state)
+        {
+            if (!__state || __instance == null || !NetGuard.ConnectedHost(out LanNetworkManager net))
                 return;
             Vector3 at = __instance.transform.position;
             int kind = 3;
@@ -482,6 +488,42 @@ namespace DWMPHorde.Patches
                 }
             }
             if (__instance.inventory != null)
+                __instance.inventory.clear();
+        }
+    }
+
+    /// <summary>
+    /// Suppresses client-local RN Character.Start random loot rolls and unrequested ShadowArmor
+    /// attachments on host-synced enemies so host snapshots stay authoritative (bonus spawns in
+    /// Character.Start are already gated by NightmareCharacterInitSpawnGuardPatch).
+    /// </summary>
+    [HarmonyPatch(typeof(Character), nameof(Character.Start))]
+    internal static class NightmareClientCharacterStartGuardPatch
+    {
+        private static bool Prepare() => InstalledGame.NightmareCoopEnabled;
+
+        private static void Prefix(Character __instance, out bool __state)
+        {
+            __state = __instance != null && __instance.GetComponent<ShadowArmor>() != null;
+        }
+
+        private static void Postfix(Character __instance, bool __state)
+        {
+            if (__instance == null || !ClientWorldHelper.IsClient || Sync.PersonalPads.Contains(__instance.transform))
+                return;
+            if (__instance.GetComponent<NPC>() != null)
+                return;
+            if (!__state)
+            {
+                ShadowArmor added = __instance.GetComponent<ShadowArmor>();
+                if (added != null)
+                {
+                    if (__instance.shadowArmor == added)
+                        __instance.shadowArmor = null;
+                    UnityEngine.Object.Destroy(added);
+                }
+            }
+            if (__instance.alive && __instance.inventory != null)
                 __instance.inventory.clear();
         }
     }

@@ -3,8 +3,49 @@
 ## Versioning
 
 The current product line is `0.9.x`. The product version is
-**0.9.8-RO**. The current Horde wire protocol is **86**. Every install in a session
+**0.9.9-RO**. The current Horde wire protocol is **87**. Every install in a session
 needs the same DLL; the protocol is checked on join.
+
+## 0.9.9-RO — Complete Reoccurring Nightmare v1.1g code parity
+
+- **Host-authoritative Generator hidden loot (Reoccurring Nightmare):** Examining a
+  generator in Reoccurring Nightmare grants one hidden reward (`playerUpgradeIngredient`,
+  `ring2`, or `chitin`) and removes the generator's `Examinable` component. Previously,
+  a client examining a generator rolled an item locally and then triggered the host to
+  roll a second item for the host, while other peers kept the `Examinable` component and
+  could loot the same generator again. Clients now defer generator examination to the host,
+  which validates reach and Tank chase state, rolls once, sends the localized message and
+  item to the examining player only, and removes the `Examinable` component across all live
+  and late-joining peers (`NightmareGeneratorExaminePatch`, `ExaminableSyncPatches`,
+  `ExaminableNetHandlers`, `ActorStoryFunctionPatches`, `LanNetworkManager.SessionHandlers.LateJoin`).
+- **Enemy barks now reach clients (Reoccurring Nightmare):** `NightmareEnemyBarkPatch`
+  checked `maxAmmo == 451` in a `Postfix` after `Character.doAttack` had already reset
+  `maxAmmo` to `20`, so special enemy barks (Torch Villagers, Dream Black Chomper, and
+  Sow Villagers) never broadcast to clients. The patch now captures the `451` sentinel in
+  `Prefix` before `doAttack` clears it (`NightmareCombatUtilityPatches`).
+- **Client startup RNG suppression for `Item.init` and `Character.Start` (Reoccurring Nightmare):**
+  Clients could still run overhaul startup rolls in `Item.init` (Chapter 2 container
+  `ShadowArmor`, locked/ambush `Wardrobe` loot, and `_Tree_medium_body_03` hollow-tree/hole
+  rolls) and `Character.Start` (`sub_burned_01` `HumanSpider` bonus `ChomperRed` spawns,
+  `ShadowArmor`, and random creature loot). Clients now suppress those rolls on shared world
+  pads so host saves, `ShadowArmorState`, `BarricadeBulk`, and `ContainerStateSync` stay
+  authoritative (`NightmareWorldStartupRngPatch`, `NightmareCombatUtilityPatches`).
+- **Scaled blood splatters and impact FX parity (Reoccurring Nightmare):** Blood splatters
+  spawned through `Core.AddPrefab` were forwarded in `Prefix` before callers multiplied
+  `transform.localScale` (continuous damage `0.85-1.1x`, death/beartrap `0.85-1.1x`,
+  creature hits `1.6x`, player hits `1.5x`, acid blood `1.1-1.2x`), and `Bullet.onCollide`
+  read raw pooled `localScale.x` instead of the `1.3x` multiplier. Blood spawns now capture
+  their post-spawn scale ratio on the same frame in `LateUpdate` before broadcasting,
+  projectile impacts send the exact `1.3x` multiplier, hitscan/shooter fallback sends set
+  explicit `1x` scale, and receivers clamp scale safely to `0.5-2.0x` (`BulletFXSyncPatch`,
+  `CoreAddPrefabPatches`, `LanNetworkManager.Tick.Drag`, `PlayerFXNetHandlers`).
+- **Shadow Armor 2D distance parity and proxy sync cleanup (Reoccurring Nightmare):**
+  `ShadowArmor.checkIfInLight`'s nearest-player distance check now uses 2D `Core.trueDistance`
+  to match native overhaul range math, and player-worn `ShadowArmor` proxy health sync uses
+  a cached field reference instead of per-packet reflection (`NightmareCombatUtilityPatches`,
+  `ShadowArmorSyncPatches`).
+- **Protocol 87:** Bumped wire protocol to `87` so clients and hosts agree on host-deferred
+  Reoccurring Nightmare generator examination.
 
 ## 0.9.8-RO — Co-op bug fixes & Reoccurring Nightmare parity
 

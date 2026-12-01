@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using DWMPHorde.Networking;
 using DWMPHorde.Players;
 using DWMPHorde.Sync;
@@ -49,6 +50,16 @@ namespace DWMPHorde.Patches
     /// <remarks>Applied from <see cref="CoreAddPrefabStringPatch"/> (one detour for all features).</remarks>
     public static class HitscanBloodPatch
     {
+        private struct PendingBlood
+        {
+            public GameObject Go;
+            public string Prefab;
+            public Vector3 Position;
+            public Quaternion Rotation;
+            public float BaseScaleX;
+        }
+
+        private static readonly List<PendingBlood> _pendingBlood = new List<PendingBlood>(8); // reset-in: Reset
         private static float _lastBloodForwardTime = -1f;
         private static Vector3 _lastBloodForwardPos;
         private static string _lastBloodForwardPrefab;
@@ -62,17 +73,92 @@ namespace DWMPHorde.Patches
         /// </summary>
         internal static int OwnHitDepth; // process-scoped: call-scoped, set and restored around one getHit
 
-        /// <summary>Session end: forget the last forwarded splat (dedupe window).</summary>
+        /// <summary>Session end: forget the last forwarded splat (dedupe window) and pending spawns.</summary>
         internal static void Reset()
         {
+            _pendingBlood.Clear();
             _lastBloodForwardTime = -1f;
             _lastBloodForwardPos = Vector3.zero;
             _lastBloodForwardPrefab = null;
         }
 
         /// <summary>
-        /// Shared by Core.AddPrefab prefix and Character.getHit postfix so melee/hitscan
-        /// entity blood (Shotsplat_stay) always reaches peers even if one path is skipped.
+        /// Records a blood splat spawned via Core.AddPrefab so LateUpdate can read any
+        /// post-spawn localScale multiplier applied by the caller on the same frame.
+        /// </summary>
+        internal static void QueueSpawnedBlood(GameObject go, string prefab, Vector3 position, Quaternion quaternion)
+        {
+            if (go == null || string.IsNullOrEmpty(prefab)) return;
+            var net = ModRuntime.Network;
+            if (net == null || net.Role == NetworkRole.Offline) return;
+            if (TraverseHack.ApplyingFromNetwork && OwnHitDepth == 0) return;
+            if (!IsBloodPrefab(prefab)) return;
+            if (_pendingBlood.Count >= 64) return;
+
+            _pendingBlood.Add(new PendingBlood
+            {
+                Go = go,
+                Prefab = prefab,
+                Position = position,
+                Rotation = quaternion,
+                BaseScaleX = go.transform.localScale.x
+            });
+        }
+
+        internal static bool HasPendingNear(string prefab, Vector3 position)
+        {
+            if (_pendingBlood.Count == 0 || string.IsNullOrEmpty(prefab)) return false;
+            string full = NormalizeBloodPrefab(prefab);
+            for (int i = 0; i < _pendingBlood.Count; i++)
+            {
+                if (NormalizeBloodPrefab(_pendingBlood[i].Prefab) == full
+                    && Vector3.SqrMagnitude(position - _pendingBlood[i].Position) < 4f)
+                    return true;
+            }
+            return false;
+        }
+
+        /// <summary>Flushes blood splats queued this frame after callers applied any scale multipliers.</summary>
+        internal static void FlushPending()
+        {
+            if (_pendingBlood.Count == 0) return;
+            int count = _pendingBlood.Count;
+            PendingBlood[] batch = new PendingBlood[count];
+            _pendingBlood.CopyTo(batch, 0);
+            _pendingBlood.Clear();
+
+            for (int i = 0; i < count; i++)
+            {
+                PendingBlood item = batch[i];
+                float scale = 1f;
+                if (item.Go != null && item.BaseScaleX > 0.001f)
+                    scale = ComputeScaleRatio(item.Go.transform.localScale.x, item.BaseScaleX);
+                TryForwardBlood(item.Prefab, item.Position, item.Rotation, scale);
+            }
+        }
+
+        internal static float ComputeScaleRatio(float currentScaleX, float baseScaleX)
+            => NightmareCampaignPolicy.ComputeBloodScaleRatio(currentScaleX, baseScaleX);
+
+        private static bool IsBloodPrefab(string prefab)
+            => prefab.StartsWith("FX/Bloodsplats/", System.StringComparison.OrdinalIgnoreCase)
+                || prefab.Equals("Shotsplat1", System.StringComparison.OrdinalIgnoreCase);
+
+        private static string NormalizeBloodPrefab(string prefab)
+        {
+            if (prefab.StartsWith("FX/", System.StringComparison.OrdinalIgnoreCase))
+                return prefab;
+            if (!string.Equals(prefab, _shortPrefab, System.StringComparison.Ordinal))
+            {
+                _shortPrefab = prefab;
+                _shortPrefabFull = "FX/Bloodsplats/" + prefab;
+            }
+            return _shortPrefabFull;
+        }
+
+        /// <summary>
+        /// Shared by Core.AddPrefab postfix flush and Character.getHit postfix so melee/hitscan
+        /// entity blood (Shotsplat_stay) always reaches peers with its true scale.
         /// </summary>
         internal static void TryForwardBlood(string prefab, Vector3 position, Quaternion quaternion, float scale = 1f)
         {
@@ -80,24 +166,10 @@ namespace DWMPHorde.Patches
             if (net == null || net.Role == NetworkRole.Offline) return;
             if (TraverseHack.ApplyingFromNetwork && OwnHitDepth == 0) return;
             if (string.IsNullOrEmpty(prefab)) return;
-            if (!prefab.StartsWith("FX/Bloodsplats/", System.StringComparison.OrdinalIgnoreCase)
-                && !prefab.Equals("Shotsplat1", System.StringComparison.OrdinalIgnoreCase))
+            if (!IsBloodPrefab(prefab))
                 return;
 
-            // Full path for Character.getHit; short pool name for projectile Shotsplat1.
-            string fullPrefab;
-            if (prefab.StartsWith("FX/", System.StringComparison.OrdinalIgnoreCase))
-                fullPrefab = prefab;
-            else
-            {
-                // Made once per short name (it is the same pool name every shot).
-                if (!string.Equals(prefab, _shortPrefab, System.StringComparison.Ordinal))
-                {
-                    _shortPrefab = prefab;
-                    _shortPrefabFull = "FX/Bloodsplats/" + prefab;
-                }
-                fullPrefab = _shortPrefabFull;
-            }
+            string fullPrefab = NormalizeBloodPrefab(prefab);
 
             // Dedupe AddPrefab prefix + getHit postfix for the same splat.
             float now = Time.unscaledTime;
@@ -178,10 +250,13 @@ namespace DWMPHorde.Patches
             string prefab = __instance.inWater
                 ? "FX/Bloodsplats/Shotsplat"
                 : "FX/Bloodsplats/Shotsplat_stay";
+            if (HitscanBloodPatch.HasPendingNear(prefab, __instance.transform.position))
+                return;
             HitscanBloodPatch.TryForwardBlood(
                 prefab,
                 __instance.transform.position,
-                Quaternion.Euler(90f, y, 0f));
+                Quaternion.Euler(90f, y, 0f),
+                InstalledGame.IsNightmare ? 1.6f : 1f);
         }
     }
 
@@ -254,7 +329,7 @@ namespace DWMPHorde.Patches
                     RotX = e.x,
                     RotY = e.y,
                     RotZ = e.z,
-                    Scale = InstalledGame.IsNightmare ? Mathf.Clamp(t.localScale.x > 0.5f ? t.localScale.x : 1.3f, 0.5f, 2f) : 1f
+                    Scale = InstalledGame.IsNightmare ? 1.3f : 1f
                 });
                 return;
             }

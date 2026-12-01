@@ -123,4 +123,47 @@ public class NightmareAuthorityTests
     [InlineData(6, 1, "noiseLure", 0)]
     public void BenchRefundUsesTheHostTierAndPerk(int level, int preference, string product, int expected)
         => Assert.Equal(expected, NightmareCampaignPolicy.BenchRefundAmount(level, preference, product));
+
+    [Theory]
+    [InlineData(0.0f, 0.9f, "playerUpgradeIngredient")]
+    [InlineData(0.39f, 0.9f, "playerUpgradeIngredient")]
+    [InlineData(0.4f, 0.0f, "ring2")]
+    [InlineData(0.4f, 0.29f, "ring2")]
+    [InlineData(0.4f, 0.3f, "chitin")]
+    [InlineData(0.99f, 0.99f, "chitin")]
+    public void GeneratorExamineLootFollowsNativeOdds(float roll1, float roll2, string expected)
+        => Assert.Equal(expected, NightmareCampaignPolicy.RollGeneratorExamineReward(roll1, roll2));
+
+    [Theory]
+    [InlineData(1.6f, 1.0f, 1.6f)]
+    [InlineData(1.7f, 2.0f, 0.85f)]
+    [InlineData(0.1f, 1.0f, 0.5f)]
+    [InlineData(5.0f, 1.0f, 2.0f)]
+    [InlineData(float.NaN, 1.0f, 1.0f)]
+    [InlineData(1.5f, 0.0f, 1.0f)]
+    public void BloodScaleRatioCapturesPostSpawnMultipliersAndClampsSafely(float currentX, float baseX, float expected)
+        => Assert.Equal(expected, NightmareCampaignPolicy.ComputeBloodScaleRatio(currentX, baseX), 3);
+
+    [Fact]
+    public void EnemyBarkPatchCapturesMaxAmmoBeforeDoAttackResetsIt()
+    {
+        string source = TestPaths.Read("DarkwoodMP.Mod", "Domains", "Combat", "Patches", "NightmareCombatUtilityPatches.cs");
+        int patchIdx = source.IndexOf("internal static class NightmareEnemyBarkPatch", StringComparison.Ordinal);
+        int prefixIdx = source.IndexOf("private static void Prefix(Character __instance, out bool __state)", patchIdx, StringComparison.Ordinal);
+        int checkIdx = source.IndexOf("__instance.maxAmmo == 451", prefixIdx, StringComparison.Ordinal);
+        int postfixIdx = source.IndexOf("private static void Postfix(Character __instance, bool __state)", patchIdx, StringComparison.Ordinal);
+        Assert.True(patchIdx >= 0 && prefixIdx > patchIdx && checkIdx > prefixIdx && postfixIdx > checkIdx);
+    }
+
+    [Fact]
+    public void ClientStartupGuardsCoverItemInitAndCharacterStart()
+    {
+        string worldRng = TestPaths.Read("DarkwoodMP.Mod", "Domains", "World", "Patches", "NightmareWorldStartupRngPatch.cs");
+        Assert.Contains("internal static class NightmareItemStartupRngPatch", worldRng);
+        Assert.Contains("[HarmonyPatch(typeof(Item), nameof(Item.init))]", worldRng);
+
+        string combatUtil = TestPaths.Read("DarkwoodMP.Mod", "Domains", "Combat", "Patches", "NightmareCombatUtilityPatches.cs");
+        Assert.Contains("internal static class NightmareClientCharacterStartGuardPatch", combatUtil);
+        Assert.Contains("[HarmonyPatch(typeof(Character), nameof(Character.Start))]", combatUtil);
+    }
 }

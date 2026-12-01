@@ -96,6 +96,7 @@ namespace DWMPHorde.Networking
             LockHandlers.TryFlushPendingLocks();
             Sync.WorldPhysicsSyncService.TryFlushPendingLights();
             Patches.NightmareLocationMutations.FlushPending(this);
+            Patches.NightmareGeneratorExamineSync.TryFlushPendingStrips();
             Sync.TrapNetworkId.FlushPending(
                 (p, n) => Sync.WorldPhysicsSyncService.FindTrapByPos(p, n),
                 (go, trig, silent) => Sync.WorldPhysicsSyncService.ApplyTrapState(go, trig, silentDisarm: silent));

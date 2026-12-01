@@ -124,6 +124,8 @@ namespace DWMPHorde.Networking
                 return;
             }
 
+            Patches.HitscanBloodPatch.FlushPending();
+
             bool perf = IsConnected && _session.Link.HandshakeComplete
                 && (_role == NetworkRole.Client || _role == NetworkRole.Host);
             if (perf) ClientPerfProbe.LateBegin();

@@ -64,16 +64,38 @@ to be demonstrated.
 
 ## Current code recheck
 
-The Sniffer carries the adjusted start radius through the attack check.
-The host resolves tracked throwable landings and publishes the outcome.
-The shared wardrobe ambush now uses the native flat trigger range for
-same-area players and carries the triggering player into the delayed spawn.
-Tank interaction restrictions now follow the host's actual chase target,
-including when the host replays a client's examination.
-Overlapping flares now share one host slowdown, and creature snapshots
-carry the animation slowdown to clients and late joiners.
-See the [coverage record](COOP_COVERAGE.md#reoccurring-nightmare-v11g) for
-the scenarios exercised in Unity.
+All 38 audit gaps across Waves 1–5 plus newly uncovered RN v1.1g binary parity
+items are now closed in code (Protocol 87):
+
+- The Sniffer carries the adjusted start radius through the attack check.
+- The host resolves tracked throwable landings and publishes the outcome.
+- The shared wardrobe ambush uses the native flat trigger range for same-area
+  players and carries the triggering player into the delayed spawn.
+- Tank interaction restrictions follow the host's actual chase target, including
+  when the host replays a client's examination.
+- Overlapping flares share one host slowdown, and creature snapshots carry the
+  animation slowdown to clients and late joiners.
+- Generator hidden-loot examination (`Examinable.examine` on `Generator*`) is
+  host-authoritative: clients defer to the host, only the examining player gets
+  the single rolled reward (`playerUpgradeIngredient`, `ring2`, or `chitin`), and
+  every live and late-joining peer removes the `Examinable` component.
+- Enemy `maxAmmo == 451` barks now capture the sentinel in `Prefix` before
+  `Character.doAttack` resets `maxAmmo` to `20`.
+- Client startup RNG guards now also cover `Item.init` (Chapter 2 `ShadowArmor`,
+  locked/ambush `Wardrobe` rolls, `_Tree_medium_body_03` hollow-tree/hole rolls)
+  and `Character.Start` (`sub_burned_01` `HumanSpider` bonus spawns,
+  `ShadowArmor`, and random enemy loot).
+- Blood splatters capture post-spawn `localScale` multipliers on the same frame
+  in `LateUpdate` before broadcasting (`0.85–1.6x`), projectile impacts forward
+  the exact `1.3x` multiplier, and `ShadowArmor.checkIfInLight` uses 2D
+  `Core.trueDistance`.
+
+Verified in a hidden three-player RN v1.1g LAN pilot (Protocol 87): all three
+instances applied 737 Harmony patch classes with zero critical or optional
+failures, completed handshake and late-join heavy bulk, and exited with zero
+mod errors or exceptions. See the
+[coverage record](COOP_COVERAGE.md#reoccurring-nightmare-v11g) for the
+scenarios exercised in Unity.
 
 ---
 
