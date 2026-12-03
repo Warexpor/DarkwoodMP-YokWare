@@ -35,6 +35,10 @@ namespace DWMPHorde.Patches
             if (ModRuntime.Network == null || !ModRuntime.Network.IsConnected) return true;
             if (ModRuntime.Network.Role == NetworkRole.Offline) return true;
             if (TraverseHack.ApplyingFromNetwork) return true;
+            // Vanilla throwItem returns immediately when heldItem is null (e.g. every melee knife
+            // stab calls throwItem from Player.attack because knife is both melee and throwable,
+            // or a hit interrupted the throw windup and destroyed heldItem). Never broadcast a throw.
+            if (__instance == null || __instance.heldItem == null) return true;
 
             var capture = new ThrowCapture();
             try
@@ -85,14 +89,13 @@ namespace DWMPHorde.Patches
             if (PersonalPads.Contains(__instance.transform)) return;
 
             // Vanilla throwItem always flips the held copy's ThrownItem.thrown when it really
-            // throws. If it did not (a swing that never released, a cancelled windup), there is
-            // no projectile here and peers must not invent one.
-            if (capture.HeldItem != null)
-            {
-                ThrownItem thrownCheck = capture.HeldItem.GetComponent<ThrownItem>();
-                if (thrownCheck != null && !thrownCheck.thrown)
-                    return;
-            }
+            // throws. If there was no held object or it did not flip (melee knife stab, cancelled
+            // windup, interrupted throw), there is no projectile here and peers must not invent one.
+            if (capture.HeldItem == null)
+                return;
+            ThrownItem thrownCheck = capture.HeldItem.GetComponent<ThrownItem>();
+            if (thrownCheck == null || !thrownCheck.thrown)
+                return;
 
             Vector3 pos = __instance.transform.position;
 

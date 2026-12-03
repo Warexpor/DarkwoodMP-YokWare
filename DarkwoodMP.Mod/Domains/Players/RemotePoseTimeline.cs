@@ -54,12 +54,17 @@ namespace DWMPHorde.Players
         private float _lastArrival;
         private float _delay = -1f;
         private float _lastSampleAt = float.NegativeInfinity;
+        private float _lastRenderTime = float.NegativeInfinity;
 
         public int Count => _count;
         public float Interval => _interval;
         public float JitterMargin => _jitter.Margin;
         /// <summary>Render delay in use (-1 before the first sample is played).</summary>
         public float Delay => _delay;
+        /// <summary>Beat timestamp of the newest stored sample, or -Infinity when empty.</summary>
+        public float NewestTime => _count > 0 ? _s[_count - 1].T : float.NegativeInfinity;
+        /// <summary>Render timestamp of the last Sample() call, or -Infinity before sampling.</summary>
+        public float LastRenderTime => _lastRenderTime;
 
         /// <summary>Everything forgotten: the next sample starts a new stream (a teleport, a respawn).</summary>
         public void Clear()
@@ -69,6 +74,7 @@ namespace DWMPHorde.Players
             _delay = -1f;
             _jitter.Reset();
             _lastSampleAt = float.NegativeInfinity;
+            _lastRenderTime = float.NegativeInfinity;
         }
 
         /// <summary>
@@ -150,6 +156,7 @@ namespace DWMPHorde.Players
                 _delay = Math.Max(want, _delay - DelayShrinkPerSec * dt);
 
             float rt = now - _delay;
+            _lastRenderTime = rt;
             Pose newest = _s[_count - 1];
             Pose first = _s[0];
             if (rt <= first.T && (_count > 1 || rt < first.T))

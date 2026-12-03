@@ -62,30 +62,62 @@ namespace DWMPHorde.Players
                 state.ReverseLegs, state.TorsoFacingY, state.TorsoClip, state.LegsClip, state.CurrentFrame);
 
             bool nowVaulting = state.TorsoClip == "JumpWindow";
-            if (nowVaulting != _isVaulting)
+            if (nowVaulting)
             {
-                _isVaulting = nowVaulting;
-
-                // Disable colliders during vault so proxy can pass through window;
-                // re-enable when vault ends.
-                if (_cachedColliders != null)
+                _vaultFinishing = false;
+                if (!_isVaulting)
+                    BeginVaulting();
+            }
+            else if (_isVaulting && !_vaultFinishing)
+            {
+                // The pose timeline plays back Delay behind the newest packet. Wait until the
+                // played-back body finishes crossing the window before re-enabling colliders,
+                // otherwise the window collider catches the proxy on the near side and blocks it
+                // until BlockedSnapSeconds teleports it across.
+                if (_timeline.Count > 0 && _timeline.LastRenderTime < _timeline.NewestTime)
                 {
-                    for (int i = 0; i < _cachedColliders.Length; i++)
-                    {
-                        if (_cachedColliders[i] != null)
-                            _cachedColliders[i].enabled = !nowVaulting;
-                    }
+                    _vaultFinishing = true;
+                    _vaultEndPoseTime = _timeline.NewestTime;
+                    _vaultFinishDeadline = Time.unscaledTime + RemotePoseTimeline.DelayMax + 0.15f;
                 }
-                // Unity dropped the pushables' ignores with the colliders: set again next step.
-                _ignoreDirty = true;
-
-                if (!nowVaulting)
+                else
                 {
-                    // The body follows the played-back path through the window (no jump to the
-                    // newest spot); the bodies it comes out inside of are let through until apart.
-                    IgnoreBodiesInside(Vector3.zero);
+                    EndVaulting();
                 }
             }
+        }
+
+        private void BeginVaulting()
+        {
+            _isVaulting = true;
+            if (_cachedColliders != null)
+            {
+                for (int i = 0; i < _cachedColliders.Length; i++)
+                {
+                    if (_cachedColliders[i] != null)
+                        _cachedColliders[i].enabled = false;
+                }
+            }
+            _ignoreDirty = true;
+        }
+
+        private void EndVaulting()
+        {
+            _isVaulting = false;
+            _vaultFinishing = false;
+            bool allowEnable = _cachedCharBase == null || _cachedCharBase.alive;
+            if (_cachedColliders != null && allowEnable)
+            {
+                for (int i = 0; i < _cachedColliders.Length; i++)
+                {
+                    if (_cachedColliders[i] != null)
+                        _cachedColliders[i].enabled = true;
+                }
+            }
+            // Unity dropped the pushables' ignores with the colliders: set again next step.
+            _ignoreDirty = true;
+            if (allowEnable)
+                IgnoreBodiesInside(Vector3.zero);
         }
 
         /// <summary>Where a body that is not in this world waits (as a new proxy before its first state).</summary>
@@ -407,10 +439,23 @@ namespace DWMPHorde.Players
 
             if (_isVaulting)
             {
-                // Colliders are off for the window: the path through it, nothing pushes.
-                _pushOffset = Vector3.zero;
-                _rb.velocity = (shown - _rb.position) / Time.fixedDeltaTime;
-                return;
+                if (_vaultFinishing)
+                {
+                    bool timelineReached = _timeline.Count == 0 || _timeline.LastRenderTime >= _vaultEndPoseTime;
+                    Vector3 flatGap = _rb.position - shown;
+                    flatGap.y = 0f;
+                    bool bodyArrived = flatGap.sqrMagnitude <= 4f;
+                    if ((timelineReached && bodyArrived) || Time.unscaledTime >= _vaultFinishDeadline)
+                        EndVaulting();
+                }
+
+                if (_isVaulting)
+                {
+                    // Colliders are off for the window: the path through it, nothing pushes.
+                    _pushOffset = Vector3.zero;
+                    _rb.velocity = (shown - _rb.position) / Time.fixedDeltaTime;
+                    return;
+                }
             }
 
             // The local player pushing it: ahead by what the push does before its positions show it.
@@ -472,7 +517,7 @@ namespace DWMPHorde.Players
         /// </summary>
         private void Update()
         {
-            if (!_hasState || _rb == null || _coHeld || _isVaulting)
+            if (!_hasState || _rb == null || _coHeld || (_isVaulting && !_vaultFinishing))
                 return;
             Vector3 euler = transform.eulerAngles;
             euler.y = Mathf.LerpAngle(euler.y, _targetRotationY, 1f - Mathf.Exp(-BodyTurnRate * Time.deltaTime));

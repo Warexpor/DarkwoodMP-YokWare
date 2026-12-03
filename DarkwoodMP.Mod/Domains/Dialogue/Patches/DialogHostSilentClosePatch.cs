@@ -70,15 +70,16 @@ namespace DWMPHorde.Patches
 
             // changePortrait sets forbidInputs + schedules black fade; clear both so the
             // non-speaker host is not left locked/black after world-only apply. Not while the host
-            // is in a real conversation of its own: that dialogue owns the input lock.
-            bool hostTalking = false;
+            // is in a real conversation or oven leveling UI of its own: that UI owns the input lock.
+            bool hostOwnsUi = false;
             try
             {
-                hostTalking = Player.Instance != null && Player.Instance.inDialogue
-                    && dw.opened && dw.npc != null;
+                hostOwnsUi = Player.Instance != null
+                    && ((Player.Instance.inDialogue && dw.opened && dw.npc != null)
+                        || Player.Instance.inLevelingMenu);
             }
             catch (Exception ex) { ModLog.Swallowed(ex); /* non-fatal */ }
-            if (!hostTalking)
+            if (!hostOwnsUi)
             {
                 try
                 {

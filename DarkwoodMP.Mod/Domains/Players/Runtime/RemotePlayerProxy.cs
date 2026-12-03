@@ -25,6 +25,9 @@ namespace DWMPHorde.Players
         private bool _firstState = true;
         private Rigidbody _rb;
         private bool _isVaulting;
+        private bool _vaultFinishing;
+        private float _vaultEndPoseTime;
+        private float _vaultFinishDeadline;
         private bool _freezePosition;
         private Collider[] _cachedColliders;
         private CharBase _cachedCharBase;
