@@ -160,10 +160,26 @@ namespace DWMPHorde.Patches
             catch (System.Exception ex) { ModLog.Swallowed(ex); /* ignore */ }
         }
 
+        internal static bool LocalOwnsBlackScreen()
+        {
+            Player local = Player.Instance;
+            if (local != null && local.inLevelingMenu)
+                return true;
+            UI ui = Singleton<UI>.Instance;
+            if (ui != null && ui.LevelingMenu != null && ui.LevelingMenu.gameObject.activeInHierarchy)
+                return true;
+            if (Singleton<SkillsMenu>.Instance != null && Singleton<SkillsMenu>.Instance.opened)
+                return true;
+            if (local != null && local.inDialogue && ui != null && ui.dialogueWindow != null && ui.dialogueWindow.opened)
+                return true;
+            return false;
+        }
+
         internal static void ClearBlackScreens()
         {
             try
             {
+                if (LocalOwnsBlackScreen()) return;
                 var ui = Singleton<UI>.Instance;
                 if (ui == null) return;
                 ui.tweenBlackScreen(new Color(0f, 0f, 0f, 0f), 0f);

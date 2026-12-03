@@ -233,4 +233,90 @@ public class NightmareAuthorityTests
         Assert.Contains("RemovedSpentCount = removedSpent", source);
         Assert.Contains("if (!authority && removeCount <= 0)", source);
     }
+
+    [Theory]
+    [InlineData(true, false, true)]
+    [InlineData(true, true, false)]
+    [InlineData(false, false, false)]
+    [InlineData(false, true, false)]
+    public void DaytimeShadowsStayVisibleInNightmareOutsideMorning(bool nightmare, bool isAfterNight, bool allowed)
+        => Assert.Equal(allowed, NightmareCampaignPolicy.AllowNightmareDaytimeShadow(nightmare, isAfterNight));
+
+    [Theory]
+    [InlineData(true, true, 450f, 1.6f)]
+    [InlineData(true, false, 350f, 1.4f)]
+    [InlineData(false, true, 350f, 1.5f)]
+    [InlineData(false, false, 350f, 1.5f)]
+    public void FlatFootUsesNightmareRunAlertRangeAndVolume(bool nightmare, bool flatFoot, float range, float volume)
+    {
+        Assert.Equal(range, NightmareCampaignPolicy.RunFootstepAlertRange(nightmare, flatFoot), 3);
+        Assert.Equal(volume, NightmareCampaignPolicy.RunFootstepVolumeModifier(nightmare, flatFoot), 3);
+    }
+
+    [Theory]
+    [InlineData(true, true, true, false, false, true)]
+    [InlineData(false, false, false, true, true, true)]
+    [InlineData(false, false, false, true, false, false)]
+    [InlineData(false, true, false, true, true, false)]
+    [InlineData(false, false, true, true, true, false)]
+    [InlineData(false, false, false, false, true, false)]
+    public void LevelingMenuOnlyReleasesPauseHoldWhenHideRuns(bool forceHide, bool skillsOpen,
+        bool wantToLevel, bool active, bool openedAndTweened, bool releases)
+        => Assert.Equal(releases, NightmareCampaignPolicy.ShouldReleaseLevelingHold(
+            forceHide, skillsOpen, wantToLevel, active, openedAndTweened));
+
+    [Fact]
+    public void NavigatorHoldAlsoPausesNightmareNightEventLoop()
+    {
+        string source = TestPaths.Read("DarkwoodMP.Mod", "Domains", "Night", "Patches", "NightmareNightEventAnchorPatch.cs");
+        Assert.Contains("if (NightmareClockHold.HasActiveHold())", source);
+        Assert.Contains("if (IsRegionalPass || NightmareClockHold.HasActiveHold()", source);
+    }
+
+    [Fact]
+    public void FlatFootRemoteCheckMatchesNightmareSkillName()
+    {
+        string source = TestPaths.Read("DarkwoodMP.Mod", "Domains", "World", "WorldProxyEffectNetHandlers.cs");
+        Assert.Contains("proxy.RemoteSkills.Contains(\"flatfoot\")", source);
+    }
+
+    [Fact]
+    public void HauntedAndDynamicNightShadowsRunHostAuthoritativelyForPeers()
+    {
+        string daily = TestPaths.Read("DarkwoodMP.Mod", "Domains", "World", "Patches", "NightmareDailySpawnPatch.cs");
+        Assert.Contains("SuppressRandomBeforeFloat(code, 0.037f", daily);
+        Assert.Contains("SuppressRandomBeforeFloat(code, 0.07f", daily);
+        Assert.Contains("net.NightHandlers.SpawnHauntedShadows(proxy, count)", daily);
+        Assert.Contains("net.NightHandlers.SpawnNightmareDynamicShadows(proxy, num6)", daily);
+        Assert.Contains("PeerShadows.EndWave(peerId)", daily);
+    }
+
+    [Fact]
+    public void VaultCollidersStayDisabledUntilTimelineReachesVaultEnd()
+    {
+        string proxy = TestPaths.Read("DarkwoodMP.Mod", "Domains", "Players", "Runtime", "RemotePlayerProxy.Apply.cs");
+        Assert.Contains("_vaultFinishing = true;", proxy);
+        Assert.Contains("_vaultEndPoseTime = _timeline.NewestTime;", proxy);
+        Assert.Contains("_timeline.LastRenderTime >= _vaultEndPoseTime", proxy);
+    }
+
+    [Fact]
+    public void HostDialogScrubPreservesLocalLevelingMenuBlackScreenAndInputLock()
+    {
+        string suppress = TestPaths.Read("DarkwoodMP.Mod", "Domains", "Dialogue", "Patches", "DialogHostPresentationSuppressPatches.cs");
+        Assert.Contains("if (LocalOwnsBlackScreen()) return;", suppress);
+        Assert.Contains("local.inLevelingMenu", suppress);
+
+        string silentClose = TestPaths.Read("DarkwoodMP.Mod", "Domains", "Dialogue", "Patches", "DialogHostSilentClosePatch.cs");
+        Assert.Contains("Player.Instance.inLevelingMenu", silentClose);
+    }
+
+    [Fact]
+    public void ThrowableSyncIgnoresNullHeldItemNoOpCalls()
+    {
+        string combat = TestPaths.Read("DarkwoodMP.Mod", "Domains", "Players", "Patches", "PlayerActionSyncPatches.Combat.cs");
+        Assert.Contains("if (__instance == null || __instance.heldItem == null) return true;", combat);
+        Assert.Contains("if (capture.HeldItem == null)", combat);
+        Assert.Contains("if (thrownCheck == null || !thrownCheck.thrown)", combat);
+    }
 }

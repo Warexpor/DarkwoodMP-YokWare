@@ -11,12 +11,13 @@ namespace DWMPHorde.Patches
     /// </summary>
     public static class ShadowSpawnContext
     {
-        private static readonly System.Collections.Generic.Stack<(int Owner, bool DarkDay)> _ownerStack
-            = new System.Collections.Generic.Stack<(int Owner, bool DarkDay)>();
+        private static readonly System.Collections.Generic.Stack<(int Owner, bool DarkDay, bool Haunted)> _ownerStack
+            = new System.Collections.Generic.Stack<(int Owner, bool DarkDay, bool Haunted)>();
 
-        public static void PushOwner(int ownerPlayerId) => PushOwner(ownerPlayerId, darkDay: false);
+        public static void PushOwner(int ownerPlayerId) => PushOwner(ownerPlayerId, darkDay: false, haunted: false);
 
-        internal static void PushOwner(int ownerPlayerId, bool darkDay) => _ownerStack.Push((ownerPlayerId, darkDay));
+        internal static void PushOwner(int ownerPlayerId, bool darkDay, bool haunted = false)
+            => _ownerStack.Push((ownerPlayerId, darkDay, haunted));
 
         public static void PopOwner()
         {
@@ -28,6 +29,8 @@ namespace DWMPHorde.Patches
             => _ownerStack.Count > 0 ? _ownerStack.Peek().Owner : hostPlayerId;
 
         internal static bool IsDarkDay => _ownerStack.Count > 0 && _ownerStack.Peek().DarkDay;
+
+        internal static bool IsHaunted => _ownerStack.Count > 0 && _ownerStack.Peek().Haunted;
     }
 
     /// <summary>
@@ -111,6 +114,7 @@ namespace DWMPHorde.Patches
                     ctrl.TargetProxy = proxy.transform;
                     ctrl.OwnerPlayerId = ownerId;
                     ctrl.IsDarkDay = ShadowSpawnContext.IsDarkDay;
+                    ctrl.IsHaunted = ShadowSpawnContext.IsHaunted;
                 }
             }
 

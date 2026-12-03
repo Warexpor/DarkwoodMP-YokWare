@@ -85,6 +85,23 @@ public class RemotePoseTimelineTests
         Feed(tl, 1, 0f);
         tl.Clear();
         Assert.Equal(0, tl.Count);
+        Assert.True(float.IsNegativeInfinity(tl.NewestTime));
+        Assert.True(float.IsNegativeInfinity(tl.LastRenderTime));
         Assert.False(tl.Sample(1f, out _, out _, out _, out _, out _));
+    }
+
+    [Fact]
+    public void RenderTimeTrailsNewestUntilDelayElapses()
+    {
+        var tl = new RemotePoseTimeline();
+        for (uint s = 1; s <= 10; s++)
+            Feed(tl, s, s * Dt);
+        float vaultEndTime = tl.NewestTime;
+        Assert.True(tl.Sample(10 * Dt, out _, out _, out _, out _, out _));
+        Assert.True(tl.LastRenderTime < vaultEndTime,
+            $"render time {tl.LastRenderTime} should trail newest {vaultEndTime} by playback delay");
+        Assert.True(tl.Sample(10 * Dt + tl.Delay + 0.01f, out _, out _, out _, out _, out _));
+        Assert.True(tl.LastRenderTime >= vaultEndTime,
+            $"render time {tl.LastRenderTime} should reach newest {vaultEndTime} once delay elapses");
     }
 }
