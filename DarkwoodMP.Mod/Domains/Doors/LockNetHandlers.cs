@@ -106,9 +106,12 @@ namespace DWMPHorde.Networking
             }
 
             // Already built locally; do not re-fire the game event or construct twice.
+            // Still flush visuals waiting on the build (feeder water, well switch): they
+            // queued while this site was unloaded and would otherwise lag a full interval.
             if (best.constructed)
             {
                 ModRuntime.LegacyInfo($"[ConstructibleSync] already constructed {best.name} at {pos}");
+                FlushPostConstructVisuals();
                 return;
             }
 
@@ -133,6 +136,21 @@ namespace DWMPHorde.Networking
                 }
                 WorldPhysicsSyncService.NoteRemoteRelocated(best.gameObject);
             }
+            // The build just enabled feeders/switches here: apply their queued states now
+            // instead of the next 1s flush, so the place opens visually the same moment.
+            FlushPostConstructVisuals();
+        }
+
+        /// <summary>
+        /// A construct just landed (or already had): states held until the build enables
+        /// their objects apply immediately rather than on the next periodic flush.
+        /// </summary>
+        private void FlushPostConstructVisuals()
+        {
+            try { _net.StationHandlers?.TryFlushPendingFeederStates(force: true); }
+            catch (System.Exception ex) { ModLog.Swallowed(ex); }
+            try { TryFlushPendingLocks(force: true); }
+            catch (System.Exception ex) { ModLog.Swallowed(ex); }
         }
 
         /// <summary>Host registry of constructed sites for late-join bulk.</summary>
@@ -476,14 +494,17 @@ namespace DWMPHorde.Networking
         private const float PendingLockFlushInterval = 1f;
 
         /// <summary>Flush padlock/locked/interactive pending when world objects appear.</summary>
-        internal void TryFlushPendingLocks()
+        internal void TryFlushPendingLocks(bool force = false)
         {
             if (_pendingPadlocks.Count == 0 && _pendingLocked.Count == 0 && _pendingInteractive.Count == 0)
                 return;
             // Unloaded locks used to FindNearest every frame → sustained poll/upd hitches.
             float now = Time.unscaledTime;
-            if (now < _nextPendingLockFlushTime) return;
-            _nextPendingLockFlushTime = now + PendingLockFlushInterval;
+            if (!force)
+            {
+                if (now < _nextPendingLockFlushTime) return;
+                _nextPendingLockFlushTime = now + PendingLockFlushInterval;
+            }
 
             for (int i = _pendingPadlocks.Count - 1; i >= 0; i--)
             {

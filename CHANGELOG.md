@@ -3,8 +3,15 @@
 ## Versioning
 
 The current product line is `0.9.x`. The product version is
-**0.9.11-RO**. The current Horde wire protocol is **88**. Every install in a session
+**0.9.12-RO**. The current Horde wire protocol is **88**. Every install in a session
 needs the same DLL; the protocol is checked on join.
+
+## 0.9.12-RO — Playtest hitches, durability jumps, well visuals, oven faces
+
+- **Huge-hitch pass:** Location heartbeat is now every few seconds instead of twice a second and only changes get log lines, desync listings are truncated and no longer unfilterable warns, perf spike lines are rate-limited per segment so a sustained stall stops deepening itself with log I/O, and the IP redact regex is compiled.
+- **Items no longer jump on deny:** The refund wear match now allows a little burn since the take, and a fallback removal says so in the log instead of silently eating the wrong stack.
+- **Places open the same moment:** A construct now flushes queued feeder and switch states right away instead of up to a second later, and a duplicate build still refreshes those visuals.
+- **Oven keeps its own face:** Portrait updates for the shared oven name now match by position, so a distant oven can no longer repaint the client's hideout oven screen.
 
 ## 0.9.11-RO — Container swaps, phantom animals, and host-only drops
 

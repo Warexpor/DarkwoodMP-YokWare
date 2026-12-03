@@ -382,13 +382,13 @@ namespace DWMPHorde.Networking
                 bool inOutsideLoc = Singleton<OutsideLocations>.Instance.playerInOutsideLocation;
                 string locName = Singleton<OutsideLocations>.Instance.currentLocationName ?? "";
 
-                // While inside, send LocationEnter every 30 frames (~1 Hz) so the
+                // While inside, send LocationEnter every ~3s so the
                 // receiver can retry after an async location spawn completes.
                 // Dreams: send once on enter or rename instead of every tick.
                 _locationSyncCounter++;
                 bool dreamLocActive = Sync.DreamSyncManager.IsLocalInPartyDream;
                 bool locChanged = !_previousInOutsideLocation || locName != _previousLocationName;
-                bool heartbeatRetry = !dreamLocActive && _locationSyncCounter >= 30;
+                bool heartbeatRetry = !dreamLocActive && _locationSyncCounter >= 180;
                 if (inOutsideLoc && (locChanged || heartbeatRetry))
                 {
                     _locationSyncCounter = 0;
@@ -408,7 +408,10 @@ namespace DWMPHorde.Networking
                                 PlayerId = _localPlayerId
                             }.Serialize(w),
                             DeliveryMethod.ReliableOrdered);
-                        ModRuntime.LegacyInfo($"[LocationSync] sent LocationEnter: {txName} pid={_localPlayerId}");
+                        // Heartbeats are routine: only the change gets a line, or the
+                        // log + redact cost repeats for every pad visit.
+                        if (locChanged)
+                            ModRuntime.LegacyInfo($"[LocationSync] sent LocationEnter: {txName} pid={_localPlayerId}");
                     }
                 }
 

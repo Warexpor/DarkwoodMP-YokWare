@@ -303,10 +303,9 @@ namespace DWMPHorde.Sync
                 if (++n > DesyncLedger.MaxLinesPerCheck * 4)
                     break;
                 string line = raw.Length > 400 ? raw.Substring(0, 400) : raw;
-                if (line.StartsWith("DESYNC", StringComparison.Ordinal))
-                    ModLog.Warn(LogCat.Session, "[Desync p" + playerId + "] " + line);
-                else
-                    ModLog.Event(LogCat.Session, "[Desync p" + playerId + "] " + line);
+                // Event, not Warn: unfilterable Warns on every check piled file I/O and
+                // redact cost onto the hitch that the check itself was measuring.
+                ModLog.Event(LogCat.Session, "[Desync p" + playerId + "] " + line);
             }
         }
 
@@ -447,10 +446,10 @@ namespace DWMPHorde.Sync
             var sb = new StringBuilder();
             foreach (string line in lines)
             {
-                if (line.StartsWith("DESYNC", StringComparison.Ordinal))
-                    ModLog.Warn(LogCat.Session, "[Desync] " + line);
-                else
-                    ModLog.Event(LogCat.Session, "[Desync] " + line);
+                // Truncated + Event: full container/trader listings and unfilterable Warns
+                // turned every check with drift into hundreds of file-I/O + redact hits.
+                string cut = line.Length > 400 ? line.Substring(0, 400) : line;
+                ModLog.Event(LogCat.Session, "[Desync] " + cut);
                 sb.Append(line).Append('\n');
             }
             net.SendDesyncReport(new DesyncReportMessage { Seq = seq, Lines = sb.ToString() });

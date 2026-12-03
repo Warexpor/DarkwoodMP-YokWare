@@ -507,7 +507,8 @@ namespace DWMPHorde.Logging
         }
 
         private static readonly System.Text.RegularExpressions.Regex IpPattern =
-            new System.Text.RegularExpressions.Regex(@"\b(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})\b");
+            new System.Text.RegularExpressions.Regex(@"\b(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})\b",
+                System.Text.RegularExpressions.RegexOptions.Compiled);
 
         private static string RedactIps(string s)
         {

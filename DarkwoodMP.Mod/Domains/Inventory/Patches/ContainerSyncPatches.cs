@@ -101,6 +101,7 @@ namespace DWMPHorde.Patches
 
             List<InvSlot> slots = PlayerGrantSlots();
             int left = toRemove;
+            int strictRemoved = 0;
             for (int pass = 0; pass < 2 && left > 0; pass++)
             {
                 for (int i = slots.Count - 1; i >= 0 && left > 0; i--)
@@ -111,19 +112,48 @@ namespace DWMPHorde.Patches
                     if (!InvItemTransferApply.IdentityMatches(s.invItem, extras, upgrades))
                         continue;
                     if (pass == 0 && durability >= 0f
-                        && !(Mathf.Abs(s.invItem.durability - durability) < 0.001f
+                        && !(DurabilityClose(s.invItem, durability)
                              && s.invItem.ammo == ammo))
                         continue;
                     // removeAmount (not slot.removeItem) so a held / selected hotbar item
                     // unwinds its aim / attack / selection state the way vanilla does.
                     int take = Mathf.Min(s.invItem.amount, left);
                     left -= take;
+                    if (pass == 0)
+                        strictRemoved += take;
                     s.invItem.removeAmount(take);
                 }
                 if (durability < 0f)
                     break; // no metadata: one pass is the fallback pass
             }
-            return toRemove - left;
+            int removed = toRemove - left;
+            // The granted copy keeps burning/being used between take and deny: a fallback
+            // removal means the wear gate missed the right stack, so say which item went.
+            if (durability >= 0f && removed > strictRemoved)
+            {
+                DWMPHorde.Logging.ModLog.WarnRate(DWMPHorde.Logging.LogCat.Container, "refund-fallback:" + wireType,
+                    "[Container] deny refund for " + wireType + " used fallback (wear moved since take)");
+            }
+            return removed;
+        }
+
+        /// <summary>
+        /// Wear match with room for drain between take and deny (torch/flashlight burn):
+        /// exact to 0.001 when the max is unknown, else within 2% of max durability.
+        /// </summary>
+        private static bool DurabilityClose(InvItemClass item, float wireDurability)
+        {
+            if (InvItemClass.isNull(item))
+                return false;
+            float tol = 0.001f;
+            try
+            {
+                float max = item.baseClass != null ? item.baseClass.maxDurability : 0f;
+                if (max > 0f)
+                    tol = Mathf.Max(tol, max * 0.02f);
+            }
+            catch (System.Exception ex) { DWMPHorde.Logging.ModLog.Swallowed(ex); }
+            return Mathf.Abs(item.durability - wireDurability) < tol;
         }
 
         /// <summary>
