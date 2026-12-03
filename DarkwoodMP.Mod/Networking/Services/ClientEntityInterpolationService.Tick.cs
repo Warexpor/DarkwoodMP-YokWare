@@ -38,14 +38,21 @@ namespace DWMPHorde.Networking
 
                 // No snapshot for a while: the host is not sending this body (out of its range,
                 // a dream, a pause). It keeps its last pose; the interp record goes after the hold.
+                // If the body is right here but the host has been silent for 5s, the host no
+                // longer has it (despawn without an explicit message, e.g. a pack dog or rabbit
+                // the host culled while we stayed near). Keep the last pose only for far bodies
+                // the host may resume; put away a nearby stale body so it does not sit as a
+                // second copy next to the host's real one.
                 if (!state.hasTarget && state.staleSince > 0f && now - state.staleSince > PhantomCleanupDelay)
                 {
-                    if (state.fleeing)
+                    Character gone = CharacterTracker.FindByStableId(id);
+                    if (gone != null && gone.alive && gone.gameObject != null
+                        && gone.gameObject.activeSelf
+                        && gone.GetComponent<Item>() == null)
                     {
-                        Character gone = CharacterTracker.FindByStableId(id);
-                        if (gone != null && gone.alive && gone.gameObject != null
-                            && gone.gameObject.activeSelf
-                            && gone.GetComponent<Item>() == null)
+                        bool fleeing = state.fleeing;
+                        bool nearHere = IsInClientInterest(gone.transform.position, false);
+                        if (fleeing || nearHere)
                             gone.gameObject.SetActive(false);
                     }
                     _staleKeys.Add(id);

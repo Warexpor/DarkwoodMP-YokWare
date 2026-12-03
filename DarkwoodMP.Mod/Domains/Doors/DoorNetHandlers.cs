@@ -77,6 +77,10 @@ namespace DWMPHorde.Networking
 
             if (door == null)
             {
+                // Joining while the world streams: the live open beats the load and the
+                // late-join door bulk carries the final state. Do not warn; it is expected.
+                if (!LanNetworkManager.ClientCanApplyWorldBulk())
+                    return;
                 ModLog.WarnRate(LogCat.World, "door-open-miss:" + msg.DoorName,
                     $"[DoorSync] Door '{msg.DoorName}' not found at {pos}");
                 return;

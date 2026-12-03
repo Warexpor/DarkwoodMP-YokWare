@@ -229,6 +229,12 @@ namespace DWMPHorde.Networking
         internal void RecordPendingContainerRemove(Vector3 pos, int slotIdx) =>
             ContainerPendingHandlers.RecordPendingContainerRemove(pos, slotIdx);
 
+        internal void RecordPendingContainerPlace(Vector3 pos, int slotIdx) =>
+            ContainerPendingHandlers.RecordPendingContainerPlace(pos, slotIdx);
+
+        internal void ClearPendingContainerPlace(Vector3 pos, int slotIdx) =>
+            ContainerPendingHandlers.ClearPendingContainerPlace(pos, slotIdx);
+
         internal void RecordPendingTakePreCount(Vector3 pos, int slotIdx, int preCount,
             bool isRecipe = false, string itemType = null, float durability = -1f, int ammo = 0) =>
             ContainerPendingHandlers.RecordPendingTakePreCount(pos, slotIdx, preCount, isRecipe, itemType, durability, ammo);

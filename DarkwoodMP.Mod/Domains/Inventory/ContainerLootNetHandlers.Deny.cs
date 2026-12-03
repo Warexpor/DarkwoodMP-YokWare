@@ -300,7 +300,9 @@ namespace DWMPHorde.Networking
                 "[Container] place denied by host — restoring " + msg.ItemType + " x" + msg.Amount
                 + " to bag");
 
-            _pending.ClearPendingContainerRemove(new Vector3(msg.PosX, msg.PosY, msg.PosZ), msg.SlotIndex);
+            Vector3 denyPos = new Vector3(msg.PosX, msg.PosY, msg.PosZ);
+            _pending.ClearPendingContainerPlace(denyPos, msg.SlotIndex);
+            _pending.ClearPendingContainerRemove(denyPos, msg.SlotIndex);
             TakeBackFromContainer(msg);
 
             try

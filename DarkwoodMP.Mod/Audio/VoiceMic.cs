@@ -351,6 +351,8 @@ namespace DWMPHorde.Audio
                 }
                 catch (Exception ex)
                 {
+                    if (ex is System.Threading.ThreadAbortException)
+                        return;
                     ModLog.Swallowed(ex);
                     _error = ex.GetType().Name + ": " + ex.Message;
                 }

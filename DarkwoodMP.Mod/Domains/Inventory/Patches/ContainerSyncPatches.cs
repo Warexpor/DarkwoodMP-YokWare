@@ -246,6 +246,11 @@ namespace DWMPHorde.Patches
             if (action == ContainerAction.RemoveItem || action == ContainerAction.TakeItem)
                 net.RecordPendingContainerRemove(pos, slotIdx);
 
+            // Track optimistic places so an older host snapshot arriving before the host
+            // processes the place does not wipe the just-placed stack (swap/bounce flicker).
+            if (action == ContainerAction.PlaceItem)
+                net.RecordPendingContainerPlace(pos, slotIdx);
+
             // The host's own take emptying a death bag ends it for everyone now, as a client's take
             // does (the peers' copies were left standing empty until the host closed the window).
             if (net.Role == NetworkRole.Host

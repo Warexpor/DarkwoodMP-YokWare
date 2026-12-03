@@ -162,6 +162,49 @@ namespace DWMPHorde.Networking
             Character spawned = SpawnEntityLocally(p.EntityName, p.PrefabPath, p.Position, p.RotY);
             if (spawned == null)
                 return;
+            // A pack twin the close match missed (frozen local beyond 25m, or a second
+            // same-name body the sole rule refused) would stay as a second copy next to
+            // this phantom. Put away the nearest unmapped same-name body so one host
+            // dog/rabbit shows once here.
+            try
+            {
+                Character dup = null;
+                float bestSq = 100f * 100f;
+                for (int di = 0; di < nChars; di++)
+                {
+                    Character cand = chars[di];
+                    if (cand == null || cand == spawned)
+                        continue;
+                    if (CharacterTracker.TryGetStableId(cand, out short dsid) && dsid != 0)
+                        continue;
+                    string cname = cand.name;
+                    if (cname == null || cname.Contains("Player"))
+                        continue;
+                    if (!CharacterTracker.BaseNameEquals(cname, p.EntityName))
+                        continue;
+                    _matchHostId = p.HostId;
+                    if (RejectOtherSaveTwin(cand))
+                        continue;
+                    Vector3 cp = cand.transform.position;
+                    if (!SamePresentationWorld(cp, p.Position))
+                        continue;
+                    float dx = cp.x - p.Position.x;
+                    float dz = cp.z - p.Position.z;
+                    float dsq = dx * dx + dz * dz;
+                    if (dsq < bestSq)
+                    {
+                        bestSq = dsq;
+                        dup = cand;
+                    }
+                }
+                if (dup != null && dup.gameObject != null && dup.gameObject.activeSelf && dup.alive)
+                {
+                    dup.gameObject.SetActive(false);
+                    if (EntitySyncLog.On)
+                        EntitySyncLog.Event(() => "[ClientPending] hid duplicate " + p.EntityName + " for phantom id=" + p.HostId);
+                }
+            }
+            catch (System.Exception ex) { ModLog.Swallowed(ex); }
             CharacterTracker.AssignId(spawned, p.HostId);
             ApplyHostLook(spawned, p.HostId);
             _hostSyncedIds.Add(p.HostId);
