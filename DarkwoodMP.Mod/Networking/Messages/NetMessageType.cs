@@ -394,10 +394,12 @@ namespace DWMPHorde.Networking
         /// </summary>
         [HostOnly] PorterTransport = 150,
         /// <summary>
-        /// Host→one client: run a vanilla Player story function on that client's own body (the
-        /// host saw it happen to that player, e.g. killing the night trader). Protocol 33.
+        /// Bidirectional player story hooks (host→client auras, barks, dismantle grants,
+        /// gate cues, loot, strips; client→host clock holds, cripple hand-ins, death-drop
+        /// seals). Handlers validate direction and sender; the host never relays these
+        /// blindly. Protocol 33.
         /// </summary>
-        [HostOnly] PlayerSpecial = 151,
+        PlayerSpecial = 151,
         /// <summary>
         /// Client→host: a finished trade (what this player bought and sold) for the host to check
         /// against its own stock. Host→client with <c>Denied</c>: the stock lacked it; undo the trade.

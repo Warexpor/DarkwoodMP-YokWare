@@ -311,12 +311,28 @@ namespace DWMPHorde.Networking
                 if (msg.SlotIndex >= 0 && msg.SlotIndex < inv.slots.Count && inv.slots[msg.SlotIndex] != null)
                 {
                     InvSlot slot = inv.slots[msg.SlotIndex];
+                    bool empty = InvItemClass.isNull(slot.invItem);
+                    bool sameType = !empty && ContainerSyncHelpers.ItemTypeMatchesWire(slot.invItem, msg.ItemType, msg.IsRecipe)
+                        && InvItemTransferApply.TagsMatch(slot.invItem, msg.NightmareExtras);
+                    if (fromClient && !empty && !sameType)
+                    {
+                        // Place race: the slot contains a different type; do not overwrite.
+                        // Check this before the capacity gate so a full slot of another type
+                        // reports occupied, not a misleading stack-capacity deny.
+                        // Without a refund the placer already removed the item from their bag
+                        // and kept it only in the local container — item vanish on deny.
+                        DenyContainerPlace(_net.CurrentReceivePlayerId, msg,
+                            "slot occupied by " + slot.invItem.type);
+                        return;
+                    }
                     if (fromClient && InstalledGame.IsNightmare)
                     {
-                        InvItem def = slot.invItem?.baseClass;
-                        if (InvItemClass.isNull(slot.invItem))
+                        InvItem def;
+                        if (empty)
                             def = Singleton<ItemsDatabase>.Instance?.getItem(msg.IsRecipe ? "recipe" : msg.ItemType, instantiate: false);
-                        int existing = InvItemClass.isNull(slot.invItem) ? 0 : slot.invItem.amount;
+                        else
+                            def = slot.invItem?.baseClass;
+                        int existing = empty ? 0 : slot.invItem.amount;
                         int cap = NightmareStrongStackPatch.EffectiveMaxAmount(def,
                             NightmareStrongStackPatch.ActorIsStrong(_net, _net.CurrentReceivePlayerId));
                         if (def == null || (long)existing + msg.Amount > cap)

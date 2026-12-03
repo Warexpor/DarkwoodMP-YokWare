@@ -3,8 +3,15 @@
 ## Versioning
 
 The current product line is `0.9.x`. The product version is
-**0.9.10-RO**. The current Horde wire protocol is **87**. Every install in a session
+**0.9.11-RO**. The current Horde wire protocol is **88**. Every install in a session
 needs the same DLL; the protocol is checked on join.
+
+## 0.9.11-RO — Container swaps, phantom animals, and host-only drops
+
+- **Container management no longer swaps and bounces:** Host place validation now rejects a different-type occupation before the Nightmare stack-capacity gate so a full slot reports occupied instead of a misleading capacity deny, and clients track optimistic places so an older host snapshot arriving before the host processes the place no longer wipes the just-placed stack. Place denies still refund to the bag with a snapshot, but concurrent workbench edits stay put instead of flickering.
+- **Phantom rabbits and doubled dogs cleaned up:** Stale host-driven bodies near the client are now put away instead of lingering as second copies, and spawning a phantom for a pack enemy hides the nearest unmapped same-name body so one host dog shows once. Client rabbit and dog duplicates from the playtest no longer stand next to the real pack.
+- **Client nightlife messages reach the host:** `PlayerSpecial` is no longer host-only, so Navigator clock holds, cripple hand-ins, and death-drop seals sent by clients are handled instead of dropped with a host warning.
+- **Join noise and timeouts quieted:** Door opens arriving while the client still loads no longer warn since the late-join door bulk carries the final state, map discoveries wait longer before giving up on far roads, and the voice mic thread abort on quit no longer logs.
 
 ## 0.9.10-RO — Reoccurring Nightmare perk, vault, oven, and knife throw fixes
 

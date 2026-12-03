@@ -58,6 +58,7 @@ namespace DWMPHorde.Networking
         internal void ClearPendingContainerState()
         {
             _pendingContainerRemoves.Clear();
+            _pendingContainerPlaces.Clear();
             _pendingTakePreCounts.Clear();
             _pendingEntityStates.Clear();
             _pendingPadStates.Clear();
@@ -188,6 +189,35 @@ namespace DWMPHorde.Networking
             set.Remove(slotIdx);
             if (set.Count == 0)
                 _pendingContainerRemoves.Remove(key);
+        }
+
+        private readonly Dictionary<string, HashSet<int>> _pendingContainerPlaces =
+            new Dictionary<string, HashSet<int>>();
+
+        /// <summary>
+        /// Records an optimistic PlaceItem so an older host snapshot arriving before the
+        /// host processes the place does not wipe the just-placed stack (container
+        /// swap/bounce flicker). Cleared on deny and after the snapshot that follows it.
+        /// </summary>
+        internal void RecordPendingContainerPlace(Vector3 pos, int slotIdx)
+        {
+            string key = $"{pos.x:F2}_{pos.y:F2}_{pos.z:F2}";
+            if (!_pendingContainerPlaces.TryGetValue(key, out var set))
+            {
+                set = new HashSet<int>();
+                _pendingContainerPlaces[key] = set;
+            }
+            set.Add(slotIdx);
+        }
+
+        internal void ClearPendingContainerPlace(Vector3 pos, int slotIdx)
+        {
+            string key = $"{pos.x:F2}_{pos.y:F2}_{pos.z:F2}";
+            if (!_pendingContainerPlaces.TryGetValue(key, out var set))
+                return;
+            set.Remove(slotIdx);
+            if (set.Count == 0)
+                _pendingContainerPlaces.Remove(key);
         }
 
         /// <summary>
@@ -362,12 +392,32 @@ namespace DWMPHorde.Networking
             Vector3 localPos = inv.transform.position;
             string containerKey = $"{localPos.x:F2}_{localPos.y:F2}_{localPos.z:F2}";
             _pendingContainerRemoves.TryGetValue(containerKey, out var pendingSlots);
+            _pendingContainerPlaces.TryGetValue(containerKey, out var pendingPlaceSlots);
 
-            // Clear all slots on the client container
+            // Host entries by slot for the pending-place check below.
+            var hostBySlot = new Dictionary<int, bool>();
+            if (msg.Slots != null)
+            {
+                for (int h = 0; h < msg.Slots.Length; h++)
+                {
+                    var he = msg.Slots[h];
+                    if (he.SlotIndex >= 0 && he.SlotIndex < inv.slots.Count && !string.IsNullOrEmpty(he.ItemType))
+                        hostBySlot[he.SlotIndex] = true;
+                }
+            }
+
+            // Clear all slots except optimistic places the host has not seen yet
+            // (host empty for that slot while we hold a just-placed stack). Those are
+            // kept so an older snapshot arriving before the host processes the place
+            // does not wipe the stack and make swaps bounce.
             foreach (var slot in inv.slots)
             {
-                if (!InvItemClass.isNull(slot.invItem))
-                    slot.removeItem();
+                if (InvItemClass.isNull(slot.invItem))
+                    continue;
+                int idx = inv.slots.IndexOf(slot);
+                if (pendingPlaceSlots != null && pendingPlaceSlots.Contains(idx) && !hostBySlot.ContainsKey(idx))
+                    continue;
+                slot.removeItem();
             }
 
             if (msg.HasCapacity)
@@ -422,6 +472,30 @@ namespace DWMPHorde.Networking
             // the host's state will correctly reflect the removed items.
             if (pendingSlots != null)
                 _pendingContainerRemoves.Remove(containerKey);
+
+            // Pending places the host now includes caught up: drop those marks so a
+            // later snapshot applies the host truth. Slots the host still leaves empty
+            // keep their optimistic stack until the host processes the place or denies it.
+            if (pendingPlaceSlots != null)
+            {
+                if (hostBySlot.Count == 0)
+                {
+                    // Host empty overall: keep all optimistic places for now.
+                }
+                else
+                {
+                    var keep = new HashSet<int>();
+                    foreach (int idx in pendingPlaceSlots)
+                    {
+                        if (!hostBySlot.ContainsKey(idx))
+                            keep.Add(idx);
+                    }
+                    if (keep.Count > 0)
+                        _pendingContainerPlaces[containerKey] = keep;
+                    else
+                        _pendingContainerPlaces.Remove(containerKey);
+                }
+            }
 
             // Drop this container's settled take records only. Other containers' takes, and a
             // take here whose deny may still be in flight, keep theirs so the refund stays exact.

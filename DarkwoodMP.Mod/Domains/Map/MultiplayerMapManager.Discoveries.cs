@@ -19,7 +19,7 @@ namespace DWMPHorde.Sync
         /// <summary>A forced rebuild of the element name index at most this often.</summary>
         private const float DiscoveryRescanInterval = 1f;
         /// <summary>A name whose MapElement never appears is dropped after this long.</summary>
-        private const float PendingDiscoveryMaxAge = 300f;
+        private const float PendingDiscoveryMaxAge = 1800f;
 
         /// <summary>
         /// How far (XZ) a piece may stand from where the sender's stood and still be it. The world
