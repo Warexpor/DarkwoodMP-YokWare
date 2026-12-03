@@ -85,10 +85,9 @@ namespace DWMPHorde.Networking
                 return;
             }
 
-            // Build the pending pre-count key from the denied message (matches
-            // the key format in RecordPendingTakePreCount).
-            string preKey = $"{msg.PosX:F2}_{msg.PosY:F2}_{msg.PosZ:F2}_{msg.SlotIndex}";
-            bool haveTake = _pending.ConsumePendingTake(preKey, out ContainerPendingNetHandlers.PendingTake take);
+            // Consume the pending pre-count (save-id key first for slid wrecks, then pos).
+            Vector3 takePos = new Vector3(msg.PosX, msg.PosY, msg.PosZ);
+            bool haveTake = _pending.TryConsumePendingTake(takePos, msg.SlotIndex, msg.SaveId, out ContainerPendingNetHandlers.PendingTake take);
 
             ModLog.Event(LogCat.Container,
                 "[Container] take denied by host — refunding " + msg.ItemType + " x" + msg.Amount
@@ -98,7 +97,7 @@ namespace DWMPHorde.Networking
             // show it, so the optimistic local-remove mark for it must not hide it.
             Vector3 containerPos = new Vector3(msg.PosX, msg.PosY, msg.PosZ);
             NightmareSharedToolPatch.NoteGrabDenied(containerPos, msg.SlotIndex, msg.ItemType);
-            _pending.ClearPendingContainerRemove(containerPos, msg.SlotIndex);
+            _pending.ClearPendingContainerRemove(containerPos, msg.SlotIndex, msg.SaveId);
 
             // A controller drop out of the chest: the item went to the ground, not the bag. Refused,
             // that ground copy had no source; refunding from the bag found nothing and it stayed
@@ -301,8 +300,8 @@ namespace DWMPHorde.Networking
                 + " to bag");
 
             Vector3 denyPos = new Vector3(msg.PosX, msg.PosY, msg.PosZ);
-            _pending.ClearPendingContainerPlace(denyPos, msg.SlotIndex);
-            _pending.ClearPendingContainerRemove(denyPos, msg.SlotIndex);
+            _pending.ClearPendingContainerPlace(denyPos, msg.SlotIndex, msg.SaveId);
+            _pending.ClearPendingContainerRemove(denyPos, msg.SlotIndex, msg.SaveId);
             TakeBackFromContainer(msg);
 
             try

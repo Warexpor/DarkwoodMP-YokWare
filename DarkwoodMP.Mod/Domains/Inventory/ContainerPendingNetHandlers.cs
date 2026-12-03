@@ -162,13 +162,19 @@ namespace DWMPHorde.Networking
             }
         }
 
+        internal static string ContainerKey(Vector3 pos, int saveId)
+            => saveId > 0 ? "save:" + saveId : $"{pos.x:F2}_{pos.y:F2}_{pos.z:F2}";
+
+        internal static string TakeKey(Vector3 pos, int slotIdx, int saveId)
+            => saveId > 0 ? "save:" + saveId + "_" + slotIdx : $"{pos.x:F2}_{pos.y:F2}_{pos.z:F2}_{slotIdx}";
+
         /// <summary>
         /// Records a pending RemoveItem/TakeItem so HandleContainerStateSync
         /// won't re-add the item to this slot (infinite loot dupe prevention).
         /// </summary>
-        internal void RecordPendingContainerRemove(Vector3 pos, int slotIdx)
+        internal void RecordPendingContainerRemove(Vector3 pos, int slotIdx, int saveId = 0)
         {
-            string key = $"{pos.x:F2}_{pos.y:F2}_{pos.z:F2}";
+            string key = ContainerKey(pos, saveId);
             if (!_pendingContainerRemoves.TryGetValue(key, out var set))
             {
                 set = new HashSet<int>();
@@ -181,11 +187,22 @@ namespace DWMPHorde.Networking
         /// Drops the pending local-remove mark for one slot. A host deny means the host still
         /// holds (or never lost) that slot, so the snapshot that follows must show it.
         /// </summary>
-        internal void ClearPendingContainerRemove(Vector3 pos, int slotIdx)
+        internal void ClearPendingContainerRemove(Vector3 pos, int slotIdx, int saveId = 0)
         {
-            string key = $"{pos.x:F2}_{pos.y:F2}_{pos.z:F2}";
+            string key = ContainerKey(pos, saveId);
             if (!_pendingContainerRemoves.TryGetValue(key, out var set))
+            {
+                // Slid wreck: the record may sit under the other key form. Drop both to
+                // avoid shielding a ghost forever.
+                string alt = saveId > 0 ? $"{pos.x:F2}_{pos.y:F2}_{pos.z:F2}" : null;
+                if (alt != null && _pendingContainerRemoves.TryGetValue(alt, out var altSet))
+                {
+                    altSet.Remove(slotIdx);
+                    if (altSet.Count == 0)
+                        _pendingContainerRemoves.Remove(alt);
+                }
                 return;
+            }
             set.Remove(slotIdx);
             if (set.Count == 0)
                 _pendingContainerRemoves.Remove(key);
@@ -199,9 +216,9 @@ namespace DWMPHorde.Networking
         /// host processes the place does not wipe the just-placed stack (container
         /// swap/bounce flicker). Cleared on deny and after the snapshot that follows it.
         /// </summary>
-        internal void RecordPendingContainerPlace(Vector3 pos, int slotIdx)
+        internal void RecordPendingContainerPlace(Vector3 pos, int slotIdx, int saveId = 0)
         {
-            string key = $"{pos.x:F2}_{pos.y:F2}_{pos.z:F2}";
+            string key = ContainerKey(pos, saveId);
             if (!_pendingContainerPlaces.TryGetValue(key, out var set))
             {
                 set = new HashSet<int>();
@@ -210,11 +227,20 @@ namespace DWMPHorde.Networking
             set.Add(slotIdx);
         }
 
-        internal void ClearPendingContainerPlace(Vector3 pos, int slotIdx)
+        internal void ClearPendingContainerPlace(Vector3 pos, int slotIdx, int saveId = 0)
         {
-            string key = $"{pos.x:F2}_{pos.y:F2}_{pos.z:F2}";
+            string key = ContainerKey(pos, saveId);
             if (!_pendingContainerPlaces.TryGetValue(key, out var set))
+            {
+                string alt = saveId > 0 ? $"{pos.x:F2}_{pos.y:F2}_{pos.z:F2}" : null;
+                if (alt != null && _pendingContainerPlaces.TryGetValue(alt, out var altSet))
+                {
+                    altSet.Remove(slotIdx);
+                    if (altSet.Count == 0)
+                        _pendingContainerPlaces.Remove(alt);
+                }
                 return;
+            }
             set.Remove(slotIdx);
             if (set.Count == 0)
                 _pendingContainerPlaces.Remove(key);
@@ -225,9 +251,9 @@ namespace DWMPHorde.Networking
         /// was sent. Used by HandleContainerTakeDenied for a precise refund.
         /// </summary>
         internal void RecordPendingTakePreCount(Vector3 pos, int slotIdx, int preCount,
-            bool isRecipe = false, string itemType = null, float durability = -1f, int ammo = 0)
+            bool isRecipe = false, string itemType = null, float durability = -1f, int ammo = 0, int saveId = 0)
         {
-            string key = $"{pos.x:F2}_{pos.y:F2}_{pos.z:F2}_{slotIdx}";
+            string key = TakeKey(pos, slotIdx, saveId);
             float now = Time.realtimeSinceStartup;
             PrunePendingTakes(null, now, PendingTakeMaxAgeSeconds);
             _pendingTakePreCounts[key] = new PendingTake
@@ -244,8 +270,19 @@ namespace DWMPHorde.Networking
         /// <summary>The loot share added <paramref name="extra"/> on top of this take (ItemDoublePickupPatch).</summary>
         internal void AddPendingTakeShareExtra(Vector3 pos, int slotIdx, int extra)
         {
+            if (extra <= 0)
+                return;
+            // The take may be keyed by save id (slid wreck); try that form first, then pos.
+            int saveId = 0;
+            try { saveId = Sync.WorldQueryHelper.ContainerSaveIdAt(pos); } catch (System.Exception ex) { ModLog.Swallowed(ex); saveId = 0; }
+            if (saveId > 0 && _pendingTakePreCounts.TryGetValue(TakeKey(pos, slotIdx, saveId), out PendingTake saveTake))
+            {
+                saveTake.ShareExtra += extra;
+                _pendingTakePreCounts[TakeKey(pos, slotIdx, saveId)] = saveTake;
+                return;
+            }
             string key = $"{pos.x:F2}_{pos.y:F2}_{pos.z:F2}_{slotIdx}";
-            if (extra <= 0 || !_pendingTakePreCounts.TryGetValue(key, out PendingTake take))
+            if (!_pendingTakePreCounts.TryGetValue(key, out PendingTake take))
                 return;
             take.ShareExtra += extra;
             _pendingTakePreCounts[key] = take;
@@ -272,10 +309,11 @@ namespace DWMPHorde.Networking
         }
 
         /// <summary>Removes a pending take pre-count entry after it's consumed or stale.</summary>
-        internal void ClearPendingTakePreCount(Vector3 pos, int slotIdx)
+        internal void ClearPendingTakePreCount(Vector3 pos, int slotIdx, int saveId = 0)
         {
-            string key = $"{pos.x:F2}_{pos.y:F2}_{pos.z:F2}_{slotIdx}";
-            _pendingTakePreCounts.Remove(key);
+            _pendingTakePreCounts.Remove(TakeKey(pos, slotIdx, saveId));
+            if (saveId > 0)
+                _pendingTakePreCounts.Remove($"{pos.x:F2}_{pos.y:F2}_{pos.z:F2}_{slotIdx}");
         }
 
 
@@ -287,6 +325,16 @@ namespace DWMPHorde.Networking
             if (!found)
                 take = new PendingTake { PreCount = -1, Durability = -1f };
             return found;
+        }
+
+        internal bool TryConsumePendingTake(Vector3 pos, int slotIdx, int saveId, out PendingTake take)
+        {
+            if (saveId > 0 && _pendingTakePreCounts.TryGetValue(TakeKey(pos, slotIdx, saveId), out take))
+            {
+                _pendingTakePreCounts.Remove(TakeKey(pos, slotIdx, saveId));
+                return true;
+            }
+            return ConsumePendingTake($"{pos.x:F2}_{pos.y:F2}_{pos.z:F2}_{slotIdx}", out take);
         }
 
         /// <summary>
@@ -391,8 +439,45 @@ namespace DWMPHorde.Networking
             // spot for a slid wreck is not this one.
             Vector3 localPos = inv.transform.position;
             string containerKey = $"{localPos.x:F2}_{localPos.y:F2}_{localPos.z:F2}";
-            _pendingContainerRemoves.TryGetValue(containerKey, out var pendingSlots);
-            _pendingContainerPlaces.TryGetValue(containerKey, out var pendingPlaceSlots);
+            Vector3 msgPos = new Vector3(msg.PosX, msg.PosY, msg.PosZ);
+            string msgPosKey = $"{msg.PosX:F2}_{msg.PosY:F2}_{msg.PosZ:F2}";
+            int localSaveId = 0;
+            try { localSaveId = WorldQueryHelper.ContainerSaveId(inv); } catch (System.Exception ex) { ModLog.Swallowed(ex); localSaveId = 0; }
+            var pendingKeys = new System.Collections.Generic.List<string>(4);
+            pendingKeys.Add(containerKey);
+            if (msgPosKey != containerKey)
+                pendingKeys.Add(msgPosKey);
+            if (msg.SaveId > 0)
+            {
+                string k = ContainerKey(msgPos, msg.SaveId);
+                if (!pendingKeys.Contains(k))
+                    pendingKeys.Add(k);
+            }
+            if (localSaveId > 0)
+            {
+                string k = ContainerKey(localPos, localSaveId);
+                if (!pendingKeys.Contains(k))
+                    pendingKeys.Add(k);
+            }
+            HashSet<int> pendingSlots = null;
+            HashSet<int> pendingPlaceSlots = null;
+            foreach (string k in pendingKeys)
+            {
+                if (_pendingContainerRemoves.TryGetValue(k, out var rs) && rs != null)
+                {
+                    if (pendingSlots == null)
+                        pendingSlots = new HashSet<int>(rs);
+                    else
+                        pendingSlots.UnionWith(rs);
+                }
+                if (_pendingContainerPlaces.TryGetValue(k, out var ps) && ps != null)
+                {
+                    if (pendingPlaceSlots == null)
+                        pendingPlaceSlots = new HashSet<int>(ps);
+                    else
+                        pendingPlaceSlots.UnionWith(ps);
+                }
+            }
 
             // Host entries by slot for the pending-place check below.
             var hostBySlot = new Dictionary<int, bool>();
@@ -470,8 +555,9 @@ namespace DWMPHorde.Networking
             // are already in the player's inventory; the RemoveItem is in transit
             // and the host will process it shortly. On the next open (next sync),
             // the host's state will correctly reflect the removed items.
-            if (pendingSlots != null)
-                _pendingContainerRemoves.Remove(containerKey);
+            // Drop every key form (pos and save) so a slid wreck leaves no stale mark.
+            foreach (string k in pendingKeys)
+                _pendingContainerRemoves.Remove(k);
 
             // Pending places the host now includes caught up: drop those marks so a
             // later snapshot applies the host truth. Slots the host still leaves empty
@@ -490,16 +576,27 @@ namespace DWMPHorde.Networking
                         if (!hostBySlot.ContainsKey(idx))
                             keep.Add(idx);
                     }
-                    if (keep.Count > 0)
-                        _pendingContainerPlaces[containerKey] = keep;
-                    else
-                        _pendingContainerPlaces.Remove(containerKey);
+                    foreach (string k in pendingKeys)
+                    {
+                        if (!_pendingContainerPlaces.ContainsKey(k))
+                            continue;
+                        if (keep.Count > 0)
+                            _pendingContainerPlaces[k] = new HashSet<int>(keep);
+                        else
+                            _pendingContainerPlaces.Remove(k);
+                    }
                 }
             }
 
             // Drop this container's settled take records only. Other containers' takes, and a
             // take here whose deny may still be in flight, keep theirs so the refund stays exact.
+            // Cover pos and save-id key forms so slid wrecks do not leak take records.
             PrunePendingTakes(containerKey + "_", Time.realtimeSinceStartup, PendingTakeInFlightSeconds);
+            foreach (string k in pendingKeys)
+            {
+                if (k != containerKey && k.EndsWith(containerKey) == false)
+                    PrunePendingTakes(k + (k.StartsWith("save:") ? "_" : "_"), Time.realtimeSinceStartup, PendingTakeInFlightSeconds);
+            }
             Sync.DesyncCheck.NoteContainerSynced(inv);
             if (msg.FirstOpenId > 0)
                 NightmareContainerOpenPatch.FinishClientOpen(msg.FirstOpenId, inv, msg.FirstOpenAllowed);

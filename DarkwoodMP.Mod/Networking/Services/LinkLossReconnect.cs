@@ -194,6 +194,9 @@ namespace DWMPHorde.Networking
             LocationEnterExitHandlers?.ClearMembershipForSoftReconnect();
             PlayerLightFxApplyHandlers?.ClearPendingPlayerLights();
             PlayerFXHandlers?.ClearAllPendingAnimLibraries();
+            // Optimistic container marks the host never saw must not survive the new link:
+            // a PlaceItem in flight would otherwise shield a ghost stack no snapshot wipes.
+            ContainerPendingHandlers?.ClearPendingContainerState();
             _session.Link = new LinkState();
             _session.HostWasShareableForWaitingClients = false;
             _session.HostWorldReadyEmitted = false;

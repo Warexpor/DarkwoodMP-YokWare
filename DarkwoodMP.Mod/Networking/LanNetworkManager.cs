@@ -226,21 +226,24 @@ namespace DWMPHorde.Networking
         internal bool IsHandshakedPeer(int playerId)
             => playerId > 0 && _session.Link.Handshaked.Contains(playerId);
 
-        internal void RecordPendingContainerRemove(Vector3 pos, int slotIdx) =>
-            ContainerPendingHandlers.RecordPendingContainerRemove(pos, slotIdx);
+        internal void RecordPendingContainerRemove(Vector3 pos, int slotIdx, int saveId = 0) =>
+            ContainerPendingHandlers.RecordPendingContainerRemove(pos, slotIdx, saveId);
 
-        internal void RecordPendingContainerPlace(Vector3 pos, int slotIdx) =>
-            ContainerPendingHandlers.RecordPendingContainerPlace(pos, slotIdx);
+        internal void RecordPendingContainerPlace(Vector3 pos, int slotIdx, int saveId = 0) =>
+            ContainerPendingHandlers.RecordPendingContainerPlace(pos, slotIdx, saveId);
 
-        internal void ClearPendingContainerPlace(Vector3 pos, int slotIdx) =>
-            ContainerPendingHandlers.ClearPendingContainerPlace(pos, slotIdx);
+        internal void ClearPendingContainerPlace(Vector3 pos, int slotIdx, int saveId = 0) =>
+            ContainerPendingHandlers.ClearPendingContainerPlace(pos, slotIdx, saveId);
+
+        internal void ClearPendingContainerRemove(Vector3 pos, int slotIdx, int saveId = 0) =>
+            ContainerPendingHandlers.ClearPendingContainerRemove(pos, slotIdx, saveId);
 
         internal void RecordPendingTakePreCount(Vector3 pos, int slotIdx, int preCount,
-            bool isRecipe = false, string itemType = null, float durability = -1f, int ammo = 0) =>
-            ContainerPendingHandlers.RecordPendingTakePreCount(pos, slotIdx, preCount, isRecipe, itemType, durability, ammo);
+            bool isRecipe = false, string itemType = null, float durability = -1f, int ammo = 0, int saveId = 0) =>
+            ContainerPendingHandlers.RecordPendingTakePreCount(pos, slotIdx, preCount, isRecipe, itemType, durability, ammo, saveId);
 
-        internal void ClearPendingTakePreCount(Vector3 pos, int slotIdx) =>
-            ContainerPendingHandlers.ClearPendingTakePreCount(pos, slotIdx);
+        internal void ClearPendingTakePreCount(Vector3 pos, int slotIdx, int saveId = 0) =>
+            ContainerPendingHandlers.ClearPendingTakePreCount(pos, slotIdx, saveId);
 
         internal void AddPendingTakeShareExtra(Vector3 pos, int slotIdx, int extra) =>
             ContainerPendingHandlers.AddPendingTakeShareExtra(pos, slotIdx, extra);

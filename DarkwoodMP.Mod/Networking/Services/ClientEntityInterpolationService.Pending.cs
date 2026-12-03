@@ -169,7 +169,7 @@ namespace DWMPHorde.Networking
             try
             {
                 Character dup = null;
-                float bestSq = 100f * 100f;
+                float bestSq = 50f * 50f;
                 for (int di = 0; di < nChars; di++)
                 {
                     Character cand = chars[di];
@@ -187,6 +187,26 @@ namespace DWMPHorde.Networking
                         continue;
                     Vector3 cp = cand.transform.position;
                     if (!SamePresentationWorld(cp, p.Position))
+                        continue;
+                    // Do not steal another pending row's target: a nearby same-name row may
+                    // still claim this body by position.
+                    bool otherRowClaims = false;
+                    for (int qi = 0; qi < _pendingMatches.Count; qi++)
+                    {
+                        var q = _pendingMatches[qi];
+                        if (q.HostId == p.HostId)
+                            continue;
+                        if (!CharacterTracker.BaseNameEquals(q.EntityName, p.EntityName))
+                            continue;
+                        float qdx = cp.x - q.Position.x;
+                        float qdz = cp.z - q.Position.z;
+                        if (qdx * qdx + qdz * qdz <= MatchRadius * MatchRadius)
+                        {
+                            otherRowClaims = true;
+                            break;
+                        }
+                    }
+                    if (otherRowClaims)
                         continue;
                     float dx = cp.x - p.Position.x;
                     float dz = cp.z - p.Position.z;
