@@ -159,6 +159,12 @@ namespace DWMPHorde.Patches
             ReplaceSpawnAfterPath(code, MushroomPath, addPrefab, nameof(SpawnMushroom));
             ReplaceSpawnAfterPath(code, "villagertorch", spawn, nameof(SpawnTorchVillager));
             ReplaceAllSpawnsAfterPath(code, "test/light_deadly_01_spawn", addPrefab, nameof(SpawnMushroom));
+            SuppressRandomBeforeFloat(code, 0.037f,
+                AccessTools.Method(typeof(Random), nameof(Random.Range), new[] { typeof(float), typeof(float) }),
+                nameof(ClientSuppressRandomRange));
+            SuppressRandomBeforeFloat(code, 0.07f,
+                AccessTools.Method(typeof(Random), nameof(Random.Range), new[] { typeof(float), typeof(float) }),
+                nameof(ClientSuppressRandomRange));
             ReplaceAllSpawnsAfterPath(code, "notused/doppelganger", spawn, nameof(SpawnTorchVillager));
             SuppressRandomBeforeString(code, "PlayerVortex",
                 AccessTools.Method(typeof(Random), nameof(Random.Range), new[] { typeof(float), typeof(float) }),
@@ -168,6 +174,151 @@ namespace DWMPHorde.Patches
                 nameof(ClientSuppressRandomValue), 60);
             ReplaceAllSpawnsAfterPath(code, "characters/fakechars/shadow", addPrefab, nameof(SpawnMushroom));
             return code;
+        }
+
+        private static void Postfix(WhereAmI __instance)
+        {
+            if (__instance == null || Player.Instance == null || __instance != Player.Instance.whereAmI)
+                return;
+            if (!Core.randomGeneration || Core.loadingGame || !Core.worldGenFinished())
+                return;
+            GameProfile profile = Core.currentProfile;
+            if (profile == null || profile.difficulty < GameProfile.Difficulty.hard)
+                return;
+            if (!NetGuard.ConnectedHost(out LanNetworkManager net))
+                return;
+            Controller ctrl = Singleton<Controller>.Instance;
+            CharacterSpawner spawner = Singleton<CharacterSpawner>.Instance;
+            if (ctrl == null || spawner == null)
+                return;
+
+            bool isDay = Core.isDay();
+            foreach (RemotePlayerProxy proxy in net.GetAllProxies())
+            {
+                if (!NightmareDarkDayAuthorityPatch.IsOverworldPeer(net, proxy))
+                    continue;
+                int peerId = proxy.PlayerId;
+                Vector3 pos = proxy.transform.position;
+                Location loc = Location.getAtPos(pos, canBeSubLocation: true);
+
+                if (isDay)
+                {
+                    if (ctrl.isAfterNight || proxy.RemoteInEpilogue || DreamSyncManager.IsRemoteInDream(peerId))
+                        continue;
+                    if (!proxy.RemoteSkills.Contains("nightShadows") || PeerShadows.HasWave(peerId))
+                        continue;
+                    if (loc != null && loc.hideoutId > 0)
+                        continue;
+                    bool isInside = Ground.getGround(pos)?.isInside == true;
+                    if (!isInside)
+                        continue;
+                    if (Core.isInLight(pos, mustBeWalkable: false) || net.IsRemotePlayerHasLightProtection(peerId))
+                        continue;
+                    if (Random.Range(0f, 1f) >= 0.037f || Random.Range(0f, 1f) >= 0.4f)
+                        continue;
+
+                    float num5 = (loc != null && loc.isUnderground) ? -0.1f : 0f;
+                    if (Random.Range(0f, 1f) < 0.15f && profile.day > 4)
+                    {
+                        Character doppel = spawner.spawnCharacterAround(proxy.gameObject, Vector3.zero, 500f,
+                            "notused/doppelganger", nocturnal: false, attackPlayer: false, relentlessPursuit: true, canSpawnInside: true);
+                        if (doppel != null)
+                        {
+                            PlayerTargetArbiter.Commit(doppel, proxy.transform, "Nightmare Haunted doppelganger");
+                            ModRuntime.LegacyInfo($"[Haunted] Doppelganger targeting p{peerId} at {pos}");
+                        }
+                    }
+                    else if (Random.Range(0f, 1f) < 0.15f)
+                    {
+                        GameObject vortexObj = new GameObject("PlayerVortex");
+                        vortexObj.transform.position = pos;
+                        Vortex vortex = vortexObj.AddComponent<Vortex>();
+                        vortex.type = Vortex.Type.moveTowards;
+                        vortex.radius = 512f;
+                        vortex.speed = 15f;
+                        vortex.ignoreMass = false;
+                        UnityEngine.Object.Destroy(vortexObj, 5f);
+                        ModRuntime.LegacyInfo($"[Haunted] PlayerVortex around p{peerId} at {pos}");
+                    }
+                    else if (Random.Range(0f, 1f) < 0.4f - num5)
+                    {
+                        int count = Random.Range(0f, 1f) < 0.35f ? 2 : 1;
+                        net.NightHandlers.SpawnHauntedShadows(proxy, count);
+                    }
+                    else if (loc != null && loc.doorsList != null && Random.Range(0f, 1f) < 0.3f - num5 * 0.5f)
+                    {
+                        for (int i = 0; i < loc.doorsList.Count; i++)
+                        {
+                            Door door = loc.doorsList[i];
+                            if (door == null || Vector3.Distance(pos, door.transform.position) > 600f)
+                                continue;
+                            Locked locked = door.GetComponent<Locked>();
+                            if (!door.barricaded && (locked == null || !locked.locked) && !door.destroyed)
+                            {
+                                if (door.opened)
+                                    door.close(proxy.transform);
+                                else
+                                    door.openThump(proxy.transform);
+                                ModRuntime.LegacyInfo($"[Haunted] Door slam near p{peerId} at {door.transform.position}");
+                                break;
+                            }
+                        }
+                    }
+                }
+                else
+                {
+                    if (DreamSyncManager.IsRemoteInDream(peerId))
+                        continue;
+                    if (!PeerShadows.HasWave(peerId))
+                    {
+                        if (Random.Range(0f, 1f) >= 0.037f)
+                            continue;
+                        bool inLight = Core.isInLight(pos, mustBeWalkable: false) || net.IsRemotePlayerHasLightProtection(peerId);
+                        if (inLight && Random.Range(0f, 1f) < 0.8f)
+                            continue;
+                        float num4 = profile.difficulty == GameProfile.Difficulty.hard ? 0.2f : 0f;
+                        if (loc != null && loc.generator != null && loc.generator.isOn && Random.Range(0f, 1f) < 0.1f + num4)
+                            continue;
+
+                        int num6 = Random.Range(1, 3);
+                        bool isInside = Ground.getGround(pos)?.isInside == true;
+                        if (!isInside || (loc != null && loc.generator != null && !loc.generator.isOn))
+                            num6++;
+                        if (Random.Range(0f, 1f) < 0.01f + num6 * 0.01f && profile.difficulty == GameProfile.Difficulty.nightmare)
+                        {
+                            GeFireActorContext.Push(peerId);
+                            try { Player.Instance.shadowLightsTurnOff(); }
+                            finally { GeFireActorContext.Pop(); }
+                            num6 = 6;
+                        }
+                        net.NightHandlers.SpawnNightmareDynamicShadows(proxy, num6);
+                    }
+                    else if (Random.Range(0f, 1f) < 0.07f && PeerShadows.RemainingCount(peerId) < 7
+                        && loc != null && loc.generator != null && loc.generator.powerItems != null
+                        && loc.generator.powerItems.Count > 1 && loc.generator.powerItems[1] != null
+                        && !loc.generator.powerItems[1].disabled && Core.isInLight(pos, mustBeWalkable: true))
+                    {
+                        PeerShadows.EndWave(peerId);
+                    }
+                }
+            }
+        }
+
+        private static void SuppressRandomBeforeFloat(List<CodeInstruction> code, float threshold,
+            System.Reflection.MethodInfo randomMethod, string replacement)
+        {
+            int matches = 0;
+            for (int i = 1; i < code.Count; i++)
+            {
+                if (code[i].opcode == OpCodes.Ldc_R4 && code[i].operand is float value && value == threshold
+                    && code[i - 1].Calls(randomMethod))
+                {
+                    ReplaceCall(code[i - 1], replacement);
+                    matches++;
+                }
+            }
+            if (matches != 1)
+                throw new InvalidOperationException($"Reoccurring Nightmare WhereAmI threshold {threshold} matched {matches}, expected 1.");
         }
 
         private static void SuppressRandomBeforeString(List<CodeInstruction> code, string marker,

@@ -20,6 +20,9 @@ namespace DWMPHorde.Networking
             _net = net ?? throw new System.ArgumentNullException(nameof(net));
         }
 
+        private static bool HasFlatFoot(RemotePlayerProxy proxy)
+            => proxy != null && (proxy.RemoteSkills.Contains("flatfoot") || proxy.RemoteSkills.Contains("lessHealth1"));
+
         internal void HandleProxyFootstep(int playerId, bool running)
         {
             if (!_net.RemoteProxies.TryGetValue(playerId, out var proxy)) return;
@@ -27,8 +30,8 @@ namespace DWMPHorde.Networking
             float range = running ? 350f : 150f;
             if (InstalledGame.IsNightmare)
             {
-                bool flatFoot = proxy.RemoteSkills.Contains("lessHealth1");
-                range = running ? (flatFoot ? 450f : 350f) : 90f;
+                bool flatFoot = HasFlatFoot(proxy);
+                range = running ? NightmareCampaignPolicy.RunFootstepAlertRange(true, flatFoot) : 90f;
             }
             // Vanilla Player footsteps alert nobody while invisible (chameleon / ninja), and a
             // walking step alerts nobody while aiming (Player FootHitGround: !aiming && !invisible).
@@ -256,9 +259,9 @@ namespace DWMPHorde.Networking
             }
 
             // Vanilla Player: playFootHitGround(1.5) running, (0.5) aiming, () walking.
-            // RN: running 1.6 (or 1.4 with LessHealth1).
+            // RN: running 1.4 (or 1.6 with Flat Foot / LessHealth1).
             float volumeModifier = running
-                ? (InstalledGame.IsNightmare ? (proxy.RemoteSkills.Contains("lessHealth1") ? 1.4f : 1.6f) : 1.5f)
+                ? NightmareCampaignPolicy.RunFootstepVolumeModifier(InstalledGame.IsNightmare, HasFlatFoot(proxy))
                 : (aiming ? 0.5f : 1f);
             float vol = cs.footstepVolume * volumeModifier;
 

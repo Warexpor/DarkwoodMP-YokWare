@@ -447,7 +447,10 @@ reinstall), so a returning player is not taken for a new one.
   the count: the clock stops only when nobody is in the open world and free. A player
   still loading, in their prologue, or dead until morning does not count. The
   world-wide freezes (a dream, the day-1 wait) stop it for everyone. The morning stops
-  it only until the first player walks out into the open world.
+  it only until the first player walks out into the open world. In Reoccurring
+  Nightmare, an intentional clock freeze (Navigator, qualifying mushrooms, or
+  Mutator 8) holds the shared clock, night spawns, and night event rolls for the
+  party until the hold expires or the caster goes down.
 - **Day 1 waits for prologues.** On a fresh world the clock holds at 05:00 while
   anyone is still in their prologue, for at most 45 minutes.
 - **Menus do not pause the world.** In single player the map, journal, padlocks,
@@ -534,7 +537,12 @@ reinstall), so a returning player is not taken for a new one.
   that player's local light.
   Dark Day affects lighting on each player's map. When the host is on a separate
   map, an encounter can target a living player in the overworld. The other
-  players see the shadows, and the selected player gets the curse.
+  players see the shadows, and the selected player gets the curse. The Haunted
+  perk and Hard/Nightmare dynamic night shadows run host-authoritatively per
+  player: Haunted rolls independently around each player who took it whenever
+  they stand in a dark non-hideout interior during the day (it does not double
+  haunted houses on the map), and every player sees the resulting doppelganger,
+  poltergeist vortex, slammed doors, and daytime shadows.
 - **The host does not have to be home.** If the host is away, the night type is
   picked at a peer's hideout, and night events never land inside location pads.
 - **Morning is per hideout and per player.** Every hideout a living player greets

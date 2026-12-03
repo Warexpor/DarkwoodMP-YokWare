@@ -42,17 +42,19 @@ namespace DWMPHorde.Patches
 
         private static bool Prepare() => InstalledGame.NightmareCoopEnabled;
 
-        private static void Prefix(out Anchor __state)
+        private static bool Prefix(out Anchor __state)
         {
             __state = _anchor;
             if (IsRegionalPass)
-                return;
+                return true;
+            if (NightmareClockHold.HasActiveHold())
+                return false;
             _anchor = default;
             if (!NetGuard.ConnectedHost(out var net) || LanNetworkManager.IsApplyingRemoteState || Core.isDay())
-                return;
+                return true;
             var host = Player.Instance;
             if (host == null || (host.alive && !DeathStateTracker.LocalNightDeath && NightEventAnchor.HostUsesVanilla()))
-                return;
+                return true;
 
             // With no occupied area, the original location gate should return, including when
             // the host is inside an outside-location pad.
@@ -73,13 +75,15 @@ namespace DWMPHorde.Patches
                 }
             }
             finally { Anchors.Clear(); }
+            return true;
         }
 
         private static void Finalizer(Anchor __state) => _anchor = __state;
 
         private static void Postfix(NightScenario __instance)
         {
-            if (IsRegionalPass || !NetGuard.ConnectedHost(out var net) || LanNetworkManager.IsApplyingRemoteState || Core.isDay())
+            if (IsRegionalPass || NightmareClockHold.HasActiveHold()
+                || !NetGuard.ConnectedHost(out var net) || LanNetworkManager.IsApplyingRemoteState || Core.isDay())
                 return;
 
             // Authored CustomEvents keep their one campaign-wide decision. The inline encounter

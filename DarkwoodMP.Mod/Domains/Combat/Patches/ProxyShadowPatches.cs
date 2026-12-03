@@ -23,6 +23,7 @@ namespace DWMPHorde.Patches
         public Transform TargetProxy { get; set; }
         public int OwnerPlayerId;
         internal bool IsDarkDay;
+        internal bool IsHaunted;
 
         private ShadowCreature _shadow;
         // The owner's proxy, looked up again only when TargetProxy changes (asked every frame).
@@ -43,6 +44,8 @@ namespace DWMPHorde.Patches
                 return true;
             if (IsDarkDay && (!NightmareDarkDayAuthorityPatch.IsDarkDay(Singleton<Controller>.Instance)
                 || !NetGuard.ConnectedHost(out var net) || !NightmareDarkDayAuthorityPatch.IsOverworldPeer(net, owner)))
+                return true;
+            if (IsHaunted && (!NetGuard.ConnectedHost(out var hNet) || !NightmareDarkDayAuthorityPatch.IsOverworldPeer(hNet, owner)))
                 return true;
             CharBase cb = owner.CachedCharBase;
             return (cb != null && !cb.alive) || DeathStateTracker.IsRemoteDown(owner.PlayerId);
@@ -79,12 +82,54 @@ namespace DWMPHorde.Patches
 
         /// <summary>Shadows of each peer's wave still counted (vanilla spawnedShadowsAmount, per owner).</summary>
         private static readonly Dictionary<int, int> _waveLeft = new Dictionary<int, int>(); // reset-in: Reset
+        private static readonly Dictionary<int, int> _waveGen = new Dictionary<int, int>(); // reset-in: Reset
+        private static readonly List<ShadowCreature> _endScratch = new List<ShadowCreature>(8); // process-scoped: scratch
 
-        internal static void Reset() => _waveLeft.Clear();
+        internal static void Reset()
+        {
+            _waveLeft.Clear();
+            _waveGen.Clear();
+            _endScratch.Clear();
+        }
 
         internal static bool HasWave(int ownerPlayerId) => _waveLeft.ContainsKey(ownerPlayerId);
 
-        internal static void BeginWave(int ownerPlayerId, int count) => _waveLeft[ownerPlayerId] = count;
+        internal static int RemainingCount(int ownerPlayerId)
+            => _waveLeft.TryGetValue(ownerPlayerId, out int count) ? count : 0;
+
+        internal static int BeginWave(int ownerPlayerId, int count)
+        {
+            _waveLeft[ownerPlayerId] = count;
+            int next = (_waveGen.TryGetValue(ownerPlayerId, out int cur) ? cur : 0) + 1;
+            _waveGen[ownerPlayerId] = next;
+            return next;
+        }
+
+        internal static bool IsCurrentWave(int ownerPlayerId, int gen)
+            => _waveLeft.ContainsKey(ownerPlayerId) && _waveGen.TryGetValue(ownerPlayerId, out int cur) && cur == gen;
+
+        internal static void EndWave(int ownerPlayerId)
+        {
+            bool hadWave = _waveLeft.Remove(ownerPlayerId);
+            _waveGen[ownerPlayerId] = (_waveGen.TryGetValue(ownerPlayerId, out int cur) ? cur : 0) + 1;
+            LanNetworkManager net = ModRuntime.Network;
+            if (net != null && net.Shadows != null)
+            {
+                _endScratch.Clear();
+                foreach (var kvp in net.Shadows.Tracked)
+                {
+                    ShadowCreature sc = kvp.Value;
+                    ProxyShadowController ctrl = Of(sc);
+                    if (ctrl != null && ctrl.OwnerPlayerId == ownerPlayerId)
+                        _endScratch.Add(sc);
+                }
+                for (int i = 0; i < _endScratch.Count; i++)
+                    Die(_endScratch[i]);
+                _endScratch.Clear();
+            }
+            if (hadWave && net != null && net.Role == NetworkRole.Host && net.IsConnected)
+                net.SendShadowEvent(new ShadowEventMessage { End = true, OwnerId = (short)ownerPlayerId });
+        }
 
         internal static ProxyShadowController Of(ShadowCreature sc)
             => sc != null ? sc.GetComponent<ProxyShadowController>() : null;
@@ -129,7 +174,10 @@ namespace DWMPHorde.Patches
             }
             if (!sc.immortal && spawner != null && spawner.shadowsPaused)
                 return;
-            if ((Core.isDay() && !(ctrl.IsDarkDay && NightmareDarkDayAuthorityPatch.AllowsDaytimeShadows()))
+            bool allowDaytime = (ctrl.IsDarkDay && NightmareDarkDayAuthorityPatch.AllowsDaytimeShadows())
+                || (ctrl.IsHaunted && NightmareCampaignPolicy.AllowNightmareDaytimeShadow(
+                    InstalledGame.IsNightmare, Singleton<Controller>.Instance != null && Singleton<Controller>.Instance.isAfterNight));
+            if ((Core.isDay() && !allowDaytime)
                 || (InstalledGame.IsNightmare && Singleton<Dreams>.Instance != null && Singleton<Dreams>.Instance.dreaming)
                 || ctrl.OwnerGone() || (!sc.immortal && spawner != null && spawner.shadowsRemove))
             {

@@ -210,8 +210,13 @@ namespace DWMPHorde.Patches
     [HarmonyPatch(typeof(LevelingMenu), "hide")]
     internal static class LevelingMenuHideNoUnpausePatch
     {
-        private static void Prefix()
+        private static void Prefix(LevelingMenu __instance, bool forceHide, out bool __state)
         {
+            bool skillsOpen = Singleton<SkillsMenu>.Instance != null && Singleton<SkillsMenu>.Instance.opened;
+            __state = __instance != null && NightmareCampaignPolicy.ShouldReleaseLevelingHold(
+                forceHide, skillsOpen, __instance.wantToLevel, __instance.gameObject.activeInHierarchy, __instance.openedAndTweened);
+            if (!__state)
+                return;
             PauseSuppression.BeginNoUnpause();
             // Release hold from show
             if (PauseSuppression.LevelingHold)
@@ -223,7 +228,11 @@ namespace DWMPHorde.Patches
         }
 
         // Finalizer (not Postfix): hide throw after BeginNoUnpause → stuck SuppressUnpause.
-        private static void Finalizer() => PauseSuppression.EndNoUnpause();
+        private static void Finalizer(bool __state)
+        {
+            if (__state)
+                PauseSuppression.EndNoUnpause();
+        }
     }
 }
 namespace DWMPHorde.Patches

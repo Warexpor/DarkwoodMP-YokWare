@@ -192,5 +192,18 @@ namespace DWMPHorde
                 return false;
             return true;
         }
+
+        internal static bool AllowNightmareDaytimeShadow(bool nightmare, bool isAfterNight)
+            => nightmare && !isAfterNight;
+
+        internal static float RunFootstepAlertRange(bool nightmare, bool flatFoot)
+            => nightmare && flatFoot ? 450f : 350f;
+
+        internal static float RunFootstepVolumeModifier(bool nightmare, bool flatFoot)
+            => nightmare ? (flatFoot ? 1.6f : 1.4f) : 1.5f;
+
+        internal static bool ShouldReleaseLevelingHold(bool forceHide, bool skillsMenuOpen,
+            bool wantToLevel, bool activeInHierarchy, bool openedAndTweened)
+            => forceHide || (!skillsMenuOpen && !wantToLevel && activeInHierarchy && openedAndTweened);
     }
 }
