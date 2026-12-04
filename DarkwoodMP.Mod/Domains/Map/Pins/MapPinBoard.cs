@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Security.Cryptography;
 using System.Text;
+using DWMPHorde.Config;
 using DWMPHorde.Logging;
 using DWMPHorde.Networking;
 using LiteNetLib;
@@ -217,6 +218,145 @@ namespace DWMPHorde.Sync
             => !float.IsNaN(x) && !float.IsNaN(z) && !float.IsInfinity(x) && !float.IsInfinity(z)
                && Mathf.Abs(x) < 1e6f && Mathf.Abs(z) < 1e6f;
 
+        internal static bool PingRequiresNav()
+            => ModConfig.MapPingRequiresNav == null || ModConfig.MapPingRequiresNav.Value;
+
+        internal static bool IsNavDeviceType(string type)
+        {
+            if (string.IsNullOrEmpty(type))
+                return false;
+            string t = type.ToLowerInvariant();
+            return t.Contains("navig") || t.Contains("gps") || t.Contains("compass") || t.Contains("military");
+        }
+
+        internal static bool TypeIsNavDevice(string type)
+        {
+            if (IsNavDeviceType(type))
+                return true;
+            try
+            {
+                var db = Singleton<ItemsDatabase>.Instance;
+                var def = db != null ? db.getItem(type, false) : null;
+                return def != null && def.isMap;
+            }
+            catch (Exception ex) { ModLog.Swallowed(ex); return false; }
+        }
+
+        internal static bool LocalHasNavDevice()
+        {
+            try
+            {
+                Player p = Player.Instance;
+                if (p == null)
+                    return false;
+                return HasNavIn(p.Inventory) || HasNavIn(p.Hotbar);
+            }
+            catch (Exception ex) { ModLog.Swallowed(ex); return false; }
+        }
+
+        private static bool HasNavIn(Inventory inv)
+        {
+            if (inv == null || inv.slots == null)
+                return false;
+            for (int i = 0; i < inv.slots.Count; i++)
+            {
+                InvItemClass it = inv.slots[i] != null ? inv.slots[i].invItem : null;
+                if (InvItemClass.isNull(it) || string.IsNullOrEmpty(it.type))
+                    continue;
+                if (it.baseClass != null && it.baseClass.isMap)
+                    return true;
+                if (IsNavDeviceType(it.type))
+                    return true;
+            }
+            return false;
+        }
+
+        internal static bool SenderHasNavDevice(LanNetworkManager net, int senderId)
+        {
+            if (senderId == net.LocalPlayerId)
+                return LocalHasNavDevice();
+            Dictionary<string, int> bag = PeerItemPresence.CopyOf(senderId);
+            if (bag == null)
+                return true;
+            foreach (KeyValuePair<string, int> kv in bag)
+            {
+                if (kv.Value <= 0 || string.IsNullOrEmpty(kv.Key))
+                    continue;
+                if (TypeIsNavDevice(kv.Key))
+                    return true;
+            }
+            return false;
+        }
+
+        internal static float NearDistance()
+        {
+            float v = ModConfig.MapPingNearDistance != null ? ModConfig.MapPingNearDistance.Value : 1300f;
+            return v < 0f ? 0f : v;
+        }
+
+        internal static bool TryPlayerPos(LanNetworkManager net, int playerId, out Vector3 pos)
+        {
+            pos = Vector3.zero;
+            try
+            {
+                if (playerId == net.LocalPlayerId)
+                {
+                    Player p = Player.Instance;
+                    if (p == null)
+                        return false;
+                    pos = p._transform != null ? p._transform.position : p.transform.position;
+                    return true;
+                }
+                var proxy = net.GetProxy(playerId);
+                if (proxy == null || !proxy.isActiveAndEnabled)
+                    return false;
+                pos = proxy.transform.position;
+                return true;
+            }
+            catch (Exception ex) { ModLog.Swallowed(ex); return false; }
+        }
+
+        internal static bool PlayerHasNavDevice(LanNetworkManager net, int playerId)
+            => SenderHasNavDevice(net, playerId);
+
+        internal static bool ReceiverSeesPing(LanNetworkManager net, int receiverId, int senderId, float near)
+        {
+            if (receiverId == senderId)
+                return true;
+            if (TryPlayerPos(net, senderId, out Vector3 sp) && TryPlayerPos(net, receiverId, out Vector3 rp))
+            {
+                float dx = sp.x - rp.x, dz = sp.z - rp.z;
+                if (dx * dx + dz * dz <= near * near)
+                    return true;
+                return PlayerHasNavDevice(net, receiverId);
+            }
+            return true;
+        }
+
+        internal static void DeliverPing(LanNetworkManager net, int senderId, MapPin pin)
+        {
+            var ev = new MapPinEventMessage { Op = (byte)MapPinOp.Ping, Pin = pin.ToWire() };
+            if (!PingRequiresNav())
+            {
+                Apply(ev);
+                if (net.IsConnected)
+                    net.Broadcast(NetMessageType.MapPinEvent, w => ev.Serialize(w), DeliveryMethod.ReliableOrdered);
+                return;
+            }
+            float near = NearDistance();
+            if (ReceiverSeesPing(net, net.LocalPlayerId, senderId, near))
+                Apply(ev);
+            if (!net.IsConnected)
+                return;
+            foreach (KeyValuePair<int, RemotePlayerState> kv in net.RemotePlayers)
+            {
+                if (kv.Value == null)
+                    continue;
+                if (ReceiverSeesPing(net, kv.Key, senderId, near))
+                    net.SendToPlayer(kv.Key, NetMessageType.MapPinEvent, w => ev.Serialize(w), DeliveryMethod.ReliableOrdered);
+            }
+        }
+
         // ── Local actions (host applies, client asks) ─────────────────────────────
 
         internal static void RequestPut(MapPinKind kind, int chapter, float x, float z, string label = "")
@@ -326,7 +466,7 @@ namespace DWMPHorde.Sync
                         X = req.X, Z = req.Z, Day = CurrentDay(), OwnerId = senderId, OwnerTag = tag,
                         OwnerName = name, Label = ""
                     };
-                    ApplyAndSend(net, MapPinOp.Ping, pin);
+                    DeliverPing(net, senderId, pin);
                     return;
                 }
             }

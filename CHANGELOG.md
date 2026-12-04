@@ -3,8 +3,15 @@
 ## Versioning
 
 The current product line is `0.9.x`. The product version is
-**0.9.13-RO**. The current Horde wire protocol is **88**. Every install in a session
+**0.9.14-RO**. The current Horde wire protocol is **88**. Every install in a session
 needs the same DLL; the protocol is checked on join.
+
+## 0.9.14-RO — Walkie difficulty, walkie noise, and earned map pings
+
+- **Walkies move to workbench level 3:** the radio is now crafted at level 3 by default, past the hotbar upgrades, instead of at level 1 for 2 junk and 1 nail. Set `WalkieWorkbenchLevel` back to 1 for the old easy recipe. Each player uses their own value.
+- **Walkies can go quiet to creatures:** a radio playing talk is still heard where its carrier stands when the host keeps `WalkieAlertsEnemies` on (needs `VoiceAlertsEnemies` too). Turn it off and only direct speech alerts creatures; switching a walkie off still silences it either way.
+- **Map pings are earned by distance:** a ping now reaches nearby players outright (within shouting distance, `MapPingNearDistance`, tunable in Host settings) and only reaches farther players carrying a navigation device (a vanilla map item, or the Reoccurring Nightmare Military Navigation Device / GPS). Standing close, marks show for everyone with no device needed. Set `MapPingRequiresNav` off for the old free ping from anywhere. The host's value decides.
+- **Where they live:** the two creature and ping rules are host rules in Multiplayer > Host settings, so a mid-game change applies to everyone at once. The bench level is personal crafting difficulty in Multiplayer > Settings.
 
 ## 0.9.13-RO — Client repairs land, shadows kill the same lamps
 

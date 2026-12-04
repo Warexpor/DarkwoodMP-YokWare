@@ -216,6 +216,10 @@ glow in its owner's colour, the day it was placed and an optional label.
   controls at the bottom are in the hover-label font.
 - Middle click (or Shift + right click) pings a spot: it pulses on everyone's map
   for 25 seconds, and players with the map closed see "<name> pinged the map".
+  By default only nearby players see it outright (within shouting distance,
+  `MapPingNearDistance`); farther players need a navigation device carried (a
+  vanilla map item, or the Reoccurring Nightmare Military Navigation Device / GPS).
+  Set `MapPingRequiresNav` off for the old free ping. The host's values decide.
 - A ping from another player shows as a `[Map]` line in the chat (not over the player). A new pin shows no chat line.
 - Only the world map of the current chapter has pins (not the prologue map).
   Clients ask the host, the host numbers each pin and tells everyone, so two pins
@@ -1152,8 +1156,11 @@ party events.
   - Proximity voice comes from where the talker stands (panned toward them) and
     carries as far as they spoke loud: a shout to 1300 units, normal speech about three
     quarters of that, a whisper about a third. Muffled through walls.
-  - Creatures hear it too (host rule, on by default): talk louder than a murmur is a
-    sound at the talker's position, like a step or a door. Whispering is safe.
+  - Creatures hear it too (host rules, on by default): talk louder than a murmur is a
+    sound at the talker's position, like a step or a door. Whispering is safe. A walkie
+    playing radio talk is heard the same way where its carrier stands
+    (`WalkieAlertsEnemies`, needs `VoiceAlertsEnemies`); switching the walkie off
+    keeps it silent.
   - Walkie-talkie: hold a `walkie_talkie` and hold the radio talk key (right mouse by default, rebindable in Settings > Voice) to transmit. Carrying one
     lets you hear the radio from anywhere: a narrow, slightly distorted band, the caller's
     beep at the start and a squelch tail at the end (played by the listener's radio the
@@ -1179,8 +1186,9 @@ party events.
     heard garbled under static. Players near a talker hear their walkie's call beep
     and squelch tail, and the knob of a radio switched on or off near them. A talker hears their own
     transmission from another player's live radio near them, as that radio plays it.
-  - A walkie is crafted at the workbench (level 1) from 2 junk and 1 nail; each player
-    makes their own.
+  - A walkie is crafted at the workbench (level 3 by default, past the hotbar
+    upgrades; `WalkieWorkbenchLevel` moves it, 1 keeps the old easy recipe, also in
+    Multiplayer > Settings) from 2 junk and 1 nail; each player makes their own.
   - On a controller the talk button is the game's Aim and the knob the game's Attack,
     with the radio in hand (it cannot be aimed and is no weapon, so neither does anything
     else). The radio's item description is its manual and names the buttons as they are

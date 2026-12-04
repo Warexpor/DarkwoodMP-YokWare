@@ -73,6 +73,12 @@ namespace DWMPHorde.Config
         public static ModSetting<float> PeerMovementVolume { get; private set; }
         /// <summary>Experimental: a second player can take hold of a body another player drags (<c>Sync.SharedDrag</c>).</summary>
         public static ModSetting<bool> SharedDrag { get; private set; }
+        /// <summary>Host: a map ping needs a navigation device carried (vanilla map item, or the Reoccurring Nightmare Military Navigation Device / GPS). The host's value decides.</summary>
+        public static ModSetting<bool> MapPingRequiresNav { get; private set; }
+        /// <summary>Host: players within this many game units of the pinger see the ping outright; farther players need a navigation device. The host's value decides.</summary>
+        public static ModSetting<float> MapPingNearDistance { get; private set; }
+        /// <summary>Workbench level that crafts the walkie-talkie. 1 keeps the old easy recipe, 3 moves it past the hotbar upgrades. Each player uses their own value.</summary>
+        public static ModSetting<int> WalkieWorkbenchLevel { get; private set; }
         /// <summary>
         /// On host crash/timeout, survivors elect lowest player id as new host (LAN + Steam).
         /// Requires PeerRoster gossip; keep true for dual-box / friends crash recovery.
@@ -91,6 +97,8 @@ namespace DWMPHorde.Config
         public static ModSetting<float> VoiceMaxDistance { get; private set; }
         public static ModSetting<string> WalkieItemName { get; private set; }
         public static ModSetting<bool> VoiceAlertsEnemies { get; private set; }
+        /// <summary>Host: a walkie playing radio talk is heard by creatures where its carrier stands. Needs VoiceAlertsEnemies too; the host's value decides.</summary>
+        public static ModSetting<bool> WalkieAlertsEnemies { get; private set; }
         public static ModSetting<string> VoiceMicDevice { get; private set; }
         public static ModSetting<string> VoiceRadioPowerKey { get; private set; }
         public static ModSetting<string> VoiceRadioTalkKey { get; private set; }
@@ -377,6 +385,14 @@ namespace DWMPHorde.Config
                 "How loud each other player is heard, by name: name=volume entries (0 muted, 1 as recorded, up to about 16 = +24 dB) separated by |. Set in Multiplayer > Settings > Voice > Players.");
             VoiceAlertsEnemies = config.Bind("Voice", "VoiceAlertsEnemies", true,
                 "Host: creatures hear players talk. Normal speech carries about as far as a walking step, a shout farther than running; a whisper is not heard.");
+            WalkieAlertsEnemies = config.Bind("Voice", "WalkieAlertsEnemies", true,
+                "Host: a walkie playing radio talk is a sound where its carrier stands (about 160 units in hand, 100 in a pocket). Needs VoiceAlertsEnemies too. Off: walkies are silent to creatures.");
+            MapPingRequiresNav = config.Bind("Gameplay", "MapPingRequiresNav", true,
+                "Host: a map ping only reaches far players carrying a navigation device (a vanilla map item, or the Reoccurring Nightmare Military Navigation Device / GPS). Players within MapPingNearDistance of the pinger see it outright. Off: anyone sees every ping as before. The host's value decides.");
+            MapPingNearDistance = config.Bind("Gameplay", "MapPingNearDistance", 1300f,
+                "Host: players within this many game units of the pinger see the ping outright (1300 is about a shout's carry); farther players need a navigation device. The host's value decides.");
+            WalkieWorkbenchLevel = config.Bind("Gameplay", "WalkieWorkbenchLevel", 3,
+                "Workbench level that crafts the walkie-talkie (1-5, uses the highest bench level when higher than any bench). 1 keeps the old easy recipe, 3 moves it past the hotbar upgrades. Each player uses their own value. Also in Multiplayer > Settings.");
             // Entity spawner moved to standalone plugin YokWare.EntitySpawner.
 
             // Dev = every category + LegacyInfo dumps + [Perf], and the least any install logs

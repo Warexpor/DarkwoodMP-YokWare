@@ -607,6 +607,10 @@ namespace DWMPHorde
         private static readonly string[] LobbyChoices = { "Friends only", "Public", "Invite only" };
         private static readonly string[] LobbyValues = { "friends", "public", "private" };
         private static readonly string[] LootChoices = { "Off", "Grows with the party" };
+    private static readonly string[] BenchChoices = { "1", "2", "3" };
+    private static readonly int[] BenchValues = { 1, 2, 3 };
+    private static readonly string[] PingDistanceChoices = { "650", "1300", "2600" };
+    private static readonly float[] PingDistanceValues = { 650f, 1300f, 2600f };
         private static readonly string[] NightMonsterChoices = { "x1", "x1.5", "x2", "x3", "x4", "x5", "x7", "x10" };
         private static readonly float[] NightMonsterValues = { 1f, 1.5f, 2f, 3f, 4f, 5f, 7f, 10f };
 
@@ -640,6 +644,9 @@ namespace DWMPHorde
             // Hidden unless wanted: a teleport home is a way out when stuck, not a shortcut.
             b.Choice("Stuck button", z, YesNo, () => ModConfig.StuckRecoveryButton != null && ModConfig.StuckRecoveryButton.Value ? 1 : 0,
                 i => { if (ModConfig.StuckRecoveryButton != null) ModConfig.StuckRecoveryButton.Value = i == 1; });
+            z -= step;
+            b.Choice("Walkie bench level", z, BenchChoices, BenchIndex,
+                i => { if (ModConfig.WalkieWorkbenchLevel != null) ModConfig.WalkieWorkbenchLevel.Value = BenchValues[i]; });
             if (InstalledGame.IsNightmare)
             {
                 z -= step;
@@ -669,6 +676,7 @@ namespace DWMPHorde
             yield return Setting(ModConfig.ShowPlayerNames);
             yield return Setting(ModConfig.ShowPlayerHealth);
             yield return Setting(ModConfig.ChatEnabled);
+            yield return Setting(ModConfig.WalkieWorkbenchLevel);
             yield return Setting(ModConfig.PeerMovementVolume);
             yield return Setting(ModConfig.StuckRecoveryButton);
         }
@@ -687,6 +695,9 @@ namespace DWMPHorde
             yield return Setting(ModConfig.NightMonsterMultiplier, ask: !offline);
             yield return Setting(ModConfig.NightMonstersPerPlayer, ask: !offline);
             yield return Setting(ModConfig.VoiceAlertsEnemies, ask: !offline);
+            yield return Setting(ModConfig.WalkieAlertsEnemies, ask: !offline);
+            yield return Setting(ModConfig.MapPingRequiresNav, ask: !offline);
+            yield return Setting(ModConfig.MapPingNearDistance, ask: !offline);
             yield return Setting(ModConfig.MaxPlayers, offline);
             yield return Setting(ModConfig.SteamLobbyType, offline);
             yield return Setting(ModConfig.ConnectPort, offline);
@@ -717,6 +728,15 @@ namespace DWMPHorde
             z -= step;
             b.Choice("Creatures hear voices", z, YesNo, () => ModConfig.VoiceAlertsEnemies == null || ModConfig.VoiceAlertsEnemies.Value ? 1 : 0,
                 i => { if (ModConfig.VoiceAlertsEnemies != null) ModConfig.VoiceAlertsEnemies.Value = i == 1; });
+            z -= step;
+            b.Choice("Walkie alerts creatures", z, YesNo, () => ModConfig.WalkieAlertsEnemies == null || ModConfig.WalkieAlertsEnemies.Value ? 1 : 0,
+                i => { if (ModConfig.WalkieAlertsEnemies != null) ModConfig.WalkieAlertsEnemies.Value = i == 1; });
+            z -= step;
+            b.Choice("Map pings need nav", z, YesNo, () => ModConfig.MapPingRequiresNav == null || ModConfig.MapPingRequiresNav.Value ? 1 : 0,
+                i => { if (ModConfig.MapPingRequiresNav != null) ModConfig.MapPingRequiresNav.Value = i == 1; });
+            z -= step;
+            b.Choice("Ping near distance", z, PingDistanceChoices, PingDistanceIndex,
+                i => { if (ModConfig.MapPingNearDistance != null) ModConfig.MapPingNearDistance.Value = PingDistanceValues[i]; });
             z -= step;
             b.Choice("Players", z, PlayerChoices, () => Mathf.Clamp((ModConfig.MaxPlayers?.Value ?? 8) - 2, 0, PlayerChoices.Length - 1),
                 i => { if (ModConfig.MaxPlayers != null) ModConfig.MaxPlayers.Value = i + 2; },
@@ -764,7 +784,23 @@ namespace DWMPHorde
                 ModConfig.VoiceMode.Value = i == 1 ? "ptt" : "open";
         }
 
-        /// <summary>The listed step at or just below the current multiplier (a hand-edited 2.5 shows as x2).</summary>
+        private static int BenchIndex()
+    {
+        int v = ModConfig.WalkieWorkbenchLevel != null ? ModConfig.WalkieWorkbenchLevel.Value : 3;
+        if (v <= 1) return 0;
+        if (v <= 2) return 1;
+        return 2;
+    }
+
+    private static int PingDistanceIndex()
+    {
+        float v = ModConfig.MapPingNearDistance != null ? ModConfig.MapPingNearDistance.Value : 1300f;
+        if (v <= 650f) return 0;
+        if (v <= 1300f) return 1;
+        return 2;
+    }
+
+    /// <summary>The listed step at or just below the current multiplier (a hand-edited 2.5 shows as x2).</summary>
         private static int NightMonsterIndex()
         {
             float v = CoopBalance.NightMonsterMultiplier;
