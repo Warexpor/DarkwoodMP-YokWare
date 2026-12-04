@@ -233,13 +233,15 @@ namespace DWMPHorde.Networking
                     _lastSentFlareItemType = msg.FlareItemType;
                 }
 
-                if (rising)
+                // Verbose-only, like the flashlight transitions below: aiming a molotov
+                // in and out logged an ON/OFF pair per toggle at Dev preset.
+                if (rising && Config.ModConfig.IsVerboseLightSync)
                     ModLog.Event(LogCat.World, "[LightSync] local " + (matchActive ? "match" : "flare")
                         + " ON type=" + msg.FlareItemType
                         + " remain01=" + msg.HeldLightRemain01
                         + " r=" + msg.FlareRadius.ToString("F0"));
             }
-            else if (_prevSentFlareActive || _prevSentMatchActive)
+            else if ((_prevSentFlareActive || _prevSentMatchActive) && Config.ModConfig.IsVerboseLightSync)
             {
                 ModLog.Event(LogCat.World, "[LightSync] local held burn light OFF");
             }

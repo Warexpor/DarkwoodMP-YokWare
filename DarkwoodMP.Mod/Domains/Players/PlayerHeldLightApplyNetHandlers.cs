@@ -97,8 +97,11 @@ namespace DWMPHorde.Networking
                 if (rising)
                 {
                     string kind = state.MatchActive ? "match" : "flare";
-                    ModLog.Event(LogCat.World,
-                        $"[LightSync] remote {kind} ON p{playerId} type={remoteState.FlareItemType ?? "?"} remain01={remain01} localOff=({localOff.x:F1},{localOff.y:F1},{localOff.z:F1})");
+                    // Verbose-only, like the flashlight transitions: aiming a burn in
+                    // and out logged an ON line per toggle at Dev preset.
+                    if (ModConfig.IsVerboseLightSync)
+                        ModLog.Event(LogCat.World,
+                            $"[LightSync] remote {kind} ON p{playerId} type={remoteState.FlareItemType ?? "?"} remain01={remain01} localOff=({localOff.x:F1},{localOff.y:F1},{localOff.z:F1})");
 
                     // Single GO: full flare prefab (stick + lightFlare + Light2D + particles).
                     // Old path spawned Light2D clone AND full FX with lightFlare → double glares.
@@ -143,7 +146,10 @@ namespace DWMPHorde.Networking
                 }
                 else
                 {
-                    ModLog.Event(LogCat.World, $"[LightSync] remote held burn light OFF p{playerId}");
+                    // Verbose-only, like the flashlight transitions: a burn held through
+                    // its end cycled OFF/spawn lines every toggle at Dev preset.
+                    if (ModConfig.IsVerboseLightSync)
+                        ModLog.Event(LogCat.World, $"[LightSync] remote held burn light OFF p{playerId}");
                     DestroyRemoteFlareLight(playerId);
                 }
             }
@@ -159,7 +165,8 @@ namespace DWMPHorde.Networking
             if (lightGo != null && Sync.WorldPhysicsSyncService.IsThrownLightFading(lightGo))
                 return;
 
-            ModLog.Event(LogCat.World, $"[LightSync] remote held burn soft-fade p{playerId}");
+            if (ModConfig.IsVerboseLightSync)
+                ModLog.Event(LogCat.World, $"[LightSync] remote held burn soft-fade p{playerId}");
             // Detach ownership so continuous path won't keep updating; fade owns GOs.
             state.FlareLight = null;
             state.FlareFx = null;
@@ -255,7 +262,8 @@ namespace DWMPHorde.Networking
 
             remoteState.FlareLight = go;
             remoteState.FlareFx = null;
-            ModLog.Event(LogCat.World, $"[LightSync] held flare unified p{playerId} type={remoteState.FlareItemType}");
+            if (ModConfig.IsVerboseLightSync)
+                ModLog.Event(LogCat.World, $"[LightSync] held flare unified p{playerId} type={remoteState.FlareItemType}");
         }
 
         /// <summary>
@@ -356,8 +364,9 @@ namespace DWMPHorde.Networking
             ApplyRemoteHeldLightParams(flareLight, state, remainScale);
             remoteState.FlareLight = flareLight;
             remoteState.FlareFx = null;
-            ModLog.Event(LogCat.World,
-                $"[LightSync] held match light p{playerId} type={remoteState.FlareItemType ?? "match"} r={(light != null ? light.LightRadius : 0f):F0}");
+            if (ModConfig.IsVerboseLightSync)
+                ModLog.Event(LogCat.World,
+                    $"[LightSync] held match light p{playerId} type={remoteState.FlareItemType ?? "match"} r={(light != null ? light.LightRadius : 0f):F0}");
         }
 
         private static void ApplyRemoteHeldLightParams(GameObject root, PlayerStateMessage state, float remainScale)

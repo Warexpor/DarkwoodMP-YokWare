@@ -87,10 +87,20 @@ namespace DWMPHorde.Networking
             if (!NetGuard.ConnectedHost(out var net))
             {
                 _clipTrackingOn = false;
+                // No broadcast runs here: resync the tick baseline so this stall does
+                // not read as one slow entity tick when sending resumes (a ~25 s
+                // title/loading stretch once showed as hostEntTick max=24883 ms while
+                // the session around it was fully live).
+                _lastTickAt = -1f;
                 return;
             }
             _clipTrackingOn = !_paused;
-            if (_paused) return;
+            if (_paused)
+            {
+                // World frozen: nothing to send, so the pause must not count as tick time.
+                _lastTickAt = -1f;
+                return;
+            }
 
             _sendTimer += Time.unscaledDeltaTime;
             if (_sendTimer < SendInterval)

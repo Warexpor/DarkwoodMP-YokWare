@@ -3,8 +3,14 @@
 ## Versioning
 
 The current product line is `0.9.x`. The product version is
-**0.9.17-RO**. The current Horde wire protocol is **88**. Every install in a session
+**0.9.18-RO**. The current Horde wire protocol is **88**. Every install in a session
 needs the same DLL; the protocol is checked on join.
+
+## 0.9.18-RO — Host-log hunt: quieter light sync, honest tick metric, calmer desyncs
+
+- **Burn light sync went verbose-only:** aiming a molotov in and out logged a light ON/OFF pair on both machines at Dev preset, dozens of lines per fight. Those transitions are now behind `VerboseLightSync`, exactly like the flashlight ones already were.
+- **The entity tick metric no longer cries wolf:** a pause or title stretch with no broadcast used to fold its whole stall into the next `hostEntTick` report (one window read avg=2307ms max=24883ms while everything around it was live). The baseline now resyncs across pauses and disconnects, so the number again means tick health.
+- **Chronic desync flaps log every few minutes, not every cycle:** a pickup disagreeing across checks (there, gone, there) re-reported on every flap. It still reports on the normal two-check rule, still resolves the moment it agrees, but a reappearance inside the cooldown stays quiet, so one restless pile stops burying fresh desyncs. Nothing on the wire changed, so old saves and sessions carry over.
 
 ## 0.9.17-RO — Death-bag take behind looted notice
 
