@@ -214,11 +214,12 @@ glow in its owner's colour, the day it was placed and an optional label.
 - The texts are the game's own: a hovered pin is described by the map's location
   popup (stamp, label, who placed it and on which day), labels and the one line of
   controls at the bottom are in the hover-label font.
-- Middle click (or Shift + right click) pings a spot: it pulses on everyone's map
+- Middle click (or Shift + right click) pings a spot: it pulses on the map of every player it reaches
   for 25 seconds, and players with the map closed see "<name> pinged the map".
   By default only nearby players see it outright (within shouting distance,
   `MapPingNearDistance`); farther players need a navigation device carried (a
   vanilla map item, or the Reoccurring Nightmare Military Navigation Device / GPS).
+  This gate applies in vanilla and Nightmare alike.
   Set `MapPingRequiresNav` off for the old free ping. The host's values decide.
 - A ping from another player shows as a `[Map]` line in the chat (not over the player). A new pin shows no chat line.
 - Only the world map of the current chapter has pins (not the prologue map).

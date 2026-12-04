@@ -36,6 +36,11 @@ namespace DWMPHorde.Networking
         internal DeathDrop FindDeathBagById(string bagId) =>
             CombatDeathBagHandlers.FindDeathBagById(bagId);
 
+        internal bool TryConsumeLootedDeathBagTake(
+            Vector3 pos, int saveId, int slotIndex, string itemType, bool isRecipe, int amount) =>
+            CombatDeathBagHandlers.TryConsumeLootedDeathBagTake(
+                pos, saveId, slotIndex, itemType, isRecipe, amount);
+
         internal int SanitizePeerDamage(int reported, string context) =>
             CombatAttackHandlers.SanitizePeerDamage(reported, context);
 

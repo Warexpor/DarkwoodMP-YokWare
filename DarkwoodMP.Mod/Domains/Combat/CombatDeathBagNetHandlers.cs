@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using DWMPHorde;
+using DWMPHorde.Logging;
 using DWMPHorde.Patches;
 using DWMPHorde.Sync;
 using UnityEngine;
@@ -22,6 +23,37 @@ namespace DWMPHorde.Networking
         private readonly HashSet<string> _lootedDeathBagIds =
             new HashSet<string>(System.StringComparer.Ordinal);
 
+        /// <summary>
+        /// Contents of bags destroyed on a looted notice, snapshot from the host's own
+        /// copy at destroy time. A client's take can arrive after its own looted notice
+        /// overtook it (both reliable-ordered but fanned through different paths); the
+        /// take is then denied as "no inventory" and the client's refund finds no bag,
+        /// eating the item. The snapshot lets the host grant that exact take instead.
+        /// Capped and consumed on grant so a second claim for one item still denies.
+        /// </summary>
+        private readonly Dictionary<string, LootedBagSnapshot> _lootedBagSnapshots =
+            new Dictionary<string, LootedBagSnapshot>(System.StringComparer.Ordinal);
+
+        private readonly Queue<string> _lootedBagSnapshotOrder = new Queue<string>();
+
+        private const int MaxLootedBagSnapshots = 32;
+
+        /// <summary>Host-side contents of one destroyed bag, keyed by slot.</summary>
+        private sealed class LootedBagSnapshot
+        {
+            internal string BagId;
+            internal Vector3 Pos;
+            internal int SaveId;
+            internal readonly Dictionary<int, LootedSlot> Slots = new Dictionary<int, LootedSlot>();
+        }
+
+        private sealed class LootedSlot
+        {
+            internal string WireType;
+            internal bool IsRecipe;
+            internal int Amount;
+        }
+
         internal CombatDeathBagNetHandlers(LanNetworkManager net)
         {
             _net = net ?? throw new ArgumentNullException(nameof(net));
@@ -32,6 +64,8 @@ namespace DWMPHorde.Networking
         {
             _spawnedDeathBags.Clear();
             _lootedDeathBagIds.Clear();
+            _lootedBagSnapshots.Clear();
+            _lootedBagSnapshotOrder.Clear();
         }
 
         /// <summary>Register a bag under its stable BagId (local drop or remote spawn).</summary>
@@ -405,12 +439,99 @@ namespace DWMPHorde.Networking
                     return;
                 }
 
+                // Snapshot what the host's own copy still holds before destroying it: a
+                // client's take for exactly these items can arrive after its looted
+                // notice overtook it, and must be granted rather than denied.
+                if (_net.Role == NetworkRole.Host && bagInv != null && bagInv.slots != null
+                    && !string.IsNullOrEmpty(id))
+                    RememberLootedBagContents(id, found.transform.position, bagInv);
+
                 // Destroy under apply guard so Inventory.hide loot patch does not echo.
                 using (new NetworkApplyGuard())
                 {
                     UnityEngine.Object.Destroy(found.gameObject);
                 }
                 ModRuntime.LegacyInfo($"[Death] Destroyed death bag id={id ?? "?"} at {found.transform.position}");
+            }
+        }
+        /// <summary>
+        /// Host: a take for a bag that no longer resolves. When the bag was destroyed on
+        /// a looted notice while the host's copy still held the claimed item, the take is
+        /// the event that emptied it: grant it (consume the snapshot so one item grants
+        /// once) instead of denying. Anything else still denies.
+        /// </summary>
+        internal bool TryConsumeLootedDeathBagTake(
+            Vector3 pos, int saveId, int slotIndex, string itemType, bool isRecipe, int amount)
+        {
+            if (_net.Role != NetworkRole.Host)
+                return false;
+            if (string.IsNullOrEmpty(itemType) || amount <= 0)
+                return false;
+            foreach (var kv in _lootedBagSnapshots)
+            {
+                LootedBagSnapshot snap = kv.Value;
+                if (snap == null)
+                    continue;
+                Vector2 a = new Vector2(snap.Pos.x, snap.Pos.z);
+                Vector2 b = new Vector2(pos.x, pos.z);
+                if (Vector2.Distance(a, b) > 2.5f)
+                    continue;
+                if (snap.SaveId != saveId && snap.SaveId > 0 && saveId > 0)
+                    continue;
+                LootedSlot slot;
+                if (!snap.Slots.TryGetValue(slotIndex, out slot) || slot == null)
+                    continue;
+                if (slot.IsRecipe != isRecipe
+                    || !string.Equals(slot.WireType, itemType, StringComparison.Ordinal))
+                    continue;
+                if (slot.Amount < amount)
+                    continue;
+                slot.Amount -= amount;
+                if (slot.Amount <= 0)
+                    snap.Slots.Remove(slotIndex);
+                if (snap.Slots.Count == 0)
+                    _lootedBagSnapshots.Remove(kv.Key);
+                ModLog.Event(LogCat.Container,
+                    "[Death] granted take behind looted notice id=" + snap.BagId
+                    + " slot=" + slotIndex + " type=" + itemType + " x" + amount);
+                return true;
+            }
+            return false;
+        }
+
+        private void RememberLootedBagContents(string bagId, Vector3 pos, Inventory bagInv)
+        {
+            var snap = new LootedBagSnapshot { BagId = bagId, Pos = pos };
+            try
+            {
+                snap.SaveId = WorldQueryHelper.ContainerSaveId(bagInv);
+            }
+            catch (Exception ex) { ModLog.Swallowed(ex); snap.SaveId = 0; }
+            if (bagInv.slots != null)
+            {
+                for (int i = 0; i < bagInv.slots.Count; i++)
+                {
+                    InvSlot slot = bagInv.slots[i];
+                    if (slot == null || InvItemClass.isNull(slot.invItem))
+                        continue;
+                    bool isRecipe = slot.invItem.isRecipe;
+                    snap.Slots[i] = new LootedSlot
+                    {
+                        WireType = isRecipe ? slot.invItem.recipeFor : slot.invItem.type,
+                        IsRecipe = isRecipe,
+                        Amount = slot.invItem.amount
+                    };
+                }
+            }
+            if (snap.Slots.Count == 0)
+                return;
+            _lootedBagSnapshots[bagId] = snap;
+            _lootedBagSnapshotOrder.Enqueue(bagId);
+            while (_lootedBagSnapshotOrder.Count > MaxLootedBagSnapshots)
+            {
+                string oldest = _lootedBagSnapshotOrder.Dequeue();
+                if (oldest != null && !string.Equals(oldest, bagId, StringComparison.Ordinal))
+                    _lootedBagSnapshots.Remove(oldest);
             }
         }
     }
