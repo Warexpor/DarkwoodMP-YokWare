@@ -37,6 +37,12 @@ namespace DWMPHorde.Patches
             if (PersonalPads.Contains(__instance.transform))
                 return true;
 
+            // A build this machine just finished (or a queued build landing now): its
+            // swap/flag/sound outcomes are this machine's own view of a shared repair
+            // and run here, as they do on the host; the host apply fans them out.
+            if (DWMPHorde.Sync.ConstructScope.Active)
+                return true;
+
             // multipleFire can re-run (ambient loops); still prefer host for one-shots.
             if (ModRuntime.Network.Role == NetworkRole.Client && !__instance.multipleFire)
                 return IsOwnPersonalLesson(__instance);

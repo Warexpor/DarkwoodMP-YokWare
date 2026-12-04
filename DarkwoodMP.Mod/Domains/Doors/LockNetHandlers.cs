@@ -121,7 +121,11 @@ namespace DWMPHorde.Networking
             // Using manual=true would crash (ConstructionMenu.Instance.
             // selectedIcon is null when the menu isn't open).
             int option = msg.OptionIndex >= 0 ? msg.OptionIndex : best.chosenOption;
-            best.construct(false, option);
+            // A remote peer's world action, like a client combat hit: the host apply runs
+            // under HostApplyGuard so its game event and flag fan out to every peer live
+            // (otherwise a client-built repair stayed local to the host and the builder).
+            // Off-host this is a no-op wrapper around the same call.
+            HostApplyGuard.Run(() => best.construct(false, option));
             if (msg.HasPose)
             {
                 // Stand it where the repairer's stands, turned the same way.

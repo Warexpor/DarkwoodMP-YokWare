@@ -3,8 +3,13 @@
 ## Versioning
 
 The current product line is `0.9.x`. The product version is
-**0.9.12-RO**. The current Horde wire protocol is **88**. Every install in a session
+**0.9.13-RO**. The current Horde wire protocol is **88**. Every install in a session
 needs the same DLL; the protocol is checked on join.
+
+## 0.9.13-RO — Client-built repairs land everywhere
+
+- **Repairs you finish now show up for you:** A repair or build the client finishes (pig shed cables, well planks, rubble) now runs its own swap and flag right away instead of waiting on a host replay that never came, so the builder sees the fixed state the same moment as everyone else.
+- **The host now shares client builds with the whole room:** When the host applies a client's construction, its event and flag fan out to every peer live, so a third player standing nearby sees the repair instead of only catching up on re-enter.
 
 ## 0.9.12-RO — Playtest hitches, durability jumps, well visuals, oven faces
 
