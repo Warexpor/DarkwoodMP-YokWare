@@ -3,17 +3,14 @@
 ## Versioning
 
 The current product line is `0.9.x`. The product version is
-**0.9.14-RO**. The current Horde wire protocol is **88**. Every install in a session
+**0.9.13-RO**. The current Horde wire protocol is **88**. Every install in a session
 needs the same DLL; the protocol is checked on join.
 
-## 0.9.14-RO — Shadows night kills the same lamps for everyone
-
-- **One survivor lamp per wave on every screen:** The Shadows night scene picked its surviving lamp at random on each machine, so the host and client watched different lamps die and their delayed shutoffs fought each other lamp by lamp. The host now makes the single pick and streams it, clients no longer roll their own, and back-to-back runs for one hideout share the pick instead of piling a second one on top.
-
-## 0.9.13-RO — Client-built repairs land everywhere
+## 0.9.13-RO — Client repairs land, shadows kill the same lamps
 
 - **Repairs you finish now show up for you:** A repair or build the client finishes (pig shed cables, well planks, rubble) now runs its own swap and flag right away instead of waiting on a host replay that never came, so the builder sees the fixed state the same moment as everyone else.
 - **The host now shares client builds with the whole room:** When the host applies a client's construction, its event and flag fan out to every peer live, so a third player standing nearby sees the repair instead of only catching up on re-enter.
+- **One survivor lamp per wave on every screen:** The Shadows night scene picked its surviving lamp at random on each machine, so the host and client watched different lamps die and their delayed shutoffs fought each other lamp by lamp. The host now makes the single pick and streams it, clients no longer roll their own, and back-to-back runs for one hideout share the pick instead of piling a second one on top.
 
 ## 0.9.12-RO — Playtest hitches, durability jumps, well visuals, oven faces
 
