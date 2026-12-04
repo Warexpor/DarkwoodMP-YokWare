@@ -70,8 +70,18 @@ namespace DWMPHorde.Patches
                 if (before.TryGetValue(kv.Key, out var prev))
                 {
                     if (kv.Value.Type == prev.Type && kv.Value.Amount > prev.Amount)
-                        ContainerSyncHelpers.SendContainerAction(ContainerAction.PlaceItem, pos, kv.Key, kv.Value.Type, kv.Value.Amount - prev.Amount, kv.Value.Durability, kv.Value.Ammo, isPlayerPlaced: true, isRecipe: kv.Value.IsRecipe, upgrades: kv.Value.Upgrades, shouldBeActive: kv.Value.ShouldBeActive,
+                    {
+                        int added = kv.Value.Amount - prev.Amount;
+                        // The wire merge blends the ADDED stack's durability over the host
+                        // slot (vanilla weighted average). kv.Value.Durability is the
+                        // post-merge whole-stack value: sending it as the added stack's
+                        // own durability double-blends on the host and the value drifts
+                        // on every merge. Invert the blend to recover the added stack.
+                        float addedDurability = Sync.StackDurability.AddedStackDurability(
+                            prev.Amount, prev.Durability, kv.Value.Amount, kv.Value.Durability);
+                        ContainerSyncHelpers.SendContainerAction(ContainerAction.PlaceItem, pos, kv.Key, kv.Value.Type, added, addedDurability, kv.Value.Ammo, isPlayerPlaced: true, isRecipe: kv.Value.IsRecipe, upgrades: kv.Value.Upgrades, shouldBeActive: kv.Value.ShouldBeActive,
                             mountedLightCharge: kv.Value.MountedLightCharge, nightmareExtras: kv.Value.NightmareExtras);
+                    }
                 }
                 else
                 {

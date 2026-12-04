@@ -3,8 +3,14 @@
 ## Versioning
 
 The current product line is `0.9.x`. The product version is
-**0.9.18-RO**. The current Horde wire protocol is **88**. Every install in a session
+**0.9.19-RO**. The current Horde wire protocol is **88**. Every install in a session
 needs the same DLL; the protocol is checked on join.
+
+## 0.9.19-RO — Workbench races, merge wear, and phantom furniture
+
+- **Two cooks at one workbench no longer bounce:** when a client puts an item into a slot the host just filled, the host now lands it in a free slot of the same container instead of sending it back to the bag. Only a genuinely full container still says no.
+- **Stacking stops eating durability:** merging a stack into a container sent the merged whole-stack wear as if it were the added stack's, and the host blended it a second time, so every merge drifted. The added stack's own wear is now recovered before sending, and the host lands exactly where vanilla does. Nothing on the wire changed, so old saves and sessions carry over.
+- **Smashed furniture stops haunting the client:** a break the client missed (chunk unloaded, bad resolve) used to survive forever as a whole phantom. The breaker now re-asserts remembered breaks once a minute, and a repair stops the reminders.
 
 ## 0.9.18-RO — Host-log hunt: quieter light sync, honest tick metric, calmer desyncs
 

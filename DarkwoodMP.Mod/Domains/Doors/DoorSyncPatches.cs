@@ -473,7 +473,12 @@ namespace DWMPHorde.Sync
             // the host remembers the item itself for a joiner (BarricadeNetHandlers bulk).
             bool repair = __state.Repaired != null;
             if (repair)
+            {
                 ModRuntime.Network.BarricadeHandlers?.NoteItemRepaired(__state.Repaired);
+                // Every machine forgets its own remembered break: a re-assert from the
+                // breaker would otherwise smash the repaired piece again for minutes.
+                Sync.WreckPoseSync.ForgetReassert(__state.Repaired);
+            }
 
             // A repair applied from a joiner's item bulk is this machine catching up, not news.
             if (LanNetworkManager.ProcessingBarricadeEvent)

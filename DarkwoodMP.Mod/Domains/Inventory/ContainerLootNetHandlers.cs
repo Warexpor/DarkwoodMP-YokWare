@@ -332,10 +332,45 @@ namespace DWMPHorde.Networking
                         // Place race: the slot contains a different type; do not overwrite.
                         // Check this before the capacity gate so a full slot of another type
                         // reports occupied, not a misleading stack-capacity deny.
-                        // Without a refund the placer already removed the item from their bag
-                        // and kept it only in the local container — item vanish on deny.
-                        DenyContainerPlace(_net.CurrentReceivePlayerId, msg,
-                            "slot occupied by " + slot.invItem.type);
+                        // Land the item in a free slot of the same container instead of
+                        // bouncing it back to the bag (concurrent workbench editing puts
+                        // two players on the same slot); deny only a full container.
+                        int freeSlot = FindFreeSlotIndex(inv, msg.SlotIndex);
+                        if (freeSlot < 0)
+                        {
+                            DenyContainerPlace(_net.CurrentReceivePlayerId, msg,
+                                "slot occupied by " + slot.invItem.type);
+                            return;
+                        }
+                        if (InstalledGame.IsNightmare && PlaceExceedsCapacity(msg))
+                        {
+                            DenyContainerPlace(_net.CurrentReceivePlayerId, msg, "Nightmare stack capacity");
+                            return;
+                        }
+                        ApplyPlaceIntoSlot(inv, freeSlot, msg);
+                        FireRemoteContainerStoryTrigger(inv, EventTrigger.Type.onPlaceItem, msg);
+                        // Only arm after a successful place (deny must not mark).
+                        if (msg.IsPlayerPlaced)
+                            Patches.ItemDoublePickupPatch.MarkContainerSlotPlayerPlaced(inv, freeSlot);
+                        // Clear the optimistic item at the originally targeted slot; the
+                        // snapshot below carries the host truth (item at the free slot).
+                        TakeBackFromContainer(new ContainerTakeDeniedMessage
+                        {
+                            PosX = msg.PosX,
+                            PosY = msg.PosY,
+                            PosZ = msg.PosZ,
+                            SlotIndex = msg.SlotIndex,
+                            ItemType = msg.ItemType,
+                            Amount = msg.Amount,
+                            IsRecipe = msg.IsRecipe,
+                            NightmareExtras = msg.NightmareExtras,
+                            Upgrades = msg.Upgrades,
+                            SaveId = msg.SaveId
+                        });
+                        Vector3 denyPos = new Vector3(msg.PosX, msg.PosY, msg.PosZ);
+                        _pending.ClearPendingContainerPlace(denyPos, msg.SlotIndex, msg.SaveId);
+                        SendContainerStateSnapshotTo(_net.CurrentReceivePlayerId, inv, denyPos);
+                        WorkbenchUiRefresh.RefreshIfWorkbenchOpen(inv);
                         return;
                     }
                     if (fromClient && InstalledGame.IsNightmare)
@@ -356,16 +391,7 @@ namespace DWMPHorde.Networking
                     }
                     if (InvItemClass.isNull(slot.invItem))
                     {
-                        InvItemClass created = slot.createItem(msg.ItemType, msg.Amount, 1f,
-                            InvItem.ModifierQuality.none, msg.IsRecipe);
-                        if (!InvItemClass.isNull(created))
-                        {
-                            Sync.InvItemTransferApply.ApplyMeta(
-                                created, msg.Durability, msg.Ammo, msg.ShouldBeActive);
-                            Sync.InvItemUpgradeWire.Apply(created, msg.Upgrades);
-                            InvItemTransferApply.ApplyMountedLightCharge(created, msg.MountedLightCharge);
-                            InvItemTransferApply.ApplyExtras(created, msg.NightmareExtras);
-                        }
+                        ApplyPlaceIntoSlot(inv, msg.SlotIndex, msg);
                         FireRemoteContainerStoryTrigger(inv, EventTrigger.Type.onPlaceItem, msg);
                         // Only arm after a successful place (deny must not mark).
                         if (msg.IsPlayerPlaced)
@@ -419,6 +445,52 @@ namespace DWMPHorde.Networking
                         c.searched = true;
                 }
             }
+        }
+
+        /// <summary>
+        /// Host: first empty slot other than <paramref name="skipSlot"/> (-1 when none).
+        /// Place-race redirect lands here so two players putting into the same slot do
+        /// not bounce each other back to the bag.
+        /// </summary>
+        private static int FindFreeSlotIndex(Inventory inv, int skipSlot)
+        {
+            if (inv == null || inv.slots == null)
+                return -1;
+            for (int i = 0; i < inv.slots.Count; i++)
+            {
+                if (i == skipSlot)
+                    continue;
+                InvSlot s = inv.slots[i];
+                if (s != null && InvItemClass.isNull(s.invItem))
+                    return i;
+            }
+            return -1;
+        }
+
+        /// <summary>Host: the place amount overfills an empty slot under Nightmare caps.</summary>
+        private bool PlaceExceedsCapacity(ContainerItemMessage msg)
+        {
+            InvItem def = Singleton<ItemsDatabase>.Instance?.getItem(msg.IsRecipe ? "recipe" : msg.ItemType, instantiate: false);
+            if (def == null)
+                return true;
+            int cap = NightmareStrongStackPatch.EffectiveMaxAmount(def,
+                NightmareStrongStackPatch.ActorIsStrong(_net, _net.CurrentReceivePlayerId));
+            return (long)msg.Amount > cap;
+        }
+
+        /// <summary>Host: create the placed stack in an empty slot with full wire meta.</summary>
+        private static void ApplyPlaceIntoSlot(Inventory inv, int slotIdx, ContainerItemMessage msg)
+        {
+            InvSlot target = inv.slots[slotIdx];
+            InvItemClass created = target.createItem(msg.ItemType, msg.Amount, 1f,
+                InvItem.ModifierQuality.none, msg.IsRecipe);
+            if (InvItemClass.isNull(created))
+                return;
+            Sync.InvItemTransferApply.ApplyMeta(
+                created, msg.Durability, msg.Ammo, msg.ShouldBeActive);
+            Sync.InvItemUpgradeWire.Apply(created, msg.Upgrades);
+            InvItemTransferApply.ApplyMountedLightCharge(created, msg.MountedLightCharge);
+            InvItemTransferApply.ApplyExtras(created, msg.NightmareExtras);
         }
 
         /// <summary>Host: slot still holds the claimed type/amount for a take/remove.</summary>

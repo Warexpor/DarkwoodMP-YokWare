@@ -92,6 +92,7 @@ namespace DWMPHorde.Networking
             WorldBurnHandlers.TryFlushPending();
             Sync.StationSyncHelpers.FlushLureOutbox(force: false);
             BarricadeHandlers.TryFlushPendingBarricadeEvents();
+            Sync.WreckPoseSync.TryFlushReasserts();
             NightHandlers.TryFlushPendingScenario();
             LockHandlers.TryFlushPendingLocks();
             Sync.WorldPhysicsSyncService.TryFlushPendingLights();

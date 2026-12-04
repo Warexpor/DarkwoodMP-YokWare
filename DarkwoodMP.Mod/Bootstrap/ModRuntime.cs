@@ -256,6 +256,7 @@ namespace DWMPHorde
             NetworkResetRegistry.Register(HostSnifferUpdatePatch.Reset);
             NetworkResetRegistry.Register(PlayerTargetArbiter.Reset);
             NetworkResetRegistry.Register(BarricadeSyncHelpers.Reset);
+            NetworkResetRegistry.Register(WreckPoseSync.Reset);
             // Clear session maps so they cannot leak across reconnects.
             NetworkResetRegistry.Register(ListTracker<Door>.Clear);
             NetworkResetRegistry.Register(ListTracker<Generator>.Clear);
