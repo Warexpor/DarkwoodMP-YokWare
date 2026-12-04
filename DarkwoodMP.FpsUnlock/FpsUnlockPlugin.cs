@@ -46,6 +46,7 @@ namespace YokWare.FpsUnlock
             PatchHelper.TryPatch(harmony, typeof(RevertVsyncAdopt), Logger.LogWarning);
             PatchHelper.TryPatch(harmony, typeof(VideoMenuVsyncUnlock), Logger.LogWarning);
             PatchHelper.TryPatch(harmony, typeof(VsyncToggleAdopt), Logger.LogWarning);
+            PatchHelper.TryPatch(harmony, typeof(VsyncNoteRewrite), Logger.LogWarning);
             Logger.LogInfo(PluginInfo.Name + " v" + PluginInfo.Version
                 + ": Nightmare 60fps lock lifted (vsync=" + QualitySettings.vSyncCount
                 + " target=" + Application.targetFrameRate + ").");
@@ -82,6 +83,7 @@ namespace YokWare.FpsUnlock
             PatchHelper.TryPatch(harmony, typeof(RevertVsyncAdopt), LoggerInstance.Warning);
             PatchHelper.TryPatch(harmony, typeof(VideoMenuVsyncUnlock), LoggerInstance.Warning);
             PatchHelper.TryPatch(harmony, typeof(VsyncToggleAdopt), LoggerInstance.Warning);
+            PatchHelper.TryPatch(harmony, typeof(VsyncNoteRewrite), LoggerInstance.Warning);
             LoggerInstance.Msg(PluginInfo.Name + " v" + PluginInfo.Version
                 + ": Nightmare 60fps lock lifted (vsync=" + QualitySettings.vSyncCount
                 + " target=" + Application.targetFrameRate + ").");

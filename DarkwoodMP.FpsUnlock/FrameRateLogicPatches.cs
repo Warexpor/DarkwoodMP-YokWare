@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using System.Reflection.Emit;
 using HarmonyLib;
 using UnityEngine;
@@ -58,10 +59,60 @@ namespace YokWare.FpsUnlock
         }
     }
 
-    // Nightmare's menu shows a "disabled but preserved" hover popup on the
-    // Vsync row and a dead toggle. The toggle logic underneath is untouched
-    // vanilla, so re-enabling the button, clearing the row's popup key and
-    // showing the mod's own value is enough to make it work again.
+    // Nightmare rewrote UI.showPopup with name-based special cases (its body is
+    // ~60% larger than vanilla and starts with name comparisons): the Vsync
+    // row's "hardcoded 60FPS / disabled but preserved" note is injected there,
+    // which is why clearing the row's own popup key was not enough. Both the
+    // argument and the displayed text are rewritten, so either injection path
+    // ends up telling the truth. Matches by content, so vanilla popups (which
+    // never contain these markers) are untouched.
+    [HarmonyPatch(typeof(UI), "showPopup", new Type[] { typeof(string), typeof(Button) })]
+    internal static class VsyncNoteRewrite
+    {
+        private const string Replacement = "VSync control restored by YokWare FPS Unlock. Flip the row and Apply.";
+
+        internal static bool MatchesNote(string s)
+        {
+            return !string.IsNullOrEmpty(s)
+                && (s.IndexOf("disabled but preserved", StringComparison.OrdinalIgnoreCase) >= 0
+                    || s.IndexOf("hardcoded at 60FPS", StringComparison.OrdinalIgnoreCase) >= 0);
+        }
+
+        private static void Prefix(object[] __args)
+        {
+            if (!UnlockGate.Active() || __args == null || __args.Length < 1)
+                return;
+            if (MatchesNote(__args[0] as string))
+            {
+                __args[0] = Replacement;
+                Debug.Log("[FpsUnlock] rewrote Nightmare's hardcoded-60FPS menu note.");
+            }
+        }
+
+        private static void Postfix(UI __instance)
+        {
+            if (!UnlockGate.Active())
+                return;
+            try
+            {
+                var f = typeof(UI).GetField("popupText", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+                var pt = f != null ? f.GetValue(__instance) : null;
+                var prop = pt != null ? pt.GetType().GetProperty("text") : null;
+                if (prop == null || !prop.CanRead || !prop.CanWrite)
+                    return;
+                string s = null;
+                try { s = prop.GetValue(pt, null) as string; }
+                catch (Exception) { return; }
+                if (MatchesNote(s))
+                {
+                    try { prop.SetValue(pt, Replacement, null); }
+                    catch (Exception) { return; }
+                    Debug.Log("[FpsUnlock] rewrote Nightmare's hardcoded-60FPS menu note.");
+                }
+            }
+            catch (Exception) { }
+        }
+    }
     [HarmonyPatch(typeof(VideoMenu), "OnEnable")]
     internal static class VideoMenuVsyncUnlock
     {

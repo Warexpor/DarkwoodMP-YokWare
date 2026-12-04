@@ -1,4 +1,4 @@
-# YokWare FPS Unlock (separate add-on, v1.4.0)
+# YokWare FPS Unlock (separate add-on, v1.5.0)
 
 Standalone `YokWare.FpsUnlock.dll`. No dependency on the co-op mod; runs on
 vanilla Darkwood and on Reoccurring Nightmare 1.1g.
@@ -23,8 +23,10 @@ re-enables the button and shows the mod's own value in the label. Flipping
 the toggle writes the mod's setting at click time (a stale menu value can
 never overwrite the config), Apply persists it to the game's stored
 settings, and Revert restores the stored value. Nightmare's "disabled but
-preserved" hover note on the row is cleared along the way, since it is just
-the row's popup key.
+preserved" hover note is rewritten in place at the popup choke point
+(Nightmare rewrote the popup routine itself with name-based special cases,
+so the row's own popup key was never the source). Hovering the row now says
+the option works again.
 
 ## Logic fixes (both editions)
 
