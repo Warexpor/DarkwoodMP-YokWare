@@ -1,4 +1,4 @@
-# YokWare FPS Unlock (separate add-on, v1.1.0)
+# YokWare FPS Unlock (separate add-on, v1.2.0)
 
 Standalone `YokWare.FpsUnlock.dll`. No dependency on the co-op mod; runs on
 vanilla Darkwood and on Reoccurring Nightmare 1.1g.
@@ -14,6 +14,15 @@ On a Nightmare build this mod re-applies your own choice after every write the
 game performs (startup lock, settings init, options-menu Apply), so the cap can
 never sneak back in. On a vanilla build there is no lock to lift; only the
 logic fixes below apply.
+
+## The menu toggle works again (Nightmare)
+
+Nightmare's video menu shows a "disabled but preserved" note with a dead
+toggle. The toggle logic underneath is untouched vanilla, so the mod
+re-enables the button every time the video menu opens and shows the mod's own
+value in the label. Flipping it and hitting Apply changes the mod's setting
+(the config file follows the menu), and Revert restores the stored value.
+Nightmare's note text itself is menu art and stays on screen; ignore it.
 
 ## Logic fixes (both editions)
 
@@ -44,7 +53,8 @@ MelonLoader: the `FpsUnlock` preferences category.
 
 - `UnlockFrameRate` (default true): lift the lock. Off = the mod does nothing.
 - `VSync` (default 1): vsync count while unlocked (0 = off, 1 = on). The
-  in-game toggle stays superseded while the unlock is on.
+  in-game toggle edits this live on Nightmare: flip it, Apply, and the
+  config file follows.
 - `TargetFrameRate` (default -1): cap while unlocked. -1 = uncapped,
   otherwise a positive cap such as 120 or 144.
 - `FrameRateIndependentLogic` (default true): the two logic fixes above.

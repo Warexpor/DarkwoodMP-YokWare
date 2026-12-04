@@ -1,3 +1,4 @@
+using System;
 using HarmonyLib;
 using UnityEngine;
 
@@ -42,6 +43,8 @@ namespace YokWare.FpsUnlock
             PatchHelper.TryPatch(harmony, typeof(CoreAwakeUnlock), Logger.LogWarning);
             PatchHelper.TryPatch(harmony, typeof(CoreSettingsInitUnlock), Logger.LogWarning);
             PatchHelper.TryPatch(harmony, typeof(MenuApplyUnlock), Logger.LogWarning);
+            PatchHelper.TryPatch(harmony, typeof(RevertVsyncAdopt), Logger.LogWarning);
+            PatchHelper.TryPatch(harmony, typeof(VideoMenuVsyncUnlock), Logger.LogWarning);
             Logger.LogInfo(PluginInfo.Name + " v" + PluginInfo.Version
                 + ": Nightmare 60fps lock lifted (vsync=" + QualitySettings.vSyncCount
                 + " target=" + Application.targetFrameRate + ").");
@@ -75,6 +78,8 @@ namespace YokWare.FpsUnlock
             PatchHelper.TryPatch(harmony, typeof(CoreAwakeUnlock), LoggerInstance.Warning);
             PatchHelper.TryPatch(harmony, typeof(CoreSettingsInitUnlock), LoggerInstance.Warning);
             PatchHelper.TryPatch(harmony, typeof(MenuApplyUnlock), LoggerInstance.Warning);
+            PatchHelper.TryPatch(harmony, typeof(RevertVsyncAdopt), LoggerInstance.Warning);
+            PatchHelper.TryPatch(harmony, typeof(VideoMenuVsyncUnlock), LoggerInstance.Warning);
             LoggerInstance.Msg(PluginInfo.Name + " v" + PluginInfo.Version
                 + ": Nightmare 60fps lock lifted (vsync=" + QualitySettings.vSyncCount
                 + " target=" + Application.targetFrameRate + ").");
@@ -127,7 +132,7 @@ namespace YokWare.FpsUnlock
     {
         private readonly MelonPreferences_Entry<T> _inner;
         internal SimpleEntry(MelonPreferences_Entry<T> inner) { _inner = inner; }
-        internal T Value => _inner.Value;
+        internal T Value { get => _inner.Value; set => _inner.Value = value; }
     }
 #endif
 
@@ -159,10 +164,30 @@ namespace YokWare.FpsUnlock
     [HarmonyPatch(typeof(MainMenu), "applyOptionsSettings")]
     internal static class MenuApplyUnlock
     {
+        private static void Postfix(MainMenu __instance)
+        {
+            if (!UnlockGate.Active())
+                return;
+            MenuChoice.AdoptAndApply(__instance != null ? __instance.VideoMenu : null);
+        }
+    }
+
+    [HarmonyPatch(typeof(UI), "revertOptionsSettings")]
+    internal static class RevertVsyncAdopt
+    {
         private static void Postfix()
         {
-            if (UnlockGate.Active())
-                FrameLock.Apply(Settings.VSync.Value, Settings.TargetFps.Value);
+            if (!UnlockGate.Active())
+                return;
+            VideoMenu video = null;
+            try
+            {
+                var main = Singleton<MainMenu>.Instance;
+                if (main != null)
+                    video = main.VideoMenu;
+            }
+            catch (Exception) { }
+            MenuChoice.AdoptAndApply(video);
         }
     }
 

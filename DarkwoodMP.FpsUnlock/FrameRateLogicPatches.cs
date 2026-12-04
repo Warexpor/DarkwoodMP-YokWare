@@ -16,6 +16,10 @@ namespace YokWare.FpsUnlock
     internal static class FrameRateLogic
     {
         internal static bool AppliedFallbackTurn;
+        /// <summary>The vsync value the mod last showed in the menu (-1 = menu not opened).
+        /// The options Apply/Revert patches adopt the menu value only when it differs
+        /// from this, so the in-game toggle drives the mod instead of fighting it.</summary>
+        internal static int MenuSetVsync = -1;
 
         internal static float CrosshairStep(float stepped)
         {
@@ -33,6 +37,62 @@ namespace YokWare.FpsUnlock
         internal static bool Enabled()
         {
             return Settings.LogicFixes != null && Settings.LogicFixes.Value;
+        }
+    }
+
+    internal static class MenuChoice
+    {
+        internal static void AdoptAndApply(VideoMenu video)
+        {
+            try
+            {
+                if (video != null && FrameRateLogic.MenuSetVsync >= 0)
+                {
+                    int dest = video.destVsync;
+                    if (dest >= 0 && dest != FrameRateLogic.MenuSetVsync)
+                        Settings.VSync.Value = dest > 0 ? 1 : 0;
+                }
+            }
+            catch (Exception) { }
+            FrameRateLogic.MenuSetVsync = -1;
+            FrameLock.Apply(Settings.VSync.Value, Settings.TargetFps.Value);
+        }
+    }
+
+    // Nightmare's menu shows a "disabled but preserved" note and dead toggle.
+    // The toggle logic itself is untouched vanilla, so re-enabling the button
+    // and showing the mod's own value is enough to make it work again.
+    [HarmonyPatch(typeof(VideoMenu), "OnEnable")]
+    internal static class VideoMenuVsyncUnlock
+    {
+        private static void Postfix(VideoMenu __instance)
+        {
+            if (Settings.Enabled == null || !Settings.Enabled.Value || !FrameLock.IsNightmare())
+                return;
+            try
+            {
+                Transform t = __instance.transform.Find("VsyncBtn");
+                if (t != null)
+                {
+                    Button btn = t.GetComponent<Button>();
+                    if (btn != null)
+                    {
+                        btn.disabled = false;
+                        if (btn.disabledBackground != null)
+                            btn.disabledBackground.SetActive(false);
+                        if (string.IsNullOrEmpty(btn.function))
+                            btn.function = "switchVsync";
+                    }
+                }
+                int want = Settings.VSync.Value >= 1 ? 1 : 0;
+                __instance.destVsync = want;
+                FrameRateLogic.MenuSetVsync = want;
+                __instance.refreshVsyncText();
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning("[FpsUnlock] vsync menu unlock skipped: " + ex.GetType().Name);
+            }
         }
     }
 
