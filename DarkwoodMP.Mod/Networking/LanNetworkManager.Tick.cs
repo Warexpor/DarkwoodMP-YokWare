@@ -551,10 +551,18 @@ namespace DWMPHorde.Networking
             if (perf) ClientPerfProbe.EndUpdateSegment();
         }
 
+        private static byte _nightmareFlagsCache; // process-scoped: recomputed at most twice a second
+        private static float _nightmareFlagsAt = -999f; // process-scoped: with _nightmareFlagsCache
+        private static int _beatBothCache; // process-scoped: PlayerPrefs read at most every few seconds
+        private static float _beatBothAt = -999f; // process-scoped: with _beatBothCache
         private static byte PackNightmarePlayerFlags(Player local)
         {
             if (!InstalledGame.IsNightmare || local == null)
                 return 0;
+            float now = Time.unscaledTime;
+            if (now - _nightmareFlagsAt < 0.5f)
+                return _nightmareFlagsCache;
+            _nightmareFlagsAt = now;
             byte flags = 0;
             if (local.Hotbar != null)
             {
@@ -575,7 +583,13 @@ namespace DWMPHorde.Networking
                 if (Patches.ClientFireWeaponSoundPatch.HasNightmareSilencer(cur))
                     flags |= PlayerStateMessage.NightmareFlagSilencedFirearm;
             }
-            if (PlayerPrefs.GetInt("BeatBoth") == 1)
+            if (now - _beatBothAt >= 5f)
+            {
+                _beatBothAt = now;
+                try { _beatBothCache = PlayerPrefs.GetInt("BeatBoth"); }
+                catch { _beatBothCache = 0; }
+            }
+            if (_beatBothCache == 1)
                 flags |= PlayerStateMessage.NightmareFlagBeatBoth;
             if (local.healthUpgrades > 0)
                 flags |= PlayerStateMessage.NightmareFlagHealthUpgrade;
@@ -583,6 +597,7 @@ namespace DWMPHorde.Networking
                 flags |= PlayerStateMessage.NightmareFlagStaminaUpgrade;
             if (local.Inventory?.hasFreeSlots() == true)
                 flags |= PlayerStateMessage.NightmareFlagFreeBagSlot;
+            _nightmareFlagsCache = flags;
             return flags;
         }
     }

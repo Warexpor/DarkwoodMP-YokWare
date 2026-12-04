@@ -131,8 +131,9 @@ namespace DWMPHorde
                         bool want = p.isInSight(t);
                         if (want && mode == Mode.Pointed)
                         {
-                            Vector2 d = new Vector2(cursor.x - t.position.x, cursor.z - t.position.z);
-                            want = d.sqrMagnitude <= PointRadius * PointRadius;
+                            float pdx = cursor.x - t.position.x;
+                            float pdz = cursor.z - t.position.z;
+                            want = pdx * pdx + pdz * pdz <= PointRadius * PointRadius;
                         }
                         Plate plate;
                         if (!_plates.TryGetValue(proxy.PlayerId, out plate) || plate.Text == null)
@@ -150,8 +151,9 @@ namespace DWMPHorde
                             continue;
                         Style st = Styles[Mathf.Clamp(StyleIndex, 0, Styles.Length - 1)];
                         Apply(plate, st);
-                        float dist = Vector2.Distance(new Vector2(t.position.x, t.position.z),
-                            new Vector2(p.transform.position.x, p.transform.position.z));
+                        float ddx = t.position.x - p.transform.position.x;
+                        float ddz = t.position.z - p.transform.position.z;
+                        float dist = Mathf.Sqrt(ddx * ddx + ddz * ddz);
                         float far = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(NearDistance, FarDistance, dist));
                         float a = Mathf.SmoothStep(0f, 1f, plate.Alpha) * far * st.Alpha;
                         Vector3 ui = Core.worldToUIPos(t.position + new Vector3(0f, 0f, OverHead));

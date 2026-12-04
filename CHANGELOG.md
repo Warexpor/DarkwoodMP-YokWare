@@ -3,8 +3,14 @@
 ## Versioning
 
 The current product line is `0.9.x`. The product version is
-**0.9.14-RO**. The current Horde wire protocol is **88**. Every install in a session
+**0.9.15-RO**. The current Horde wire protocol is **88**. Every install in a session
 needs the same DLL; the protocol is checked on join.
+
+## 0.9.15-RO — Stutter pass, frame garbage and repeated scans
+
+- **Smoother frames under load:** nameplates no longer build throwaway vectors and missing names are cached, voice distance math avoids temp objects, and the radio world pickup sweep runs every ten seconds instead of every three. The host recomputes Nightmare player flags twice a second instead of thirty times, and held light lookups reuse the last found light instead of walking the held item each send.
+- **Cheaper host entity and physics ticks:** the host caches NPC and cull lookups per body instead of asking Unity twice per creature per tick, and moving creature scan centers refresh twice a second instead of every physics tick. Nothing on the wire changed, so old saves and sessions carry over.
+- **Deaths skip the scene scan:** the death bag path used to walk every DeathDrop in the scene on each death, which froze the game for tens of milliseconds right as the bag dropped. It now uses the live bag registry plus the scene registry, with the full scan kept only as a last resort for bags outside the container. Spectator camera caching, proxy emitter caching, and the map hint cache remove a few more per frame lookups.
 
 ## 0.9.14-RO — Walkie difficulty, walkie noise, and earned map pings
 

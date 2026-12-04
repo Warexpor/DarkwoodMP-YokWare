@@ -218,8 +218,13 @@ namespace DWMPHorde.Sync
         /// from the client, beyond the scan round each player, so the client's copy stayed where it
         /// was ("DESYNC Containers Wardrobe_low_01 ... client's nearest" seven units off).
         /// </summary>
+        private static float _nextCreatureScanAt; // process-scoped: throttle for AddMovingCreatureCenters
         private static void AddMovingCreatureCenters(LanNetworkManager net)
         {
+            float now = Time.time;
+            if (now < _nextCreatureScanAt)
+                return;
+            _nextCreatureScanAt = now + 0.5f;
             int n = CharacterTracker.CopyAll(out Character[] all);
             float rangeSq = GameplayConstants.EntityInterestLeaveRange * GameplayConstants.EntityInterestLeaveRange;
             int added = 0;

@@ -36,7 +36,7 @@ namespace DWMPHorde.Audio
         private const float GuardSec = 0.03f;
         /// <summary>Fallen further behind than this, the reader skips ahead.</summary>
         private const float MaxLagSec = 0.2f;
-        private const float SweepEverySec = 3f;
+        private const float SweepEverySec = 10f;
 
         private static readonly float[] _ring = new float[RingLen]; // process-scoped: the track (audio thread writes, main thread reads, under _lock)
         private static readonly object _lock = new object();

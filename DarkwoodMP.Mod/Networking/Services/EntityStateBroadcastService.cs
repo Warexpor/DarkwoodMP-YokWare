@@ -449,13 +449,34 @@ namespace DWMPHorde.Networking
         /// story's). The world grid's culling hides what stands outside a location on a node the
         /// host has not entered: that one is the culling's, and is woken.
         /// </summary>
+        private static readonly Dictionary<Character, CullableObject> _cullCache = new Dictionary<Character, CullableObject>(128); // process-scoped: component cache, cleared by Stop
+        private static readonly HashSet<Character> _nonNpcCache = new HashSet<Character>(); // process-scoped: component cache, cleared by Stop
         private static bool SwitchedOffForGood(Character c)
         {
             if (Patches.StoryDeactivatedCharacters.Contains(c.gameObject))
                 return true;
-            if (c.GetComponent<NPC>() == null)
+            if (_nonNpcCache.Contains(c))
                 return false;
-            CullableObject cull = c.GetComponent<CullableObject>();
+            CullableObject cull;
+            if (!_cullCache.TryGetValue(c, out cull))
+            {
+                if (c.GetComponent<NPC>() == null)
+                {
+                    if (_nonNpcCache.Count >= 4096)
+                        _nonNpcCache.Clear();
+                    _nonNpcCache.Add(c);
+                    return false;
+                }
+                cull = c.GetComponent<CullableObject>();
+                if (_cullCache.Count >= 4096)
+                    _cullCache.Clear();
+                _cullCache[c] = cull;
+            }
+            else if (cull != null && cull.gameObject != c.gameObject)
+            {
+                cull = c.GetComponent<CullableObject>();
+                _cullCache[c] = cull;
+            }
             return cull == null || cull.node == null || cull.node.entered;
         }
 
@@ -748,6 +769,8 @@ namespace DWMPHorde.Networking
             _fullResyncCounter = 0;
             _paused = false;
             _scanStart = 0;
+            _cullCache.Clear();
+            _nonNpcCache.Clear();
         }
 
         private static bool HasChanged(EntitySnapshotNet last, EntitySnapshotNet current)
