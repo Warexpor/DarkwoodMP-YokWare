@@ -845,4 +845,4 @@ playtest before they count as verified.
 
 ---
 
-Earlier  .8.x and older entries are preserved in git history.
+Earlier 0.8.x and older entries are preserved in git history.
