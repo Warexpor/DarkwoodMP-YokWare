@@ -15,7 +15,8 @@ namespace DWMPHorde.Audio
     /// Radio talk also plays out loud from every other player's live walkie (PlayerState
     /// <c>WalkieState</c>), a small sound where that player stands, whispers included; a radio
     /// howling with feedback is heard much farther.
-    /// Config <c>[Voice] VoiceAlertsEnemies</c> (host's setting).
+    /// Config <c>[Voice] VoiceAlertsEnemies</c> (host's setting) plus
+    /// <c>[Voice] WalkieAlertsEnemies</c> for the radio speaker.
     /// </summary>
     internal static class VoiceHearing
     {
@@ -54,7 +55,7 @@ namespace DWMPHorde.Audio
             var net = ModRuntime.Network;
             if (net == null || net.Role != NetworkRole.Host || playerId <= 0 || !Enabled)
                 return;
-            if (walkie && level >= RadioSilence)
+            if (walkie && level >= RadioSilence && WalkieEnabled)
                 _radioTalkers.Add(playerId);
             if (level < Murmur)
                 return;
@@ -63,6 +64,8 @@ namespace DWMPHorde.Audio
         }
 
         private static bool Enabled => ModConfig.VoiceAlertsEnemies == null || ModConfig.VoiceAlertsEnemies.Value;
+
+        private static bool WalkieEnabled => ModConfig.WalkieAlertsEnemies == null || ModConfig.WalkieAlertsEnemies.Value;
 
         internal static void Tick(LanNetworkManager net)
         {
@@ -84,7 +87,12 @@ namespace DWMPHorde.Audio
                 return;
             }
             if (_radioTalkers.Count > 0)
-                AlertRadios(net);
+            {
+                if (WalkieEnabled)
+                    AlertRadios(net);
+                else
+                    _radioTalkers.Clear();
+            }
 
             _ids.Clear();
             _ids.AddRange(_peak.Keys);

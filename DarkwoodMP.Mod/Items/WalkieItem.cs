@@ -9,7 +9,7 @@ using UnityEngine;
 namespace DWMPHorde.Items
 {
     /// <summary>
-    /// Injects craftable walkie_talkie (2 scrap + 1 nail, workbench lvl 1) for radio voice; it
+    /// Injects craftable walkie_talkie (2 scrap + 1 nail, workbench level from config) for radio voice; it
     /// runs on a 9V battery (reloaded like the flashlight) and comes off the bench charged.
     /// Ported from friend Melon WalkieItem onto BepInEx Harmony / PatchAll.
     /// </summary>
@@ -185,11 +185,32 @@ namespace DWMPHorde.Items
                         return;
                     if (__instance.levels == null)
                         return;
+                    int want = DWMPHorde.Config.ModConfig.WalkieWorkbenchLevel != null
+                        ? DWMPHorde.Config.ModConfig.WalkieWorkbenchLevel.Value
+                        : 1;
+                    if (want < 1)
+                        want = 1;
+                    int top = 1;
                     foreach (Workbench.Level level in __instance.levels)
                     {
-                        if (level != null && level.level == 1 && level.recipes != null
-                            && !level.recipes.Contains(_recipes))
-                            level.recipes.Add(_recipes);
+                        if (level != null && level.level > top)
+                            top = level.level;
+                    }
+                    if (want > top)
+                        want = top;
+                    foreach (Workbench.Level level in __instance.levels)
+                    {
+                        if (level == null || level.recipes == null)
+                            continue;
+                        if (level.level == want)
+                        {
+                            if (!level.recipes.Contains(_recipes))
+                                level.recipes.Add(_recipes);
+                        }
+                        else
+                        {
+                            level.recipes.Remove(_recipes);
+                        }
                     }
                 }
                 catch (Exception ex)
@@ -311,7 +332,7 @@ namespace DWMPHorde.Items
             };
             _template = item;
             Register(db);
-            ModLog.Event(LogCat.Audio, "Walkie-Talkie item built (2 scrap + 1 nail, WB lvl 1)");
+            ModLog.Event(LogCat.Audio, "Walkie-Talkie item built (2 scrap + 1 nail)");
             return true;
         }
 

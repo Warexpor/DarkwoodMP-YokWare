@@ -25,8 +25,8 @@ In game:
   `VoiceRadioTalkKey`, `VoiceRadioPowerKey`, `VoiceRadioWorldSounds`, `VoiceMicDevice`,
   `VoiceMicVolume`, `VoiceNoiseSuppression`, `VoiceNoiseSuppressionStrength`, `VoiceVolume` and `VoiceRadioVolume`; **Voice > Players** edits `VoicePlayerVolumes`.
 - **Multiplayer > Host settings** edits `FriendlyFireEnabled`, `LootShareMode` (with
-  `DoubleItemsEnabled`), `NightMonsterMultiplier` and `VoiceAlertsEnemies`, and before
-  hosting `MaxPlayers`, `SteamLobbyType`, `ConnectPort` and `HostPassword`.
+  `DoubleItemsEnabled`), `NightMonsterMultiplier`, `VoiceAlertsEnemies`, `WalkieAlertsEnemies`
+  and `MapPingRequiresNav`, and before hosting `MaxPlayers`, `SteamLobbyType`, `ConnectPort` and `HostPassword`.
 - **Multiplayer > Host** edits `HostAddress` and `ConnectPort`.
 - **Multiplayer > Join** edits `ConnectAddress`, `ConnectPort`, `HostPassword` and
   `SteamLobbyId`.
@@ -85,6 +85,8 @@ changes are kept without asking.
 | `NightMonsterMultiplier` | `1` | Host: how many night monsters come to each hideout compared with vanilla (1 = vanilla, up to 10; Host settings offers x1, x1.5, x2, x3, x4, x5, x7 and x10). Raises how many of each kind may be out at once and how fast they come. Applies at once, also mid-night; works in a solo game too. Worms, shadows and night events are not changed. |
 | `NightMonstersPerPlayer` | `true` | Host settings > Night monsters per player. Each living player in a hideout adds one share there. With the base multiplier at x1, two players get twice the spawn pace and per-kind limit, and three get triple. The combined multiplier is capped at x10. Off gives one share per occupied hideout. Changes apply mid-night, and upgrades retain the host's saved setting. |
 | `SharedDrag` | `true` | Experimental: other players can take hold of a body another player is dragging (E on it), up to four in all, and move it together: walking the same way, 1.75 times a lone player's speed for two, about 2.33 for three, 2.8 for four; held still pulling apart. When the dragger lets go, the first co-holder drags on and the others let go. Everyone holding needs it on; with it off here, this machine neither joins nor accepts co-holders. |
+| `MapPingRequiresNav` | `true` | Host: a map ping needs a navigation device carried (a vanilla map item, or the Reoccurring Nightmare Military Navigation Device / GPS). Off: anyone can ping from the open map as before. The host's value decides; keep the same on all machines. Host settings > Map pings need nav. |
+| `WalkieWorkbenchLevel` | `3` | Workbench level that crafts the walkie-talkie (1-5, uses the highest bench level when higher than any bench). 1 keeps the old easy recipe, 3 moves it past the hotbar upgrades. Each player uses their own value. |
 | `PeerMovementVolume` | `0.85` | Volume of other players' movement on this machine: footsteps, clothes rustle, dodge and landing steps (0..1). Their other sounds (shots, hits, tools) are not affected. |
 
 ## Voice
@@ -116,6 +118,7 @@ set in Multiplayer > Settings > Voice.
 | `VoiceRangeDoubled` | `false` | Set by the mod once a file holding the old voice range defaults (150 / 650) was moved to 300 / 1300. Leave as is. |
 | `WalkieItemName` | `walkie_talkie` | Inventory item type for the walkie radio. Hold it and hold `VoiceRadioTalkKey` (right mouse by default) to transmit (not while a menu, container, dialogue, map, journal or chat box is open); switched on and charged, it receives anywhere it is carried, and other live walkies play the talk out loud for players near their carriers. |
 | `VoiceAlertsEnemies` | `true` | Host: creatures hear players talk. Speech louder than a murmur is a sound at the talker's position (vanilla `Character.alertInArea`): normal speech about as far as a walking step, a shout farther than running; a whisper is not heard. A walkie playing radio talk is a small sound (160 units) where its carrier stands. Also in Host settings. |
+| `WalkieAlertsEnemies` | `true` | Host: a walkie playing radio talk is a sound where its carrier stands (about 160 units in hand, 100 in a pocket). Needs `VoiceAlertsEnemies` too. Off: walkies are silent to creatures. Also in Host settings. |
 
 ## Logging
 

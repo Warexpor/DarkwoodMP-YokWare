@@ -687,6 +687,8 @@ namespace DWMPHorde
             yield return Setting(ModConfig.NightMonsterMultiplier, ask: !offline);
             yield return Setting(ModConfig.NightMonstersPerPlayer, ask: !offline);
             yield return Setting(ModConfig.VoiceAlertsEnemies, ask: !offline);
+            yield return Setting(ModConfig.WalkieAlertsEnemies, ask: !offline);
+            yield return Setting(ModConfig.MapPingRequiresNav, ask: !offline);
             yield return Setting(ModConfig.MaxPlayers, offline);
             yield return Setting(ModConfig.SteamLobbyType, offline);
             yield return Setting(ModConfig.ConnectPort, offline);
@@ -717,6 +719,12 @@ namespace DWMPHorde
             z -= step;
             b.Choice("Creatures hear voices", z, YesNo, () => ModConfig.VoiceAlertsEnemies == null || ModConfig.VoiceAlertsEnemies.Value ? 1 : 0,
                 i => { if (ModConfig.VoiceAlertsEnemies != null) ModConfig.VoiceAlertsEnemies.Value = i == 1; });
+            z -= step;
+            b.Choice("Walkie alerts creatures", z, YesNo, () => ModConfig.WalkieAlertsEnemies == null || ModConfig.WalkieAlertsEnemies.Value ? 1 : 0,
+                i => { if (ModConfig.WalkieAlertsEnemies != null) ModConfig.WalkieAlertsEnemies.Value = i == 1; });
+            z -= step;
+            b.Choice("Map pings need nav", z, YesNo, () => ModConfig.MapPingRequiresNav == null || ModConfig.MapPingRequiresNav.Value ? 1 : 0,
+                i => { if (ModConfig.MapPingRequiresNav != null) ModConfig.MapPingRequiresNav.Value = i == 1; });
             z -= step;
             b.Choice("Players", z, PlayerChoices, () => Mathf.Clamp((ModConfig.MaxPlayers?.Value ?? 8) - 2, 0, PlayerChoices.Length - 1),
                 i => { if (ModConfig.MaxPlayers != null) ModConfig.MaxPlayers.Value = i + 2; },

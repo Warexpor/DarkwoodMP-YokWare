@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Security.Cryptography;
 using System.Text;
+using DWMPHorde.Config;
 using DWMPHorde.Logging;
 using DWMPHorde.Networking;
 using LiteNetLib;
@@ -217,6 +218,76 @@ namespace DWMPHorde.Sync
             => !float.IsNaN(x) && !float.IsNaN(z) && !float.IsInfinity(x) && !float.IsInfinity(z)
                && Mathf.Abs(x) < 1e6f && Mathf.Abs(z) < 1e6f;
 
+        internal static bool PingRequiresNav()
+            => ModConfig.MapPingRequiresNav == null || ModConfig.MapPingRequiresNav.Value;
+
+        internal static bool IsNavDeviceType(string type)
+        {
+            if (string.IsNullOrEmpty(type))
+                return false;
+            string t = type.ToLowerInvariant();
+            return t.Contains("navig") || t.Contains("gps") || t.Contains("compass") || t.Contains("military");
+        }
+
+        internal static bool TypeIsNavDevice(string type)
+        {
+            if (IsNavDeviceType(type))
+                return true;
+            try
+            {
+                var db = Singleton<ItemsDatabase>.Instance;
+                var def = db != null ? db.getItem(type, false) : null;
+                return def != null && def.isMap;
+            }
+            catch (Exception ex) { ModLog.Swallowed(ex); return false; }
+        }
+
+        internal static bool LocalHasNavDevice()
+        {
+            try
+            {
+                Player p = Player.Instance;
+                if (p == null)
+                    return false;
+                return HasNavIn(p.Inventory) || HasNavIn(p.Hotbar);
+            }
+            catch (Exception ex) { ModLog.Swallowed(ex); return false; }
+        }
+
+        private static bool HasNavIn(Inventory inv)
+        {
+            if (inv == null || inv.slots == null)
+                return false;
+            for (int i = 0; i < inv.slots.Count; i++)
+            {
+                InvItemClass it = inv.slots[i] != null ? inv.slots[i].invItem : null;
+                if (InvItemClass.isNull(it) || string.IsNullOrEmpty(it.type))
+                    continue;
+                if (it.baseClass != null && it.baseClass.isMap)
+                    return true;
+                if (IsNavDeviceType(it.type))
+                    return true;
+            }
+            return false;
+        }
+
+        internal static bool SenderHasNavDevice(LanNetworkManager net, int senderId)
+        {
+            if (senderId == net.LocalPlayerId)
+                return LocalHasNavDevice();
+            Dictionary<string, int> bag = PeerItemPresence.CopyOf(senderId);
+            if (bag == null)
+                return true;
+            foreach (KeyValuePair<string, int> kv in bag)
+            {
+                if (kv.Value <= 0 || string.IsNullOrEmpty(kv.Key))
+                    continue;
+                if (TypeIsNavDevice(kv.Key))
+                    return true;
+            }
+            return false;
+        }
+
         // ── Local actions (host applies, client asks) ─────────────────────────────
 
         internal static void RequestPut(MapPinKind kind, int chapter, float x, float z, string label = "")
@@ -315,6 +386,11 @@ namespace DWMPHorde.Sync
                 {
                     if (!ValidSpot(req.X, req.Z) || req.Chapter <= 0)
                         return;
+                    if (PingRequiresNav() && !SenderHasNavDevice(net, senderId))
+                    {
+                        ModLog.Event(LogCat.UI, "[MapPin] ping from player " + senderId + " refused (no navigation device)");
+                        return;
+                    }
                     float now = Time.unscaledTime;
                     if (_lastPingBySender.TryGetValue(senderId, out float last) && now - last < HostPingInterval)
                         return;

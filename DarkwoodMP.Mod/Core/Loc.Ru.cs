@@ -47,6 +47,8 @@ namespace DWMPHorde
             { "Settings", "Настройки" },
             { "Host settings", "Настройки хоста" },
             { "Creatures hear voices", "Твари слышат голоса" },
+            { "Walkie alerts creatures", "Рация слышна тварям" },
+            { "Map pings need nav", "Сигналы карты по навигатору" },
             { "Voice", "Голос" },
             { "Radio on/off key", "Вкл/выкл рации" },
             { "Radio talk key", "Говорить по рации" },
