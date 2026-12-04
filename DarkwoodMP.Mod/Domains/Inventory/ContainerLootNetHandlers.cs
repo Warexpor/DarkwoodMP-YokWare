@@ -293,6 +293,7 @@ namespace DWMPHorde.Networking
                     }
                     if (fromClient && inv.invType == Inventory.InvType.deathDrop)
                         _net.CombatDeathBagHandlers?.TryHostFanDeathBagEmptied(inv, afterClientTake: true);
+                    WorkbenchUiRefresh.RefreshIfWorkbenchOpen(inv);
                 }
                 else
                 {
@@ -393,6 +394,7 @@ namespace DWMPHorde.Networking
                 {
                     DenyContainerPlace(_net.CurrentReceivePlayerId, msg, "bad slot index");
                 }
+                WorkbenchUiRefresh.RefreshIfWorkbenchOpen(inv);
             }
             else if (msg.Action == ContainerAction.Searched)
             {

@@ -598,6 +598,7 @@ namespace DWMPHorde.Networking
                     PrunePendingTakes(k + (k.StartsWith("save:") ? "_" : "_"), Time.realtimeSinceStartup, PendingTakeInFlightSeconds);
             }
             Sync.DesyncCheck.NoteContainerSynced(inv);
+            WorkbenchUiRefresh.RefreshIfWorkbenchOpen(inv);
             if (msg.FirstOpenId > 0)
                 NightmareContainerOpenPatch.FinishClientOpen(msg.FirstOpenId, inv, msg.FirstOpenAllowed);
 
