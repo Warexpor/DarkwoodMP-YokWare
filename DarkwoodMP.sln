@@ -11,6 +11,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DarkwoodMP.EntitySpawner", 
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DarkwoodMP.ManualSaves", "DarkwoodMP.ManualSaves\DarkwoodMP.ManualSaves.csproj", "{1DD3ACDE-C43E-4A95-A782-13500B7200A3}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DarkwoodMP.FpsUnlock", "DarkwoodMP.FpsUnlock\DarkwoodMP.FpsUnlock.csproj", "{4C8D2B6A-1E3F-4A5B-9C7D-2E6F8A0B1C3D}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -61,6 +63,18 @@ Global
 		{1DD3ACDE-C43E-4A95-A782-13500B7200A3}.Release|x64.Build.0 = Release|Any CPU
 		{1DD3ACDE-C43E-4A95-A782-13500B7200A3}.Release|x86.ActiveCfg = Release|Any CPU
 		{1DD3ACDE-C43E-4A95-A782-13500B7200A3}.Release|x86.Build.0 = Release|Any CPU
+		{4C8D2B6A-1E3F-4A5B-9C7D-2E6F8A0B1C3D}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{4C8D2B6A-1E3F-4A5B-9C7D-2E6F8A0B1C3D}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{4C8D2B6A-1E3F-4A5B-9C7D-2E6F8A0B1C3D}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{4C8D2B6A-1E3F-4A5B-9C7D-2E6F8A0B1C3D}.Debug|x64.Build.0 = Debug|Any CPU
+		{4C8D2B6A-1E3F-4A5B-9C7D-2E6F8A0B1C3D}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{4C8D2B6A-1E3F-4A5B-9C7D-2E6F8A0B1C3D}.Debug|x86.Build.0 = Debug|Any CPU
+		{4C8D2B6A-1E3F-4A5B-9C7D-2E6F8A0B1C3D}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{4C8D2B6A-1E3F-4A5B-9C7D-2E6F8A0B1C3D}.Release|Any CPU.Build.0 = Release|Any CPU
+		{4C8D2B6A-1E3F-4A5B-9C7D-2E6F8A0B1C3D}.Release|x64.ActiveCfg = Release|Any CPU
+		{4C8D2B6A-1E3F-4A5B-9C7D-2E6F8A0B1C3D}.Release|x64.Build.0 = Release|Any CPU
+		{4C8D2B6A-1E3F-4A5B-9C7D-2E6F8A0B1C3D}.Release|x86.ActiveCfg = Release|Any CPU
+		{4C8D2B6A-1E3F-4A5B-9C7D-2E6F8A0B1C3D}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
