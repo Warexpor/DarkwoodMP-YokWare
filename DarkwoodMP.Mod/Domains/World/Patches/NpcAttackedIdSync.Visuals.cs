@@ -167,9 +167,9 @@ namespace DWMPHorde.Patches
             NPC npc = ResolveNpcNear(msg);
             if (npc == null && IsSharedName(msg.NpcName))
             {
-                // Ovens share one name across locations: the legacy name-only fallback
-                // below would paint a distant oven's lit/unlit face onto this client's
-                // own hideout oven. Hold by position until the right body wakes.
+                // Shared names (ovens, doctors) repeat across locations: the legacy
+                // name-only fallback would paint a distant twin's face onto this body.
+                // Hold by position until the right body wakes.
                 _pendingPortrait[VisualPosKey(msg.NpcName, msg.PosX, msg.PosY, msg.PosZ)] = new PendingPortrait
                 {
                     PortraitType = msg.PortraitType,

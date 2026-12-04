@@ -274,6 +274,7 @@ namespace DWMPHorde
             NetworkResetRegistry.Register(DialogHostApplyGuard.Reset);
             NetworkResetRegistry.Register(DialogHostPresentation.Reset);
             NetworkResetRegistry.Register(DialogClientWorldDefer.Reset);
+            NetworkResetRegistry.Register(DWMPHorde.Sync.DialogStuckBoardRefresh.Reset);
             NetworkResetRegistry.Register(NpcDialogueLock.Reset);
             NetworkResetRegistry.Register(PeerItemPresence.Reset);
             NetworkResetRegistry.Register(OxygenTankParty.Reset);
