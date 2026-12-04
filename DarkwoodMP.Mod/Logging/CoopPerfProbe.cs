@@ -92,6 +92,11 @@ namespace DWMPHorde.Logging
         private const float ReportInterval = 2f;
         /// <summary>Log a one-shot Event when an Update sub-segment exceeds this (ms).</summary>
         private const double SegSpikeMs = 25.0;
+        /// <summary>Same segment does not re-log a spike more often than this (s): a
+        /// sustained stall used to emit a synchronous Event line every frame, and the
+        /// file I/O + redact on that line deepened the stall it was reporting.</summary>
+        private const float SegSpikeLogIntervalSec = 5f;
+        private static readonly System.Collections.Generic.Dictionary<string, float> _segSpikeLastLog = new System.Collections.Generic.Dictionary<string, float>(); // reset-in: ResetAccumulators
         /// <summary>Single-frame dt that feels like a 0-FPS hitch — emit [PerfCliff] immediately.</summary>
         private const float FrameCliffMs = 100f;
         /// <summary>Window average below this FPS → [PerfCliff] on the 2s report.</summary>
@@ -170,6 +175,7 @@ namespace DWMPHorde.Logging
             _hostEntSendSnaps = _hostEntSendCount = 0;
             _hostEntTicks = 0;
             _hostEntIntervalSum = _hostEntIntervalMax = 0f;
+            _segSpikeLastLog.Clear();
             _segName = null;
             _lastSegName = "";
             _segMaxMs = 0;
@@ -213,8 +219,15 @@ namespace DWMPHorde.Logging
             }
             if (ms >= (FrameScriptProfiler.Enabled ? 1.0 : SegSpikeMs))
             {
-                ModLog.Event(LogCat.Core,
-                    "[PerfSeg] role=" + _roleTag + " " + _segName + "=" + ms.ToString("F1") + "ms");
+                float now = Time.unscaledTime;
+                // Rate-limit per segment: a sustained stall logged every frame, and the
+                // synchronous file I/O + redact deepened the stall being reported.
+                if (!_segSpikeLastLog.TryGetValue(_segName, out float last) || now - last >= SegSpikeLogIntervalSec)
+                {
+                    _segSpikeLastLog[_segName] = now;
+                    ModLog.Event(LogCat.Core,
+                        "[PerfSeg] role=" + _roleTag + " " + _segName + "=" + ms.ToString("F1") + "ms");
+                }
             }
             _segName = null;
         }
@@ -318,12 +331,18 @@ namespace DWMPHorde.Logging
             _updateRestMs += frameMs;
             if (frameMs >= SegSpikeMs)
             {
-                string hot = !string.IsNullOrEmpty(_frameSegMaxName)
-                    ? _frameSegMaxName + ":" + _frameSegMaxMs.ToString("F1")
-                    : "none";
-                ModLog.Event(LogCat.Core,
-                    "[PerfSeg] role=" + _roleTag + " updFrame=" + frameMs.ToString("F1")
-                    + "ms hotSeg=" + hot);
+                float now = Time.unscaledTime;
+                // Same rate limit as segment spikes: sustained upd stalls used to log every frame.
+                if (!_segSpikeLastLog.TryGetValue("updFrame", out float last) || now - last >= SegSpikeLogIntervalSec)
+                {
+                    _segSpikeLastLog["updFrame"] = now;
+                    string hot = !string.IsNullOrEmpty(_frameSegMaxName)
+                        ? _frameSegMaxName + ":" + _frameSegMaxMs.ToString("F1")
+                        : "none";
+                    ModLog.Event(LogCat.Core,
+                        "[PerfSeg] role=" + _roleTag + " updFrame=" + frameMs.ToString("F1")
+                        + "ms hotSeg=" + hot);
+                }
             }
             Sw.Restart();
         }

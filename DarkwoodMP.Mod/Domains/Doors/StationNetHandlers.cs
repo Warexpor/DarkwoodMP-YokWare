@@ -310,12 +310,15 @@ namespace DWMPHorde.Networking
             return true;
         }
 
-        internal void TryFlushPendingFeederStates()
+        internal void TryFlushPendingFeederStates(bool force = false)
         {
             if (_pendingFeederStates.Count == 0) return;
             float now = Time.unscaledTime;
-            if (now < _nextPendingFeederFlushTime) return;
-            _nextPendingFeederFlushTime = now + PendingStationFlushInterval;
+            if (!force)
+            {
+                if (now < _nextPendingFeederFlushTime) return;
+                _nextPendingFeederFlushTime = now + PendingStationFlushInterval;
+            }
             for (int i = _pendingFeederStates.Count - 1; i >= 0; i--)
             {
                 if (TryApplyFeederState(_pendingFeederStates[i], actorId: -1))

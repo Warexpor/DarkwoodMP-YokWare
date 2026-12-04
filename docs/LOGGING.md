@@ -121,7 +121,8 @@ folder. MelonLoader installs write `MelonLoader/Latest.log` in the game folder i
 
 With `DesyncCheck` on (default), the host sends each settled client a fingerprint of the
 state they should share every `DesyncCheckIntervalSec` seconds; the client compares it with
-its own world. A difference seen in two checks in a row is logged once as a warning, and again
+its own world. A difference seen in two checks in a row is logged once as an event line
+(truncated to 400 chars; the full listing stays in memory for the diff), and again
 when it goes away:
 
 ```

@@ -57,8 +57,6 @@ namespace DWMPHorde.Networking
             if (Sync.DreamSyncManager.IsDreamActive && Sync.DreamSyncManager.IsDreamPadName(locName))
                 locName = Sync.DreamSyncManager.CanonicalDreamLocationName(locName);
 
-            ModRuntime.LegacyInfo($"[LocationSync] player {playerId} entered location: {locName}");
-
             var ol = Singleton<OutsideLocations>.Instance;
             if (ol == null) return;
 
@@ -67,6 +65,11 @@ namespace DWMPHorde.Networking
             bool firstEnterThisLoc = !_net.RemoteOutsideLocation.TryGetValue(playerId, out string prev)
                 || !CoopWorldPresencePolicy.LocationNamesMatch(prev, locName);
             _net.RemoteOutsideLocation[playerId] = locName;
+
+            // Heartbeats arrive every few seconds while a peer sits in a pad: only the
+            // first enter gets a line, or the log + redact cost repeats for every visit.
+            if (firstEnterThisLoc)
+                ModRuntime.LegacyInfo($"[LocationSync] player {playerId} entered location: {locName}");
 
             // Prefer live non-_done location instance when both exist.
             Location loc = ResolveOutsideLocation(ol, locName);

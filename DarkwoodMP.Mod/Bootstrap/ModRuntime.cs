@@ -274,6 +274,7 @@ namespace DWMPHorde
             NetworkResetRegistry.Register(DialogHostApplyGuard.Reset);
             NetworkResetRegistry.Register(DialogHostPresentation.Reset);
             NetworkResetRegistry.Register(DialogClientWorldDefer.Reset);
+            NetworkResetRegistry.Register(DWMPHorde.Sync.DialogStuckBoardRefresh.Reset);
             NetworkResetRegistry.Register(NpcDialogueLock.Reset);
             NetworkResetRegistry.Register(PeerItemPresence.Reset);
             NetworkResetRegistry.Register(OxygenTankParty.Reset);
@@ -306,6 +307,7 @@ namespace DWMPHorde
             NetworkResetRegistry.Register(LocationEnterExitNetHandlers.Reset);
             NetworkResetRegistry.Register(ClientAIConditionalHelper.Reset);
             NetworkResetRegistry.Register(NetLogThrottle.Reset);
+            NetworkResetRegistry.Register(DWMPHorde.Logging.CoopPerfProbe.ResetAccumulators);
             NetworkResetRegistry.Register(() =>
                 Network?.DialogOutcomeApplyHandlers?.ClearPendingApply());
 
