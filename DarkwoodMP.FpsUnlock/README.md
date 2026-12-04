@@ -1,4 +1,4 @@
-# YokWare FPS Unlock (separate add-on, v1.0.0)
+# YokWare FPS Unlock (separate add-on, v1.1.0)
 
 Standalone `YokWare.FpsUnlock.dll`. No dependency on the co-op mod; runs on
 vanilla Darkwood and on Reoccurring Nightmare 1.1g.
@@ -12,8 +12,25 @@ Darkwood never sets a frame target at all.
 
 On a Nightmare build this mod re-applies your own choice after every write the
 game performs (startup lock, settings init, options-menu Apply), so the cap can
-never sneak back in. On a vanilla build it detects there is no lock and stays
-fully inert: no patches are applied at all.
+never sneak back in. On a vanilla build there is no lock to lift; only the
+logic fixes below apply.
+
+## Logic fixes (both editions)
+
+The frame-rate audit found exactly two genuinely rate-broken spots, fixed here
+(identical behavior at 60fps, correct everywhere else):
+
+- Crosshair aim fade stepped a fixed 0.05 per rendered frame (twice as fast
+  at 120fps). Now 3 units/sec.
+- The player rotation NaN-fallback turned a fixed 5 degrees per rendered
+  frame. Now 300 deg/sec.
+
+Deliberately left alone, with reasons: force/impulse and move/translate
+amounts already self-cancel across frames (per-call magnitude scales with
+frame time while call count scales inversely, so the per-second total is
+identical); the remaining per-frame rolls and shake are feel-only visuals.
+Healing, stamina, status effects, AI timers, spawn rates and audio were
+audited and are already time-based: zero sites.
 
 ## Install
 
@@ -30,6 +47,8 @@ MelonLoader: the `FpsUnlock` preferences category.
   in-game toggle stays superseded while the unlock is on.
 - `TargetFrameRate` (default -1): cap while unlocked. -1 = uncapped,
   otherwise a positive cap such as 120 or 144.
+- `FrameRateIndependentLogic` (default true): the two logic fixes above.
+  Turn off for byte-identical vanilla/RN behavior.
 
 ## Honest caveats
 

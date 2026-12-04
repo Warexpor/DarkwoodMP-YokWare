@@ -9,7 +9,7 @@ using BepInEx;
 using MelonLoader;
 
 [assembly: MelonInfo(typeof(YokWare.FpsUnlock.FpsUnlockPlugin),
-    "YokWare FPS Unlock", "1.0.0", "yokware")]
+    "YokWare FPS Unlock", YokWare.FpsUnlock.PluginInfo.Version, "yokware")]
 [assembly: MelonGame("Acid Wizard Studio", "Darkwood")]
 #endif
 
@@ -27,14 +27,21 @@ namespace YokWare.FpsUnlock
                 Logger.LogInfo(PluginInfo.Name + " v" + PluginInfo.Version + " disabled by config.");
                 return;
             }
+            var harmony = new HarmonyLib.Harmony(PluginInfo.Guid);
+            PatchHelper.TryPatch(harmony, typeof(CrosshairFadeRateFix), Logger.LogWarning);
+            PatchHelper.TryPatch(harmony, typeof(PlayerFallbackTurnRateFix), Logger.LogWarning);
+            if (!FrameRateLogic.AppliedFallbackTurn)
+                Logger.LogWarning(PluginInfo.Name + ": turn-rate pattern not found, fallback fix skipped.");
             if (!FrameLock.IsNightmare())
             {
                 Logger.LogInfo(PluginInfo.Name + " v" + PluginInfo.Version
-                    + ": vanilla game detected, no frame lock present, staying inert.");
+                    + ": vanilla game detected, no frame lock present (logic fixes active).");
                 return;
             }
             FrameLock.Apply(Settings.VSync.Value, Settings.TargetFps.Value);
-            new HarmonyLib.Harmony(PluginInfo.Guid).PatchAll();
+            PatchHelper.TryPatch(harmony, typeof(CoreAwakeUnlock), Logger.LogWarning);
+            PatchHelper.TryPatch(harmony, typeof(CoreSettingsInitUnlock), Logger.LogWarning);
+            PatchHelper.TryPatch(harmony, typeof(MenuApplyUnlock), Logger.LogWarning);
             Logger.LogInfo(PluginInfo.Name + " v" + PluginInfo.Version
                 + ": Nightmare 60fps lock lifted (vsync=" + QualitySettings.vSyncCount
                 + " target=" + Application.targetFrameRate + ").");
@@ -53,14 +60,21 @@ namespace YokWare.FpsUnlock
                 LoggerInstance.Msg(PluginInfo.Name + " v" + PluginInfo.Version + " disabled by config.");
                 return;
             }
+            var harmony = new HarmonyLib.Harmony(PluginInfo.Guid);
+            PatchHelper.TryPatch(harmony, typeof(CrosshairFadeRateFix), LoggerInstance.Warning);
+            PatchHelper.TryPatch(harmony, typeof(PlayerFallbackTurnRateFix), LoggerInstance.Warning);
+            if (!FrameRateLogic.AppliedFallbackTurn)
+                LoggerInstance.Warning(PluginInfo.Name + ": turn-rate pattern not found, fallback fix skipped.");
             if (!FrameLock.IsNightmare())
             {
                 LoggerInstance.Msg(PluginInfo.Name + " v" + PluginInfo.Version
-                    + ": vanilla game detected, no frame lock present, staying inert.");
+                    + ": vanilla game detected, no frame lock present (logic fixes active).");
                 return;
             }
             FrameLock.Apply(Settings.VSync.Value, Settings.TargetFps.Value);
-            new HarmonyLib.Harmony(PluginInfo.Guid).PatchAll();
+            PatchHelper.TryPatch(harmony, typeof(CoreAwakeUnlock), LoggerInstance.Warning);
+            PatchHelper.TryPatch(harmony, typeof(CoreSettingsInitUnlock), LoggerInstance.Warning);
+            PatchHelper.TryPatch(harmony, typeof(MenuApplyUnlock), LoggerInstance.Warning);
             LoggerInstance.Msg(PluginInfo.Name + " v" + PluginInfo.Version
                 + ": Nightmare 60fps lock lifted (vsync=" + QualitySettings.vSyncCount
                 + " target=" + Application.targetFrameRate + ").");
@@ -74,6 +88,7 @@ namespace YokWare.FpsUnlock
         internal static BepInEx.Configuration.ConfigEntry<bool> Enabled;
         internal static BepInEx.Configuration.ConfigEntry<int> VSync;
         internal static BepInEx.Configuration.ConfigEntry<int> TargetFps;
+        internal static BepInEx.Configuration.ConfigEntry<bool> LogicFixes;
 
         internal static void Bind(BepInEx.Configuration.ConfigFile config)
         {
@@ -83,11 +98,14 @@ namespace YokWare.FpsUnlock
                 "VSync count to use when unlocked (0 = off, 1 = on). The in-game toggle stays superseded while unlocked.");
             TargetFps = config.Bind("General", "TargetFrameRate", -1,
                 "Frame-rate cap when unlocked. -1 = uncapped, otherwise a positive cap (e.g. 120, 144).");
+            LogicFixes = config.Bind("General", "FrameRateIndependentLogic", true,
+                "Fix the two genuinely rate-broken spots (crosshair fade, rotation fallback) so they behave the same at any fps. Identical to vanilla at 60fps.");
         }
 #else
         internal static SimpleEntry<bool> Enabled;
         internal static SimpleEntry<int> VSync;
         internal static SimpleEntry<int> TargetFps;
+        internal static SimpleEntry<bool> LogicFixes;
 
         internal static void BindMelon()
         {
@@ -98,6 +116,8 @@ namespace YokWare.FpsUnlock
                 "VSync", "VSync count to use when unlocked (0 = off, 1 = on)."));
             TargetFps = new SimpleEntry<int>(cat.CreateEntry("TargetFrameRate", -1,
                 "Target frame rate", "Frame-rate cap when unlocked. -1 = uncapped, otherwise a positive cap."));
+            LogicFixes = new SimpleEntry<bool>(cat.CreateEntry("FrameRateIndependentLogic", true,
+                "Frame-rate independent logic", "Fix the two genuinely rate-broken spots so they behave the same at any fps."));
         }
 #endif
     }
