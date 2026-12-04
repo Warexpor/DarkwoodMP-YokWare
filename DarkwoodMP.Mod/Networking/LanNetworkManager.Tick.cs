@@ -587,7 +587,7 @@ namespace DWMPHorde.Networking
             {
                 _beatBothAt = now;
                 try { _beatBothCache = PlayerPrefs.GetInt("BeatBoth"); }
-                catch { _beatBothCache = 0; }
+                catch (Exception ex) { ModLog.Swallowed(ex); _beatBothCache = 0; }
             }
             if (_beatBothCache == 1)
                 flags |= PlayerStateMessage.NightmareFlagBeatBoth;

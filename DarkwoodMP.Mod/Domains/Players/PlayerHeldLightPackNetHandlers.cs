@@ -28,8 +28,21 @@ namespace DWMPHorde.Networking
         private float _lightParamsForceTimer;
         private float _localHeldLightStartTime = -1f;
         private float _localHeldLightLongevity = 3f;
-        private static readonly AccessTools.FieldRef<Player, Light2D> FlashlightRef = // process-scoped: reflection handle
-            AccessTools.FieldRefAccess<Player, Light2D>("Flashlight");
+        private static AccessTools.FieldRef<Player, Light2D> FlashlightRef; // process-scoped: reflection handle, resolved once
+        private static bool _flashlightRefTried; // process-scoped: with FlashlightRef
+        private static Light2D ReadFlashlight(Player local)
+        {
+            if (!_flashlightRefTried)
+            {
+                _flashlightRefTried = true;
+                try { FlashlightRef = AccessTools.FieldRefAccess<Player, Light2D>("Flashlight"); }
+                catch (Exception ex) { ModLog.Swallowed(ex); FlashlightRef = null; }
+            }
+            if (FlashlightRef == null || local == null)
+                return null;
+            try { return FlashlightRef(local); }
+            catch (Exception ex) { ModLog.Swallowed(ex); return null; }
+        }
         private UnityEngine.Object _fallbackLightHeld; // process-scoped: with _fallbackLight
         private Light2D _fallbackLight; // process-scoped: with _fallbackLightHeld
         private const float LightParamsForceInterval = 0.15f; // ~6.6 Hz while active (was 1 Hz)
@@ -94,8 +107,7 @@ namespace DWMPHorde.Networking
                 if (InstalledGame.IsNightmare && (item.isFlashlight || item.isFirearm))
                 {
                     // The overhaul drives the same cone when a firearm's mounted light is on.
-                    try { flash = FlashlightRef != null ? FlashlightRef(local) : null; }
-                    catch { flash = null; }
+                    flash = ReadFlashlight(local);
                     flashActive = flash != null && flash.gameObject.activeInHierarchy;
                 }
             }
@@ -237,10 +249,7 @@ namespace DWMPHorde.Networking
                 flags |= PlayerStateMessage.LightFlagFlashlight;
                 msg.FlashlightActive = true;
                 if (flash == null)
-                {
-                    try { flash = FlashlightRef != null ? FlashlightRef(local) : null; }
-                    catch { flash = null; }
-                }
+                    flash = ReadFlashlight(local);
                 if (flash != null)
                 {
                     msg.FlashRadius = flash.LightRadius;
