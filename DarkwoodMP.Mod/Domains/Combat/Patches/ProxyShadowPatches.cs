@@ -371,24 +371,60 @@ namespace DWMPHorde.Patches
 
     /// <summary>
     /// Vanilla <c>shadowLightsTurnOff</c> (the Shadows night scene) flickers the generator lights of
-    /// the hideout the player stands in, leaving one on. Run for a peer's scene on the host, it
-    /// flickered the host's hideout: it now does the scene player's.
+    /// the hideout the player stands in, leaving one on. The pick is random per runner, so a
+    /// client rolling its own copy switched off a different set of lamps than the host (and
+    /// both delayed blocks then fought lamp by lamp through the light sync). The host drives
+    /// this scene and streams every lamp state, so a connected client never rolls locally;
+    /// back-to-back host runs for one generator (own scene plus a peer scene in a shared
+    /// hideout, or the scene's own spaced waves) reuse the same survivor instead of piling
+    /// a second pick on top.
     /// </summary>
     [HarmonyPatch(typeof(Player), nameof(Player.shadowLightsTurnOff))]
     public static class PeerShadowLightsTurnOffPatch
     {
+        /// <summary>Last survivor picked per generator, so one wave keeps one lamp on every screen.</summary>
+        private static readonly Dictionary<Generator, LastKeep> _lastKeepByGenerator = new Dictionary<Generator, LastKeep>(); // reset-in: Reset
+
+        private struct LastKeep
+        {
+            internal Item Keep;
+            internal float At;
+        }
+
+        /// <summary>Waves of one scene land tens of seconds apart; runs inside this window share a pick.</summary>
+        private const float SameWaveWindowSec = 15f;
+
+        internal static void Reset()
+        {
+            _lastKeepByGenerator.Clear();
+        }
+
         private static bool Prefix(Player __instance)
         {
             if (!NetGuard.Host(out _))
-                return true;
-            Transform actor = DWMPHorde.Sync.GeFireActorContext.ActorBody();
-            if (actor == null || actor == __instance.transform || actor == __instance._transform)
-                return true;
+            {
+                // Single-player (or offline): vanilla.
+                if (ModRuntime.Network == null || !ModRuntime.Network.IsConnected)
+                    return true;
+                // The host drives the Shadows scene and streams each lamp state; a local
+                // pick would switch off a different set on this screen.
+                return false;
+            }
             if (Singleton<CharacterSpawner>.Instance.shadowsRemove || Core.isDay())
                 return false;
-            Location loc = Location.getAtPos(actor.position);
-            if (loc != null && loc.bigLocation != null)
-                loc = loc.bigLocation;
+            Transform actor = DWMPHorde.Sync.GeFireActorContext.ActorBody();
+            bool ownScene = actor == null || actor == __instance.transform || actor == __instance._transform;
+            Location loc;
+            if (ownScene)
+            {
+                loc = __instance.whereAmI != null ? __instance.whereAmI.bigLocation : null;
+            }
+            else
+            {
+                loc = Location.getAtPos(actor.position);
+                if (loc != null && loc.bigLocation != null)
+                    loc = loc.bigLocation;
+            }
             Generator generator = loc != null ? loc.generator : null;
             if (generator == null)
                 return false;
@@ -402,7 +438,18 @@ namespace DWMPHorde.Patches
                     candidates.RemoveAt(i);
             if (candidates.Count == 0)
                 return false;
-            Item keep = candidates[UnityEngine.Random.Range(0, candidates.Count)];
+            Item keep = null;
+            float now = UnityEngine.Time.unscaledTime;
+            if (_lastKeepByGenerator.TryGetValue(generator, out LastKeep last)
+                && last.Keep != null
+                && now - last.At < SameWaveWindowSec
+                && candidates.Contains(last.Keep))
+                keep = last.Keep;
+            else
+            {
+                keep = candidates[UnityEngine.Random.Range(0, candidates.Count)];
+                _lastKeepByGenerator[generator] = new LastKeep { Keep = keep, At = now };
+            }
             for (int i = 0; i < lights.Count; i++)
             {
                 keep.turnOn();

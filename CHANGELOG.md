@@ -3,8 +3,12 @@
 ## Versioning
 
 The current product line is `0.9.x`. The product version is
-**0.9.13-RO**. The current Horde wire protocol is **88**. Every install in a session
+**0.9.14-RO**. The current Horde wire protocol is **88**. Every install in a session
 needs the same DLL; the protocol is checked on join.
+
+## 0.9.14-RO — Shadows night kills the same lamps for everyone
+
+- **One survivor lamp per wave on every screen:** The Shadows night scene picked its surviving lamp at random on each machine, so the host and client watched different lamps die and their delayed shutoffs fought each other lamp by lamp. The host now makes the single pick and streams it, clients no longer roll their own, and back-to-back runs for one hideout share the pick instead of piling a second one on top.
 
 ## 0.9.13-RO — Client-built repairs land everywhere
 

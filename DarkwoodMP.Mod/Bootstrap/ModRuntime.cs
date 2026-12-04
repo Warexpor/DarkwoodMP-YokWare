@@ -203,6 +203,7 @@ namespace DWMPHorde
             // network stops, regardless of where StopNetwork is called.
             NetworkResetRegistry.Register(FlagSyncBoolPatch.Reset);
             NetworkResetRegistry.Register(FlagSyncIntPatch.Reset);
+            NetworkResetRegistry.Register(PeerShadowLightsTurnOffPatch.Reset);
             NetworkResetRegistry.Register(DeathStateTracker.ResetSession);
             NetworkResetRegistry.Register(SharedPermadeathDeath.Reset);
             NetworkResetRegistry.Register(DreamLootParty.Reset);
