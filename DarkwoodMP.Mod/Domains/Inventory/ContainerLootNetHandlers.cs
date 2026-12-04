@@ -171,6 +171,18 @@ namespace DWMPHorde.Networking
                     && (msg.Action == ContainerAction.TakeItem || msg.Action == ContainerAction.RemoveItem)
                     && _net.CurrentReceivePlayerId > 0)
                 {
+                    // The bag may have been destroyed on this peer's own looted notice
+                    // while the take was still in flight (both reliable-ordered, fanned
+                    // through different paths). The snapshot holds what the host's copy
+                    // contained at destroy time: grant that exact take instead of
+                    // denying it into a refund against a gone bag.
+                    if (_net.TryConsumeLootedDeathBagTake(
+                        pos, msg.SaveId, msg.SlotIndex, msg.ItemType ?? "",
+                        msg.IsRecipe, msg.Amount))
+                    {
+                        _net.SuppressRelay();
+                        return;
+                    }
                     SendContainerDenied(_net.CurrentReceivePlayerId, msg, "no inventory",
                         ContainerTakeDeniedMessage.ModeTakeReturn);
                 }
