@@ -167,6 +167,38 @@ namespace DWMPHorde.Sync
         }
     }
 
+    /// <summary>
+    /// A construction just finished here (or a queued build just landed): a repair or
+    /// build whose game event swaps visuals, sets a flag or plays a sound. The client's
+    /// own one-shot fires are otherwise blocked so the host stays authoritative, which
+    /// left the builder staring at the unbuilt state (pig shed cables stayed cut on the
+    /// client that repaired them) until a host replay that never comes for this path.
+    /// The game-wide audit of construct game events found only visual, flag, sound and
+    /// local scene-poke outcomes, so running them here converges instead of doubling.
+    /// </summary>
+    internal static class ConstructScope
+    {
+        internal static int Depth; // process-scoped: call-scoped, balanced by the patch Finalizer
+
+        internal static bool Active => Depth > 0;
+    }
+
+    [HarmonyPatch(typeof(Constructible), "construct", new[] { typeof(bool), typeof(int) })]
+    public static class ConstructibleConstructScopePatch
+    {
+        private static void Prefix(out bool __state)
+        {
+            __state = true;
+            ConstructScope.Depth++;
+        }
+
+        private static void Finalizer(bool __state)
+        {
+            if (__state)
+                ConstructScope.Depth--;
+        }
+    }
+
     [HarmonyPatch(typeof(GameEvent), nameof(GameEvent.fire))]
     public static class GameEventFireScopePatch
     {
