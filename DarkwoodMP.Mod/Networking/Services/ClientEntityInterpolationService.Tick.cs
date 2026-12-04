@@ -53,7 +53,13 @@ namespace DWMPHorde.Networking
                         bool fleeing = state.fleeing;
                         bool nearHere = IsInClientInterest(gone.transform.position, false);
                         if (fleeing || nearHere)
+                        {
+                            // Deactivation never stops audio: quiet its loop first or a
+                            // 2D bed drones on while put away. A later snapshot restarts
+                            // it if the body is driven again.
+                            EntityLoopSync.Stop(gone);
                             gone.gameObject.SetActive(false);
+                        }
                     }
                     _staleKeys.Add(id);
                     _displayPositions.Remove(id);
