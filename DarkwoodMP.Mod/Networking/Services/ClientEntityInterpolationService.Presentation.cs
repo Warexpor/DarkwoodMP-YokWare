@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using DG.Tweening;
 using DWMPHorde.Logging;
 using DWMPHorde.Sync;
 using HarmonyLib;
@@ -442,6 +443,21 @@ namespace DWMPHorde.Networking
             }
             if (c.inventory != null)
                 c.inventory.invType = Inventory.InvType.deathDrop;
+            // Corpses that never played the death fade (late join, old saves) get
+            // no shadow either; fresh kills already faded it above.
+            if (c.shadow != null)
+            {
+                try
+                {
+                    tk2dBaseSprite shadowSprite = c.shadow.GetComponent<tk2dBaseSprite>();
+                    if (shadowSprite != null)
+                    {
+                        DOTween.Kill(shadowSprite);
+                        shadowSprite.color = new Color(1f, 1f, 1f, 0f);
+                    }
+                }
+                catch (System.Exception ex) { ModLog.Swallowed(ex); /* dismantled */ }
+            }
             ApplyDeathPose(c);
             c.isActive = false;
             ClearPendingCorpse(c);
@@ -482,6 +498,14 @@ namespace DWMPHorde.Networking
 
             if (c.hitCollider != null)
                 UnityEngine.Object.Destroy(c.hitCollider);
+
+            // Vanilla die2 fades the blob shadow; without it the client keeps a dark
+            // ellipse where the body fell.
+            if (c.shadow != null)
+            {
+                try { Core.tweenColor(c.shadow.gameObject, new Color(1f, 1f, 1f, 0f), 1f); }
+                catch (System.Exception ex) { ModLog.Swallowed(ex); /* dismantled */ }
+            }
 
             try
             {
@@ -556,6 +580,20 @@ namespace DWMPHorde.Networking
             _localDeathSoundPlayed.Remove(entityId);
             ClearPendingCorpse(c);
             RemovePresentationCorpseItem(c);
+            // A finished kill the host brought back: its shadow faded at death.
+            if (c.shadow != null)
+            {
+                try
+                {
+                    tk2dBaseSprite shadowSprite = c.shadow.GetComponent<tk2dBaseSprite>();
+                    if (shadowSprite != null)
+                    {
+                        DOTween.Kill(shadowSprite);
+                        shadowSprite.color = new Color(1f, 1f, 1f, 1f);
+                    }
+                }
+                catch (System.Exception ex) { ModLog.Swallowed(ex); /* dismantled */ }
+            }
             if (c.gameObject != null && !c.gameObject.activeSelf)
                 c.gameObject.SetActive(true);
         }
