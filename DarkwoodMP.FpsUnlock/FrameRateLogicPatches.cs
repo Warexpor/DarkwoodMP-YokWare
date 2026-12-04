@@ -150,12 +150,67 @@ namespace YokWare.FpsUnlock
         }
     }
 
-    // The click itself is the only true intent signal: a stale menu value must
-    // never overwrite the config, only an actual toggle flip does.
+    // SendMessage-by-name never reaches the private parameterless handler
+    // (proven: direct reflection flips it, every SendMessage path does not),
+    // whether RN neutered the body or delivery itself fails. So intercept at
+    // getClicked — reached by every real click as a plain method call — and
+    // perform vanilla's full trio (toggle + label + Apply-enable) here. The
+    // switchVsync takeover below stays as a second layer for direct callers.
+    [HarmonyPatch(typeof(Button), "getClicked")]
+    internal static class VsyncClickIntercept
+    {
+        private static bool Prefix(Button __instance, bool force, bool fromSwitch)
+        {
+            if (Settings.Enabled == null || !Settings.Enabled.Value || !FrameLock.IsNightmare())
+                return true;
+            try
+            {
+                if (__instance == null || __instance.function != "switchVsync")
+                    return true;
+                var main = Singleton<MainMenu>.Instance;
+                var video = main != null ? main.VideoMenu : null;
+                if (video == null)
+                    return true;
+                video.destVsync = video.destVsync >= 1 ? 0 : 1;
+                video.refreshVsyncText();
+                try { main.checkForChangedSettings(); } catch (Exception) { }
+                Settings.VSync.Value = video.destVsync;
+                try
+                {
+                    if (Singleton<InputScript>.Instance != null)
+                    {
+                        Singleton<InputScript>.Instance.didInstantAction = true;
+                        Singleton<InputScript>.Instance.clickedTime = Time.realtimeSinceStartup;
+                    }
+                }
+                catch (Exception) { }
+                Debug.Log("[FpsUnlock] vsync row clicked: destVsync=" + video.destVsync);
+                return false;
+            }
+            catch (Exception) { return true; }
+        }
+    }
+
+    // Second layer: if switchVsync itself ever runs (direct callers) but leaves
+    // destVsync untouched, perform vanilla's toggle here instead. On an
+    // un-neutered build the body flips it and this only adopts.
     [HarmonyPatch(typeof(Button), "switchVsync")]
     internal static class VsyncToggleAdopt
     {
-        private static void Postfix()
+        private static void Prefix(out int __state)
+        {
+            __state = -1;
+            try
+            {
+                var main = Singleton<MainMenu>.Instance;
+                var video = main != null ? main.VideoMenu : null;
+                if (video != null)
+                    __state = video.destVsync;
+            }
+            catch (Exception) { }
+        }
+
+        private static void Postfix(int __state)
         {
             if (Settings.Enabled == null || !Settings.Enabled.Value || !FrameLock.IsNightmare())
                 return;
@@ -163,7 +218,14 @@ namespace YokWare.FpsUnlock
             {
                 var main = Singleton<MainMenu>.Instance;
                 var video = main != null ? main.VideoMenu : null;
-                if (video != null && video.destVsync >= 0)
+                if (video == null)
+                    return;
+                if (__state >= 0 && video.destVsync == __state)
+                {
+                    video.destVsync = __state >= 1 ? 0 : 1;
+                    video.refreshVsyncText();
+                }
+                if (video.destVsync >= 0)
                     Settings.VSync.Value = video.destVsync > 0 ? 1 : 0;
             }
             catch (Exception) { }

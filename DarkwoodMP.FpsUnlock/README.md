@@ -1,4 +1,4 @@
-# YokWare FPS Unlock (separate add-on, v1.5.0)
+# YokWare FPS Unlock (separate add-on, v1.6.0)
 
 Standalone `YokWare.FpsUnlock.dll`. No dependency on the co-op mod; runs on
 vanilla Darkwood and on Reoccurring Nightmare 1.1g.
@@ -18,15 +18,15 @@ logic fixes below apply.
 ## The menu toggle works again (Nightmare)
 
 Nightmare's video menu shows a "disabled but preserved" note with a dead
-toggle. The toggle logic underneath is untouched vanilla, so the mod
-re-enables the button and shows the mod's own value in the label. Flipping
-the toggle writes the mod's setting at click time (a stale menu value can
-never overwrite the config), Apply persists it to the game's stored
-settings, and Revert restores the stored value. Nightmare's "disabled but
-preserved" hover note is rewritten in place at the popup choke point
-(Nightmare rewrote the popup routine itself with name-based special cases,
-so the row's own popup key was never the source). Hovering the row now says
-the option works again.
+toggle. The mod re-enables the button and shows its own value in the label.
+Clicks are handled directly at the click entry point, because the game's
+name-based dispatch never reaches the row's private handler: flipping the row
+writes the mod's setting at click time (a stale menu value can never
+overwrite the config), Apply persists it to the game's stored settings, and
+Revert restores the stored value. Nightmare's "disabled but preserved" hover
+note is rewritten in place at the popup choke point (Nightmare rewrote the
+popup routine itself with name-based special cases, so the row's own popup
+key was never the source). Hovering the row now says the option works again.
 
 ## Logic fixes (both editions)
 
