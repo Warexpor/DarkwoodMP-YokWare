@@ -238,15 +238,22 @@ namespace DWMPHorde.Sync
     /// <summary>
     /// Client: which differences are real. A difference is reported once it shows in two checks of
     /// its section in a row (a change still in flight shows in one); reported once, then again
-    /// as resolved when it goes away.
+    /// as resolved when it goes away. A key that keeps flapping (there, gone, there, like a
+    /// pickup at the edge of the compare radius) re-reports at most every
+    /// <see cref="ReReportCooldownChecks"/> checks instead of every cycle, so a chronic flap
+    /// stops burying fresh desyncs; a key that stays gone stays resolved.
     /// </summary>
     internal sealed class DesyncLedger
     {
         internal const int MaxLinesPerCheck = 25;
+        /// <summary>Checks after a resolve before the same key may be reported again (~2 min).</summary>
+        internal const int ReReportCooldownChecks = 8;
 
         private readonly Dictionary<byte, int> _checks = new Dictionary<byte, int>();
         private readonly Dictionary<string, int> _pending = new Dictionary<string, int>(StringComparer.Ordinal);
         private readonly Dictionary<string, string> _reported = new Dictionary<string, string>(StringComparer.Ordinal);
+        /// <summary>Key → check index when it may be reported again (set on resolve).</summary>
+        private readonly Dictionary<string, int> _quiet = new Dictionary<string, int>(StringComparer.Ordinal);
         private readonly List<string> _scratch = new List<string>();
 
         internal int ReportedCount => _reported.Count;
@@ -256,6 +263,7 @@ namespace DWMPHorde.Sync
             _checks.Clear();
             _pending.Clear();
             _reported.Clear();
+            _quiet.Clear();
         }
 
         /// <summary>One check of a section; returns the lines to log (new desyncs, resolved ones).</summary>
@@ -280,6 +288,14 @@ namespace DWMPHorde.Sync
                     if (_pending.TryGetValue(k, out int since) && since == idx - 1)
                     {
                         _pending.Remove(k);
+                        if (_quiet.TryGetValue(k, out int quietUntil) && idx < quietUntil)
+                        {
+                            // Flapping inside its cooldown: keep tracking presence (it must
+                            // still show twice in a row once the cooldown lapses) but stay quiet.
+                            _pending[k] = idx;
+                            continue;
+                        }
+                        _quiet.Remove(k);
                         _reported[k] = sectionName + " " + d.Key;
                         string line = "DESYNC " + sectionName + " " + d.Key
                             + ": host=" + Show(d.Host) + " client=" + Show(d.Client)
@@ -307,6 +323,9 @@ namespace DWMPHorde.Sync
                 else
                     hidden++;
                 _reported.Remove(k);
+                // A reappearance of this key re-reports only after the cooldown, so a
+                // chronic flap logs every few minutes instead of every cycle.
+                _quiet[k] = idx + ReReportCooldownChecks;
             }
 
             _scratch.Clear();
@@ -315,6 +334,19 @@ namespace DWMPHorde.Sync
                     _scratch.Add(k);
             foreach (string k in _scratch)
                 _pending.Remove(k);
+
+            // Prune spent cooldowns for this section (absent, unreported, expired).
+            _scratch.Clear();
+            foreach (string k in _quiet.Keys)
+            {
+                if (!k.StartsWith(prefix, StringComparison.Ordinal) || now.Contains(k)
+                    || _pending.ContainsKey(k) || _reported.ContainsKey(k))
+                    continue;
+                if (_quiet[k] <= idx)
+                    _scratch.Add(k);
+            }
+            foreach (string k in _scratch)
+                _quiet.Remove(k);
 
             if (hidden > 0)
                 lines.Add("... and " + hidden + " more in " + sectionName);

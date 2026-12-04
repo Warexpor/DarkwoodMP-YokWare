@@ -87,7 +87,11 @@ namespace DWMPHorde.Networking
         internal void NoteItemRepaired(Item item)
         {
             if (item != null && _net.Role == NetworkRole.Host)
+            {
                 _repairedItems.Add(item);
+                // A repaired piece stands again: stop re-asserting its break.
+                Sync.WreckPoseSync.ForgetReassert(item);
+            }
         }
 
         internal void ClearPendingBarricades()

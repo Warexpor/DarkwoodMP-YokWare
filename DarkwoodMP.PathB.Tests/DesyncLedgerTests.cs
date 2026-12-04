@@ -113,4 +113,34 @@ public class DesyncLedgerTests
         Assert.Equal(DesyncLedger.MaxLinesPerCheck + 1, lines.Count);
         Assert.Equal("... and 15 more in Items", lines[^1]);
     }
+
+    [Fact]
+    public void Ledger_FlappingKeyReReportsOnlyAfterCooldown()
+    {
+        var l = new DesyncLedger();
+        Assert.Empty(l.Evaluate(1, "Pickups", D("p1")));
+        Assert.Single(l.Evaluate(1, "Pickups", D("p1")));       // reported
+        Assert.Equal(new[] { "resolved Pickups p1" }, l.Evaluate(1, "Pickups", D())); // resolved, cooling
+        // The flap is back right away: two in a row again, but still cooling -> quiet.
+        for (int i = 0; i < DesyncLedger.ReReportCooldownChecks - 1; i++)
+            Assert.Empty(l.Evaluate(1, "Pickups", D("p1")));
+        // Cooldown lapsed: two-in-a-row presence reports again.
+        var again = l.Evaluate(1, "Pickups", D("p1"));
+        Assert.Single(again);
+        Assert.StartsWith("DESYNC Pickups p1", again[0]);
+    }
+
+    [Fact]
+    public void Ledger_CooldownDoesNotDelayFreshKeys()
+    {
+        var l = new DesyncLedger();
+        Assert.Empty(l.Evaluate(1, "Pickups", D("p1")));
+        Assert.Single(l.Evaluate(1, "Pickups", D("p1")));
+        Assert.Equal(new[] { "resolved Pickups p1" }, l.Evaluate(1, "Pickups", D()));
+        // A different key reports on the normal two-check rule while p1 cools.
+        Assert.Empty(l.Evaluate(1, "Pickups", D("p1", "p2")));
+        var lines = l.Evaluate(1, "Pickups", D("p1", "p2"));
+        Assert.Single(lines);
+        Assert.StartsWith("DESYNC Pickups p2", lines[0]);
+    }
 }

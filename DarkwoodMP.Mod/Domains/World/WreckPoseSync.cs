@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 using DWMPHorde.Logging;
 using DWMPHorde.Networking;
 using LiteNetLib;
@@ -68,6 +69,105 @@ namespace DWMPHorde.Sync
             };
             net.Broadcast(NetMessageType.ItemPose, w => msg.Serialize(w), DeliveryMethod.ReliableOrdered);
             ModRuntime.LegacyInfo($"[WreckPose] TX {msg.Name} id={msg.SaveId} rest at {p} rot={r.y:F0} (broke at {breakPos})");
+            RememberBreak(msg);
+        }
+
+        /// <summary>
+        /// Destroyed furniture the breaking peer already announced (ItemPose): re-asserted
+        /// periodically so a peer that missed the break (chunk unloaded, resolve failed)
+        /// still retires its phantom instead of keeping it forever. Entries expire after
+        /// <see cref="ReassertMaxAgeSec"/> (late-join bulk covers older breaks) and clear
+        /// when the piece is repaired.
+        /// </summary>
+        private struct BrokenEntry
+        {
+            public int SaveId;
+            public string Name;
+            public Vector3 BreakPos;
+            public Vector3 RestPos;
+            public Vector3 RestRot;
+            public float FirstSeen;
+        }
+
+        private static readonly List<BrokenEntry> _reassert = new List<BrokenEntry>(); // reset-in: Reset
+        private static float _nextReassertAt; // reset-in: Reset
+        private const float ReassertIntervalSec = 60f;
+        private const float ReassertMaxAgeSec = 600f;
+        private const int ReassertMaxEntries = 128;
+
+        internal static void Reset()
+        {
+            _reassert.Clear();
+            _nextReassertAt = 0f;
+        }
+
+        private static void RememberBreak(ItemPoseMessage msg)
+        {
+            for (int i = _reassert.Count - 1; i >= 0; i--)
+            {
+                BrokenEntry e = _reassert[i];
+                if (msg.SaveId > 0 ? e.SaveId == msg.SaveId
+                    : e.SaveId <= 0 && e.Name == msg.Name)
+                    _reassert.RemoveAt(i);
+            }
+            if (_reassert.Count >= ReassertMaxEntries)
+                _reassert.RemoveAt(0);
+            _reassert.Add(new BrokenEntry
+            {
+                SaveId = msg.SaveId,
+                Name = msg.Name,
+                BreakPos = new Vector3(msg.BreakX, msg.BreakY, msg.BreakZ),
+                RestPos = new Vector3(msg.PosX, msg.PosY, msg.PosZ),
+                RestRot = new Vector3(msg.RotX, msg.RotY, msg.RotZ),
+                FirstSeen = Time.unscaledTime
+            });
+        }
+
+        /// <summary>Forget a pending destroy re-assert: the piece stands again.</summary>
+        internal static void ForgetReassert(Item item)
+        {
+            if (item == null || _reassert.Count == 0)
+                return;
+            int id = WorldQueryHelper.FurnitureSaveId(item.gameObject);
+            string name = item.gameObject != null ? item.gameObject.name : item.name;
+            Vector3 p = item.transform.position;
+            for (int i = _reassert.Count - 1; i >= 0; i--)
+            {
+                BrokenEntry e = _reassert[i];
+                if (id > 0 ? e.SaveId == id
+                    : e.SaveId <= 0 && e.Name == name && (e.BreakPos - p).sqrMagnitude < 4f)
+                    _reassert.RemoveAt(i);
+            }
+        }
+
+        /// <summary>Re-send remembered breaks; called once a second.</summary>
+        internal static void TryFlushReasserts()
+        {
+            if (_reassert.Count == 0)
+                return;
+            float now = Time.unscaledTime;
+            for (int i = _reassert.Count - 1; i >= 0; i--)
+                if (now - _reassert[i].FirstSeen > ReassertMaxAgeSec)
+                    _reassert.RemoveAt(i);
+            if (_reassert.Count == 0 || now < _nextReassertAt)
+                return;
+            _nextReassertAt = now + ReassertIntervalSec;
+            if (!NetGuard.Connected(out LanNetworkManager net))
+                return;
+            for (int i = 0; i < _reassert.Count; i++)
+            {
+                BrokenEntry e = _reassert[i];
+                var msg = new ItemPoseMessage
+                {
+                    SaveId = e.SaveId,
+                    Name = e.Name,
+                    BreakX = e.BreakPos.x, BreakY = e.BreakPos.y, BreakZ = e.BreakPos.z,
+                    PosX = e.RestPos.x, PosY = e.RestPos.y, PosZ = e.RestPos.z,
+                    RotX = e.RestRot.x, RotY = e.RestRot.y, RotZ = e.RestRot.z
+                };
+                net.Broadcast(NetMessageType.ItemPose, w => msg.Serialize(w), DeliveryMethod.ReliableOrdered);
+            }
+            ModRuntime.LegacyInfo($"[WreckPose] re-asserted {_reassert.Count} break(s)");
         }
 
         /// <summary>

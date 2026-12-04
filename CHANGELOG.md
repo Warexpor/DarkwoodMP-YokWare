@@ -3,8 +3,21 @@
 ## Versioning
 
 The current product line is `0.9.x`. The product version is
-**0.9.17-RO**. The current Horde wire protocol is **88**. Every install in a session
+**0.9.19-RO**. The current Horde wire protocol is **88**. Every install in a session
 needs the same DLL; the protocol is checked on join.
+
+## 0.9.19-RO — Workbench races, merge wear, and phantom furniture
+
+- **Two cooks at one workbench no longer bounce:** when a client puts an item into a slot the host just filled, the host now lands it in a free slot of the same container instead of sending it back to the bag. Only a genuinely full container still says no.
+- **Stacking stops eating durability:** merging a stack into a container sent the merged whole-stack wear as if it were the added stack's, and the host blended it a second time, so every merge drifted. The added stack's own wear is now recovered before sending, and the host lands exactly where vanilla does. Nothing on the wire changed, so old saves and sessions carry over.
+- **Smashed furniture stops haunting the client:** a break the client missed (chunk unloaded, bad resolve) used to survive forever as a whole phantom. The breaker now re-asserts remembered breaks once a minute, and a repair stops the reminders.
+- **Edits for unloaded containers are held, not lost:** takes and places arriving before their container spawned here were dropped, so the workbench lost edits and essence removes made during loads, seeding denies and drift. They now wait up to thirty seconds for the container and apply on arrival, and a snapshot that lands first supersedes them. Nothing on the wire changed, so old saves and sessions carry over.
+
+## 0.9.18-RO — Host-log hunt: quieter light sync, honest tick metric, calmer desyncs
+
+- **Burn light sync went verbose-only:** aiming a molotov in and out logged a light ON/OFF pair on both machines at Dev preset, dozens of lines per fight. Those transitions are now behind `VerboseLightSync`, exactly like the flashlight ones already were.
+- **The entity tick metric no longer cries wolf:** a pause or title stretch with no broadcast used to fold its whole stall into the next `hostEntTick` report (one window read avg=2307ms max=24883ms while everything around it was live). The baseline now resyncs across pauses and disconnects, so the number again means tick health.
+- **Chronic desync flaps log every few minutes, not every cycle:** a pickup disagreeing across checks (there, gone, there) re-reported on every flap. It still reports on the normal two-check rule, still resolves the moment it agrees, but a reappearance inside the cooldown stays quiet, so one restless pile stops burying fresh desyncs. Nothing on the wire changed, so old saves and sessions carry over.
 
 ## 0.9.17-RO — Death-bag take behind looted notice
 

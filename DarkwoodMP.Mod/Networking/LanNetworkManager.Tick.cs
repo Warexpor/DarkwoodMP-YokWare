@@ -82,6 +82,7 @@ namespace DWMPHorde.Networking
             BulkSyncHandlers?.TryFlushPendingHideoutState();
             ContainerLootHandlers?.TryFlushPendingHideoutUpgrades();
             ContainerPendingHandlers?.TryFlushPendingEntityStates();
+            ContainerPendingHandlers?.TryFlushPendingMissingActions();
             TradeHandlers.TryFlushPendingTradeInventories();
             LockHandlers.TryFlushPendingConstructibles();
             StationHandlers.TryFlushPendingSawStates();
@@ -92,6 +93,7 @@ namespace DWMPHorde.Networking
             WorldBurnHandlers.TryFlushPending();
             Sync.StationSyncHelpers.FlushLureOutbox(force: false);
             BarricadeHandlers.TryFlushPendingBarricadeEvents();
+            Sync.WreckPoseSync.TryFlushReasserts();
             NightHandlers.TryFlushPendingScenario();
             LockHandlers.TryFlushPendingLocks();
             Sync.WorldPhysicsSyncService.TryFlushPendingLights();
