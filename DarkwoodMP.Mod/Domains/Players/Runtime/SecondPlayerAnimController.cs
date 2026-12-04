@@ -50,6 +50,7 @@ namespace DWMPHorde.Players
         // The torch flame particles follow the hand per frame (item emitterPositions); its light
         // stays at the body centre, as vanilla Player does.
         private Transform _particleEmitter;
+        private Transform _lightEmitter;
         private InvItem _emitterItem;
 
         /// <summary>Current locomotion state.</summary>
@@ -143,6 +144,7 @@ namespace DWMPHorde.Players
         {
             _emitterItem = itemDef;
             _particleEmitter = transform.Find("ItemParticleEmitter");
+            _lightEmitter = transform.Find("ItemLightEmitter");
             _lastEmitterClipMiss = null;
         }
 
@@ -152,6 +154,7 @@ namespace DWMPHorde.Players
         public void ClearEmittedItem()
         {
             _emitterItem = null;
+            _lightEmitter = null;
             _lastEmitterClipMiss = null;
         }
 
@@ -160,7 +163,9 @@ namespace DWMPHorde.Players
         {
             if (_emitterItem == null || string.IsNullOrEmpty(itemType))
                 return false;
-            if (transform.Find("ItemLightEmitter") == null)
+            if (_lightEmitter == null)
+                _lightEmitter = transform.Find("ItemLightEmitter");
+            if (_lightEmitter == null)
                 return false;
             string t = _emitterItem.type ?? _emitterItem.name ?? "";
             return string.Equals(t, itemType, System.StringComparison.OrdinalIgnoreCase)

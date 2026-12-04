@@ -25,6 +25,9 @@ namespace DWMPHorde.Sync
         private static MapPinOverlay _instance; // process-scoped: DontDestroyOnLoad driver
         private readonly List<tk2dTextMesh> _labels = new List<tk2dTextMesh>(32);
         private tk2dTextMesh _hint, _draftText;
+        private string _hintCacheKey;
+        private string _hintCacheText;
+        private bool _hintCacheRu;
         private string _draft = "";
         private string _draftShownFrom; // the draft _draftShown was made from
         private bool _draftShownCaret;
@@ -181,15 +184,30 @@ namespace DWMPHorde.Sync
         {
             if (_hint == null)
                 _hint = Create("YokWare_MapPinHint", 2f);
+            bool ru = Loc.Russian;
+            bool hovered = MapPinView.HoveredId != 0;
+            bool ghost = !Editing && !hovered && MapPinView.GhostShown;
+            int kind = ghost ? (int)MapPinView.SelectedKind : 0;
+            string key = (Editing ? "e1" : "e0") + (hovered ? "h1" : "h0") + kind + (ghost ? "g1" : "g0");
             string text;
-            if (Editing)
-                text = Loc.T("Enter - save  ·  Esc - cancel");
-            else if (MapPinView.HoveredId != 0)
-                text = Loc.T("RMB - erase  ·  wheel - change the mark  ·  double click - write on it");
-            else if (MapPinView.GhostShown)
-                text = Loc.T(MapPinBoard.KindName(MapPinView.SelectedKind));
+            if (_hintCacheText == null || _hintCacheRu != ru || _hintCacheKey == null || !string.Equals(_hintCacheKey, key, System.StringComparison.Ordinal))
+            {
+                if (Editing)
+                    text = Loc.T("Enter - save  ·  Esc - cancel");
+                else if (hovered)
+                    text = Loc.T("RMB - erase  ·  wheel - change the mark  ·  double click - write on it");
+                else if (ghost)
+                    text = Loc.T(MapPinBoard.KindName(MapPinView.SelectedKind));
+                else
+                    text = Loc.T("RMB - mark  ·  wheel - choose the mark  ·  MMB - signal");
+                _hintCacheKey = key;
+                _hintCacheText = text;
+                _hintCacheRu = ru;
+            }
             else
-                text = Loc.T("RMB - mark  ·  wheel - choose the mark  ·  MMB - signal");
+            {
+                text = _hintCacheText;
+            }
             Show(_hint, text, HintColor, Screen.width * 0.5f, HintZ * s, depth);
         }
 

@@ -103,12 +103,13 @@ namespace DWMPHorde.Networking
             if (player.recipes != null)
             {
                 data.Recipes = new List<string>();
+                var seen = new HashSet<string>(StringComparer.Ordinal);
                 for (int i = 0; i < player.recipes.Count; i++)
                 {
                     if (player.recipes[i] != null)
                     {
                         InvItem comp = player.recipes[i].GetComponent<InvItem>();
-                        if (comp != null && !string.IsNullOrEmpty(comp.type) && !data.Recipes.Contains(comp.type))
+                        if (comp != null && !string.IsNullOrEmpty(comp.type) && seen.Add(comp.type))
                             data.Recipes.Add(comp.type);
                     }
                 }

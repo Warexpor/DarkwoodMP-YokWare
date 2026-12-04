@@ -3,8 +3,15 @@
 ## Versioning
 
 The current product line is `0.9.x`. The product version is
-**0.9.14-RO**. The current Horde wire protocol is **88**. Every install in a session
+**0.9.15-RO**. The current Horde wire protocol is **88**. Every install in a session
 needs the same DLL; the protocol is checked on join.
+
+## 0.9.15-RO — Stutter pass, frame garbage and repeated scans
+
+- **Smoother frames under load:** nameplates no longer build throwaway vectors and missing names are cached, voice distance math avoids temp objects, and the radio world pickup sweep runs every ten seconds instead of every three. The host recomputes Nightmare player flags twice a second instead of thirty times, and held light lookups reuse the last found light instead of walking the held item each send.
+- **Cheaper host entity and physics ticks:** the host caches NPC and cull lookups per body instead of asking Unity twice per creature per tick, and moving creature scan centers refresh twice a second instead of every physics tick. Nothing on the wire changed, so old saves and sessions carry over.
+- **Deaths skip the scene scan:** the death bag path used to walk every DeathDrop in the scene on each death, which froze the game for tens of milliseconds right as the bag dropped. It now uses the live bag registry plus the scene registry, with the full scan kept only as a last resort for bags outside the container. Spectator camera caching, proxy emitter caching, and the map hint cache remove a few more per frame lookups.
+- **Hover and backup dedupe:** the peer health bar hover reuses its camera instead of asking Unity every frame, and the character backup dedupes recipes with a set instead of rescanning the list.
 
 ## 0.9.14-RO — Walkie difficulty, walkie noise, and earned map pings
 
@@ -12,6 +19,9 @@ needs the same DLL; the protocol is checked on join.
 - **Walkies can go quiet to creatures:** a radio playing talk is still heard where its carrier stands when the host keeps `WalkieAlertsEnemies` on (needs `VoiceAlertsEnemies` too). Turn it off and only direct speech alerts creatures; switching a walkie off still silences it either way.
 - **Map pings are earned by distance:** a ping now reaches nearby players outright (within shouting distance, `MapPingNearDistance`, tunable in Host settings) and only reaches farther players carrying a navigation device (a vanilla map item, or the Reoccurring Nightmare Military Navigation Device / GPS). Standing close, marks show for everyone with no device needed. Set `MapPingRequiresNav` off for the old free ping from anywhere. The host's value decides.
 - **Where they live:** the two creature and ping rules are host rules in Multiplayer > Host settings, so a mid-game change applies to everyone at once. The bench level is personal crafting difficulty in Multiplayer > Settings.
+- **The dead hear morning coming:** dying at night cut the pre-dawn sting on the spot, so a player spectating the rest of the night never heard it while the living waited out the last minutes. The stop is now skipped while the night is still on, and clients play the cue even without a live body to anchor it, so it rings for everyone still in the session.
+- **Dead mobs lose their shadows on the client:** the blob shadow under a kill is faded by vanilla die, which never runs on a client copy, so it sat on the ground where the body fell. Client deaths now fade it the same way, old corpses get none, and a body the host brings back gets its shadow restored.
+- **Put-away bodies go quiet:** a stale body the client hides (a host mob that vanished without a despawn, a duplicate tucked under a fresh phantom) and villagers sent away for the night kept their voice loops playing, since deactivating a body never stops its audio. Their loops are now stopped as they are put away, and the next snapshot restarts them if the body is driven again, so a night growl no longer drones into morning.
 
 ## 0.9.13-RO — Client repairs land, shadows kill the same lamps
 

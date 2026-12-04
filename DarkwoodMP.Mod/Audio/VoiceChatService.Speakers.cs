@@ -524,7 +524,12 @@ namespace DWMPHorde.Audio
             return s.TalkerInside;
         }
 
-        private static float DistXz(Vector3 a, Vector3 b) => Vector2.Distance(new Vector2(a.x, a.z), new Vector2(b.x, b.z));
+        private static float DistXz(Vector3 a, Vector3 b)
+        {
+            float dx = a.x - b.x;
+            float dz = a.z - b.z;
+            return Mathf.Sqrt(dx * dx + dz * dz);
+        }
 
         /// <summary>
         /// The nearest other player within earshot whose walkie is on (PlayerState

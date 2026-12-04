@@ -219,6 +219,9 @@ namespace DWMPHorde.Networking
                 }
                 if (dup != null && dup.gameObject != null && dup.gameObject.activeSelf && dup.alive)
                 {
+                    // Deactivation never stops audio: quiet its loop first or a 2D
+                    // bed drones on under the phantom.
+                    EntityLoopSync.Stop(dup);
                     dup.gameObject.SetActive(false);
                     if (EntitySyncLog.On)
                         EntitySyncLog.Event(() => "[ClientPending] hid duplicate " + p.EntityName + " for phantom id=" + p.HostId);

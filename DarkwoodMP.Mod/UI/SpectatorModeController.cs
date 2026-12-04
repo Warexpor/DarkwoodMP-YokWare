@@ -14,6 +14,8 @@ namespace DWMPHorde.Spectator
         private Transform _followTarget;
         private PlayerVisionController _proxyVision;
         private Transform _audioListener;
+        private Player _ccPlayer;
+        private CharacterController _cachedCc;
         private Vector3 _savedAudioListenerPosition;
         private Quaternion _savedAudioListenerRotation;
         private Vector3 _savedPlayerPosition;
@@ -445,7 +447,12 @@ namespace DWMPHorde.Spectator
             // Without this, teleporting via direct position assignment skips
             // OnTriggerEnter/OnTriggerExit for room/area volumes, causing the
             // game to play the wrong ambient (e.g. outdoor sounds when inside).
-            var cc = player.GetComponent<CharacterController>();
+            if (_ccPlayer != player || _cachedCc == null)
+            {
+                _ccPlayer = player;
+                _cachedCc = player != null ? player.GetComponent<CharacterController>() : null;
+            }
+            var cc = _cachedCc;
             if (cc != null && cc.enabled)
             {
                 cc.enabled = false;

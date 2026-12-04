@@ -28,6 +28,23 @@ namespace DWMPHorde.Networking
         private float _lightParamsForceTimer;
         private float _localHeldLightStartTime = -1f;
         private float _localHeldLightLongevity = 3f;
+        private static AccessTools.FieldRef<Player, Light2D> FlashlightRef; // process-scoped: reflection handle, resolved once
+        private static bool _flashlightRefTried; // process-scoped: with FlashlightRef
+        private static Light2D ReadFlashlight(Player local)
+        {
+            if (!_flashlightRefTried)
+            {
+                _flashlightRefTried = true;
+                try { FlashlightRef = AccessTools.FieldRefAccess<Player, Light2D>("Flashlight"); }
+                catch (Exception ex) { ModLog.Swallowed(ex); FlashlightRef = null; }
+            }
+            if (FlashlightRef == null || local == null)
+                return null;
+            try { return FlashlightRef(local); }
+            catch (Exception ex) { ModLog.Swallowed(ex); return null; }
+        }
+        private UnityEngine.Object _fallbackLightHeld; // process-scoped: with _fallbackLight
+        private Light2D _fallbackLight; // process-scoped: with _fallbackLightHeld
         private const float LightParamsForceInterval = 0.15f; // ~6.6 Hz while active (was 1 Hz)
         private const float LightRadiusDirtyEps = 5f;
         private const float LightIntensityDirtyEps = 0.02f;
@@ -53,6 +70,8 @@ namespace DWMPHorde.Networking
             _lastSentFlashColorR = _lastSentFlashColorG = _lastSentFlashColorB = 0f;
             _lastSentFlareItemType = null;
             _lightParamsForceTimer = 0f;
+            _fallbackLightHeld = null;
+            _fallbackLight = null;
         }
 
         /// <summary>
@@ -88,7 +107,7 @@ namespace DWMPHorde.Networking
                 if (InstalledGame.IsNightmare && (item.isFlashlight || item.isFirearm))
                 {
                     // The overhaul drives the same cone when a firearm's mounted light is on.
-                    flash = Traverse.Create(local).Field("Flashlight").GetValue<Light2D>();
+                    flash = ReadFlashlight(local);
                     flashActive = flash != null && flash.gameObject.activeInHierarchy;
                 }
             }
@@ -109,7 +128,14 @@ namespace DWMPHorde.Networking
                 Light2D itemLight = heldFlareLight != null ? heldFlareLight : heldMatchLight;
                 Flare flareComp = heldFlareComp;
                 if (itemLight == null && local.heldItem != null)
-                    itemLight = local.heldItem.GetComponentInChildren<Light2D>(true);
+                {
+                    if (!ReferenceEquals(local.heldItem, _fallbackLightHeld) || _fallbackLight == null)
+                    {
+                        _fallbackLightHeld = local.heldItem;
+                        _fallbackLight = local.heldItem.GetComponentInChildren<Light2D>(true);
+                    }
+                    itemLight = _fallbackLight;
+                }
 
                 if (itemLight != null)
                 {
@@ -223,7 +249,7 @@ namespace DWMPHorde.Networking
                 flags |= PlayerStateMessage.LightFlagFlashlight;
                 msg.FlashlightActive = true;
                 if (flash == null)
-                    flash = Traverse.Create(local).Field("Flashlight").GetValue<Light2D>();
+                    flash = ReadFlashlight(local);
                 if (flash != null)
                 {
                     msg.FlashRadius = flash.LightRadius;

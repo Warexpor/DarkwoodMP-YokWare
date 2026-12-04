@@ -23,12 +23,16 @@ namespace DWMPHorde.Sync
         private static readonly Dictionary<int, string> _roster = new Dictionary<int, string>(); // reset-in: Reset
         /// <summary>The name last told to the host (client) or put in the roster (host).</summary>
         private static string _sent; // reset-in: Reset
+        private static readonly Dictionary<int, string> _fallbackCache = new Dictionary<int, string>(8); // reset-in: Reset
+        private static bool _fallbackRu; // reset-in: Reset
 
         public static void Reset()
         {
             _reported.Clear();
             _roster.Clear();
             _sent = null;
+            _fallbackCache.Clear();
+            _fallbackRu = false;
         }
 
         private static string _steamName; // process-scoped: the Steam account's name, read once
@@ -106,7 +110,20 @@ namespace DWMPHorde.Sync
             else
                 _roster.TryGetValue(playerId, out name);
             if (string.IsNullOrEmpty(name) || name == "Player")
-                return (Loc.Russian ? "Игрок " : "Player ") + playerId;
+            {
+                bool ru = Loc.Russian;
+                if (ru != _fallbackRu)
+                {
+                    _fallbackRu = ru;
+                    _fallbackCache.Clear();
+                }
+                if (!_fallbackCache.TryGetValue(playerId, out string cached))
+                {
+                    cached = (ru ? "Игрок " : "Player ") + playerId;
+                    _fallbackCache[playerId] = cached;
+                }
+                return cached;
+            }
             return name;
         }
 

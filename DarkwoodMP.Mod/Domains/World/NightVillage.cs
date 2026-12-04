@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using DWMPHorde.Audio;
 using DWMPHorde.Networking;
 using HarmonyLib;
 using UnityEngine;
@@ -169,6 +170,10 @@ namespace DWMPHorde.Sync
                 {
                     Culled.Remove(c.gameObject);
                     Hidden.Add(c.gameObject);
+                    // Deactivation never stops audio: quiet its loop first or it
+                    // drones on while away. Dawn Show re-enables; vanilla AI and
+                    // snapshots restart the loop as needed.
+                    EntityLoopSync.Stop(c);
                     c.gameObject.SetActive(false);
                 }
                 else if (!Hidden.Contains(c.gameObject))
