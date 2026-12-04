@@ -3,8 +3,13 @@
 ## Versioning
 
 The current product line is `0.9.x`. The product version is
-**0.9.15-RO**. The current Horde wire protocol is **88**. Every install in a session
+**0.9.16-RO**. The current Horde wire protocol is **88**. Every install in a session
 needs the same DLL; the protocol is checked on join.
+
+## 0.9.16-RO — Workbench live refresh and dream single-death cleanup
+
+- **Workbench shows new parts right away:** two players with the same bench open no longer need to close and reopen it when the other one drops in the missing piece. Pile takes and places arriving on the wire now refresh the upgrade state and the recipe list in place, on the host and the client.
+- **One dream death no longer strands the fight:** the extra black chomper trim and the spectator retarget now only count the players still playing the dream. A dead dreamer is ignored when picking which extra goes, the watcher follows a living dreamer instead of a corpse or someone who already left, and the host no longer counts a fallen body as near cover.
 
 ## 0.9.15-RO — Stutter pass, frame garbage and repeated scans
 

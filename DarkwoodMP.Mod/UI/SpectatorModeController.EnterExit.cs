@@ -308,8 +308,11 @@ namespace DWMPHorde.Spectator
         {
             if (!NetGuard.Connected(out var net)) return false;
 
+            bool dreamDead = FinalDreamsceneManager.IsLocalDead;
             var living = net.GetAllProxies()
-                .Where(p => IsPresent(p) && p.GetComponent<CharBase>()?.alive != false)
+                .Where(p => IsPresent(p) && p.GetComponent<CharBase>()?.alive != false
+                    && (!dreamDead || (FinalDreamsceneManager.IsLiveRemoteDreamer(p.PlayerId)
+                        && !DreamExit.HasLeft(p.PlayerId))))
                 .OrderBy(p => p.PlayerId)
                 .ToList();
             if (living.Count == 0) return false;

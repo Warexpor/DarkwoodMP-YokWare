@@ -149,14 +149,16 @@ namespace DWMPHorde.Patches
         {
             float best = float.MaxValue;
             if (Player.Instance != null && Player.Instance.gameObject.activeInHierarchy
-                && DreamSyncManager.IsAtDreamPad(Player.Instance.transform.position))
+                && FinalDreamsceneManager.LocalIsLiveDreamer())
                 best = Vector3.Distance(pos, Player.Instance.transform.position);
             var net = ModRuntime.Network;
             if (net == null)
                 return best;
             foreach (var proxy in net.GetAllProxies())
             {
-                if (proxy == null || !DreamSyncManager.IsRemoteInDream(proxy.PlayerId))
+                if (proxy == null || !FinalDreamsceneManager.IsLiveRemoteDreamer(proxy.PlayerId))
+                    continue;
+                if (DWMPHorde.Sync.DreamExit.HasLeft(proxy.PlayerId))
                     continue;
                 float d = Vector3.Distance(pos, proxy.transform.position);
                 if (d < best)

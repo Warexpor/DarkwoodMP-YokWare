@@ -481,6 +481,7 @@ namespace DWMPHorde.Sync
             // Stable order by PlayerId; prefer living proxies (3+ cycle).
             Transform followTarget = net.GetAllProxies()
                 .Where(p => p != null && p.GetComponent<CharBase>()?.alive != false
+                    && FinalDreamsceneManager.IsLiveRemoteDreamer(p.PlayerId)
                     && !DreamExit.HasLeft(p.PlayerId))
                 .OrderBy(p => p.PlayerId)
                 .Select(p => p.transform)
