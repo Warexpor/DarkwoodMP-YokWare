@@ -58,10 +58,10 @@ namespace YokWare.FpsUnlock
         }
     }
 
-    // Nightmare's menu shows a "disabled but preserved" note with a dead
-    // toggle. The toggle logic underneath is untouched vanilla, so re-enabling
-    // the button and showing the mod's own value is enough to make it work
-    // again. The stale note object is relabeled so the menu stops lying.
+    // Nightmare's menu shows a "disabled but preserved" hover popup on the
+    // Vsync row and a dead toggle. The toggle logic underneath is untouched
+    // vanilla, so re-enabling the button, clearing the row's popup key and
+    // showing the mod's own value is enough to make it work again.
     [HarmonyPatch(typeof(VideoMenu), "OnEnable")]
     internal static class VideoMenuVsyncUnlock
     {
@@ -78,31 +78,19 @@ namespace YokWare.FpsUnlock
                     if (btn != null)
                     {
                         btn.disabled = false;
-                        if (btn.disabledBackground != null)
-                            btn.disabledBackground.SetActive(false);
+                        try { btn.setNormal(); } catch (Exception) { }
                         if (string.IsNullOrEmpty(btn.function))
                             btn.function = "switchVsync";
+                        // Nightmare's "disabled but preserved" note is the row's hover
+                        // popup (Button.popupType -> Language text). Clearing it
+                        // restores vanilla behavior: no popup on this row.
+                        btn.popupType = "";
                     }
                 }
                 int want = Settings.VSync.Value >= 1 ? 1 : 0;
                 __instance.destVsync = want;
                 FrameRateLogic.MenuSetVsync = want;
                 __instance.refreshVsyncText();
-                foreach (Component c in __instance.GetComponentsInChildren<Component>(true))
-                {
-                    if (c == null || c.GetType().Name != "tk2dTextMesh")
-                        continue;
-                    var prop = c.GetType().GetProperty("text");
-                    if (prop == null || !prop.CanRead || !prop.CanWrite)
-                        continue;
-                    string s = null;
-                    try { s = prop.GetValue(c, null) as string; } catch (Exception) { continue; }
-                    if (!string.IsNullOrEmpty(s) && s.IndexOf("disabled but preserved", StringComparison.OrdinalIgnoreCase) >= 0)
-                    {
-                        try { prop.SetValue(c, "Unlocked by YokWare FPS Unlock: this option works again.", null); } catch (Exception) { }
-                        break;
-                    }
-                }
             }
             catch (Exception ex)
             {
