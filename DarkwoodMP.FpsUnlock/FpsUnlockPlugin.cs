@@ -45,6 +45,7 @@ namespace YokWare.FpsUnlock
             PatchHelper.TryPatch(harmony, typeof(MenuApplyUnlock), Logger.LogWarning);
             PatchHelper.TryPatch(harmony, typeof(RevertVsyncAdopt), Logger.LogWarning);
             PatchHelper.TryPatch(harmony, typeof(VideoMenuVsyncUnlock), Logger.LogWarning);
+            PatchHelper.TryPatch(harmony, typeof(VsyncToggleAdopt), Logger.LogWarning);
             Logger.LogInfo(PluginInfo.Name + " v" + PluginInfo.Version
                 + ": Nightmare 60fps lock lifted (vsync=" + QualitySettings.vSyncCount
                 + " target=" + Application.targetFrameRate + ").");
@@ -80,6 +81,7 @@ namespace YokWare.FpsUnlock
             PatchHelper.TryPatch(harmony, typeof(MenuApplyUnlock), LoggerInstance.Warning);
             PatchHelper.TryPatch(harmony, typeof(RevertVsyncAdopt), LoggerInstance.Warning);
             PatchHelper.TryPatch(harmony, typeof(VideoMenuVsyncUnlock), LoggerInstance.Warning);
+            PatchHelper.TryPatch(harmony, typeof(VsyncToggleAdopt), LoggerInstance.Warning);
             LoggerInstance.Msg(PluginInfo.Name + " v" + PluginInfo.Version
                 + ": Nightmare 60fps lock lifted (vsync=" + QualitySettings.vSyncCount
                 + " target=" + Application.targetFrameRate + ").");
@@ -168,7 +170,10 @@ namespace YokWare.FpsUnlock
         {
             if (!UnlockGate.Active())
                 return;
-            MenuChoice.AdoptAndApply(__instance != null ? __instance.VideoMenu : null);
+            // No adoption here: the toggle click already wrote the config, and a
+            // stale menu value must never overwrite it. Just re-apply.
+            FrameRateLogic.MenuSetVsync = -1;
+            FrameLock.Apply(Settings.VSync.Value, Settings.TargetFps.Value);
         }
     }
 
@@ -187,7 +192,7 @@ namespace YokWare.FpsUnlock
                     video = main.VideoMenu;
             }
             catch (Exception) { }
-            MenuChoice.AdoptAndApply(video);
+            MenuChoice.AdoptStoredAndApply(video);
         }
     }
 

@@ -4,6 +4,6 @@ namespace YokWare.FpsUnlock
     {
         public const string Guid = "com.yokware.fpsunlock";
         public const string Name = "YokWare FPS Unlock";
-        public const string Version = "1.2.0";
+        public const string Version = "1.3.0";
     }
 }

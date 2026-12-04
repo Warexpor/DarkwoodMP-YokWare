@@ -42,16 +42,15 @@ namespace YokWare.FpsUnlock
 
     internal static class MenuChoice
     {
-        internal static void AdoptAndApply(VideoMenu video)
+        /// <summary>Adopt the menu's own value after Revert restores the stored
+        /// setting, but only if the video menu was actually opened (otherwise a
+        /// background call could adopt a stale value nobody chose).</summary>
+        internal static void AdoptStoredAndApply(VideoMenu video)
         {
             try
             {
-                if (video != null && FrameRateLogic.MenuSetVsync >= 0)
-                {
-                    int dest = video.destVsync;
-                    if (dest >= 0 && dest != FrameRateLogic.MenuSetVsync)
-                        Settings.VSync.Value = dest > 0 ? 1 : 0;
-                }
+                if (video != null && FrameRateLogic.MenuSetVsync >= 0 && video.destVsync >= 0)
+                    Settings.VSync.Value = video.destVsync > 0 ? 1 : 0;
             }
             catch (Exception) { }
             FrameRateLogic.MenuSetVsync = -1;
@@ -59,9 +58,10 @@ namespace YokWare.FpsUnlock
         }
     }
 
-    // Nightmare's menu shows a "disabled but preserved" note and dead toggle.
-    // The toggle logic itself is untouched vanilla, so re-enabling the button
-    // and showing the mod's own value is enough to make it work again.
+    // Nightmare's menu shows a "disabled but preserved" note with a dead
+    // toggle. The toggle logic underneath is untouched vanilla, so re-enabling
+    // the button and showing the mod's own value is enough to make it work
+    // again. The stale note object is relabeled so the menu stops lying.
     [HarmonyPatch(typeof(VideoMenu), "OnEnable")]
     internal static class VideoMenuVsyncUnlock
     {
@@ -88,11 +88,46 @@ namespace YokWare.FpsUnlock
                 __instance.destVsync = want;
                 FrameRateLogic.MenuSetVsync = want;
                 __instance.refreshVsyncText();
+                foreach (Component c in __instance.GetComponentsInChildren<Component>(true))
+                {
+                    if (c == null || c.GetType().Name != "tk2dTextMesh")
+                        continue;
+                    var prop = c.GetType().GetProperty("text");
+                    if (prop == null || !prop.CanRead || !prop.CanWrite)
+                        continue;
+                    string s = null;
+                    try { s = prop.GetValue(c, null) as string; } catch (Exception) { continue; }
+                    if (!string.IsNullOrEmpty(s) && s.IndexOf("disabled but preserved", StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        try { prop.SetValue(c, "Unlocked by YokWare FPS Unlock: this option works again.", null); } catch (Exception) { }
+                        break;
+                    }
+                }
             }
             catch (Exception ex)
             {
                 Debug.LogWarning("[FpsUnlock] vsync menu unlock skipped: " + ex.GetType().Name);
             }
+        }
+    }
+
+    // The click itself is the only true intent signal: a stale menu value must
+    // never overwrite the config, only an actual toggle flip does.
+    [HarmonyPatch(typeof(Button), "switchVsync")]
+    internal static class VsyncToggleAdopt
+    {
+        private static void Postfix()
+        {
+            if (Settings.Enabled == null || !Settings.Enabled.Value || !FrameLock.IsNightmare())
+                return;
+            try
+            {
+                var main = Singleton<MainMenu>.Instance;
+                var video = main != null ? main.VideoMenu : null;
+                if (video != null && video.destVsync >= 0)
+                    Settings.VSync.Value = video.destVsync > 0 ? 1 : 0;
+            }
+            catch (Exception) { }
         }
     }
 
