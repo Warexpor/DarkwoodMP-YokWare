@@ -28,6 +28,8 @@ namespace DWMPHorde.Patches
         private static readonly RaycastHit[] Hits = new RaycastHit[32];
         /// <summary>Vanilla's selection mask (<c>Player.selectableLayerMask</c>), Characters included.</summary>
         private const int SelectableMask = 44165633;
+        private static CamMain _cachedCamMain; // process-scoped: re-resolved when the camera owner changes
+        private static Camera _cachedCam; // process-scoped: with _cachedCamMain
 
         private static void Postfix(Player __instance)
         {
@@ -60,7 +62,14 @@ namespace DWMPHorde.Patches
         private static RemotePlayerProxy HoveredProxy(Player local)
         {
             CamMain cam = Singleton<CamMain>.Instance;
-            Camera camera = cam != null ? cam.GetComponent<Camera>() : null;
+            if (cam == null)
+                return null;
+            if (_cachedCamMain != cam || _cachedCam == null)
+            {
+                _cachedCamMain = cam;
+                _cachedCam = cam.GetComponent<Camera>();
+            }
+            Camera camera = _cachedCam;
             if (camera == null)
                 return null;
             int n = Physics.RaycastNonAlloc(camera.ScreenPointToRay(Core.cursorPos()), Hits, 600f, SelectableMask);
