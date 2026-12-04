@@ -69,6 +69,7 @@
     <EmbeddedResource Include="..\DarkwoodMP.Mod\Resources\RnNoise\rnnoise_weights.bin" LogicalName="DWMPHorde.Resources.rnnoise_weights.bin" />
     <Compile Include="..\DarkwoodMP.Mod\Domains\Inventory\InvItemUpgradeWire.cs" Link="Shipped\InvItemUpgradeWire.cs" />
     <Compile Include="..\DarkwoodMP.Mod\Domains\Inventory\StackDurability.cs" Link="Shipped\StackDurability.cs" />
+    <Compile Include="..\DarkwoodMP.Mod\Domains\Inventory\PendingActionQueue.cs" Link="Shipped\PendingActionQueue.cs" />
     <Compile Include="..\DarkwoodMP.Mod\Networking\Messages\DesyncMessages.cs" Link="Shipped\DesyncMessages.cs" />
     <Compile Include="..\DarkwoodMP.Mod\Core\DesyncEntries.cs" Link="Shipped\DesyncEntries.cs" />
   </ItemGroup>

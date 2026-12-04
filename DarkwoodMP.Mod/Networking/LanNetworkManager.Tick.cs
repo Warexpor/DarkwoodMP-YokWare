@@ -82,6 +82,7 @@ namespace DWMPHorde.Networking
             BulkSyncHandlers?.TryFlushPendingHideoutState();
             ContainerLootHandlers?.TryFlushPendingHideoutUpgrades();
             ContainerPendingHandlers?.TryFlushPendingEntityStates();
+            ContainerPendingHandlers?.TryFlushPendingMissingActions();
             TradeHandlers.TryFlushPendingTradeInventories();
             LockHandlers.TryFlushPendingConstructibles();
             StationHandlers.TryFlushPendingSawStates();

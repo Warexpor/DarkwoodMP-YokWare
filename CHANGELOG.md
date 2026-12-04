@@ -11,6 +11,7 @@ needs the same DLL; the protocol is checked on join.
 - **Two cooks at one workbench no longer bounce:** when a client puts an item into a slot the host just filled, the host now lands it in a free slot of the same container instead of sending it back to the bag. Only a genuinely full container still says no.
 - **Stacking stops eating durability:** merging a stack into a container sent the merged whole-stack wear as if it were the added stack's, and the host blended it a second time, so every merge drifted. The added stack's own wear is now recovered before sending, and the host lands exactly where vanilla does. Nothing on the wire changed, so old saves and sessions carry over.
 - **Smashed furniture stops haunting the client:** a break the client missed (chunk unloaded, bad resolve) used to survive forever as a whole phantom. The breaker now re-asserts remembered breaks once a minute, and a repair stops the reminders.
+- **Edits for unloaded containers are held, not lost:** takes and places arriving before their container spawned here were dropped, so the workbench lost edits and essence removes made during loads, seeding denies and drift. They now wait up to thirty seconds for the container and apply on arrival, and a snapshot that lands first supersedes them. Nothing on the wire changed, so old saves and sessions carry over.
 
 ## 0.9.18-RO — Host-log hunt: quieter light sync, honest tick metric, calmer desyncs
 

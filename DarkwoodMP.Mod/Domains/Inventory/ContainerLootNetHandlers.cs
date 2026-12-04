@@ -164,6 +164,15 @@ namespace DWMPHorde.Networking
             }
             if (inv == null)
             {
+                // Client: the container has not spawned here yet (chunk still loading while
+                // live edits arrive). Hold the edit instead of dropping it ("no inventory"
+                // lost workbench edits and essence removes until the next open).
+                if (_net.Role == NetworkRole.Client
+                    && (msg.Action == ContainerAction.TakeItem || msg.Action == ContainerAction.RemoveItem || msg.Action == ContainerAction.PlaceItem))
+                {
+                    _pending.QueueMissingContainerAction(msg);
+                    return;
+                }
                 ModRuntime.Log?.LogWarning($"[Container] HandleContainerItem: no inventory at {pos} for {msg.Action} slot={msg.SlotIndex} type={msg.ItemType}");
                         // Host: peer took from a missing inventory; refund the optimistic loot.
                 if (_net.Role == NetworkRole.Host

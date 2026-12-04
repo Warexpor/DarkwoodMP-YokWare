@@ -62,6 +62,7 @@ namespace DWMPHorde.Networking
             _pendingTakePreCounts.Clear();
             _pendingEntityStates.Clear();
             _pendingPadStates.Clear();
+            _pendingMissingActions.Clear();
         }
 
         /// <summary>
@@ -167,6 +168,62 @@ namespace DWMPHorde.Networking
 
         internal static string TakeKey(Vector3 pos, int slotIdx, int saveId)
             => saveId > 0 ? "save:" + saveId + "_" + slotIdx : $"{pos.x:F2}_{pos.y:F2}_{pos.z:F2}_{slotIdx}";
+
+        /// <summary>
+        /// A take/place/remove for a container this client has not spawned yet (chunk still
+        /// loading while the host's live edits arrive). Dropped before ("no inventory"), the
+        /// edit was lost until the next open: stale workbench views, denies, essence drift.
+        /// Queued instead and applied oldest-first once the container resolves; a snapshot
+        /// that applies first supersedes them.
+        /// </summary>
+        private readonly List<PendingActionQueue.Entry> _pendingMissingActions = new List<PendingActionQueue.Entry>();
+        private const float PendingMissingActionMaxAge = 30f;
+        private const int PendingMissingActionCap = 128;
+
+        internal void QueueMissingContainerAction(ContainerItemMessage msg)
+        {
+            PendingActionQueue.Enqueue(_pendingMissingActions, msg, Time.unscaledTime, PendingMissingActionCap);
+            ModRuntime.LegacyInfo($"[Container] {msg.Action} for missing container at ({msg.PosX:F1},{msg.PosZ:F1}) held ({_pendingMissingActions.Count} queued)");
+        }
+
+        /// <summary>Client tick: apply held edits whose container has spawned; drop the expired.</summary>
+        internal void TryFlushPendingMissingActions()
+        {
+            if (_net.Role != NetworkRole.Client || _pendingMissingActions.Count == 0)
+                return;
+            float now = Time.unscaledTime;
+            for (int i = 0; i < _pendingMissingActions.Count;)
+            {
+                PendingActionQueue.Entry e = _pendingMissingActions[i];
+                Inventory inv = WorldQueryHelper.FindInventory(
+                    new Vector3(e.Msg.PosX, e.Msg.PosY, e.Msg.PosZ), e.Msg.SaveId);
+                if (inv != null)
+                {
+                    _pendingMissingActions.RemoveAt(i);
+                    try
+                    {
+                        using (new NetworkApplyGuard())
+                            _net.ContainerLootHandlers.HandleContainerItem(e.Msg);
+                    }
+                    catch (Exception ex) { ModLog.Swallowed(ex); /* non-fatal */ }
+                }
+                else if (PendingActionQueue.IsExpired(e, now, PendingMissingActionMaxAge))
+                {
+                    _pendingMissingActions.RemoveAt(i);
+                    ModRuntime.LegacyInfo($"[Container] held {e.Msg.Action} at ({e.Msg.PosX:F1},{e.Msg.PosZ:F1}) expired; next open re-syncs");
+                }
+                else
+                {
+                    i++;
+                }
+            }
+        }
+
+        /// <summary>An applied snapshot is newer host truth: held edits for it are superseded.</summary>
+        private void DropMissingActionsFor(ContainerStateSyncMessage msg)
+        {
+            PendingActionQueue.DropForContainer(_pendingMissingActions, msg.SaveId, msg.PosX, msg.PosY, msg.PosZ);
+        }
 
         /// <summary>
         /// Records a pending RemoveItem/TakeItem so HandleContainerStateSync
@@ -598,6 +655,7 @@ namespace DWMPHorde.Networking
                     PrunePendingTakes(k + (k.StartsWith("save:") ? "_" : "_"), Time.realtimeSinceStartup, PendingTakeInFlightSeconds);
             }
             Sync.DesyncCheck.NoteContainerSynced(inv);
+            DropMissingActionsFor(msg);
             WorkbenchUiRefresh.RefreshIfWorkbenchOpen(inv);
             if (msg.FirstOpenId > 0)
                 NightmareContainerOpenPatch.FinishClientOpen(msg.FirstOpenId, inv, msg.FirstOpenAllowed);
