@@ -275,11 +275,13 @@ namespace DWMPHorde.Patches
 
         /// <summary>
         /// NPC names shared by bodies in several locations (every hideout oven is just
-        /// "oven"): position decides, never a name-only fallback onto a distant twin.
+        /// "oven", every location's doctor is just "doctor"): position decides, never
+        /// a name-only fallback onto a distant twin.
         /// </summary>
         private static bool IsSharedName(string npcName)
             => !string.IsNullOrEmpty(npcName)
-                && npcName.Equals("oven", System.StringComparison.OrdinalIgnoreCase);
+                && (npcName.Equals("oven", System.StringComparison.OrdinalIgnoreCase)
+                    || npcName.Equals("doctor", System.StringComparison.OrdinalIgnoreCase));
 
         /// <summary>Pending-visual key for a shared-name body at one spot (2cm rounding).</summary>
         private static string VisualPosKey(string npcName, float x, float y, float z)

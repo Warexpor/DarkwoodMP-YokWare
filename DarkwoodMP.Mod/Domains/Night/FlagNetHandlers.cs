@@ -104,6 +104,15 @@ namespace DWMPHorde.Networking
 
             if (ModRuntime.VerboseLogging)
                 ModRuntime.LegacyInfo($"[FlagSync] applied flag '{msg.Name}' isInt={msg.IsInt} boolVal={msg.BoolValue} intVal={msg.IntValue}");
+
+            // The open talk may show a board whose options were filtered by requirements
+            // before this flag arrived (vanilla checks once at display). Re-show it so a
+            // fast clicker is not stuck with an empty option list (lever, oven).
+            if (_net.Role == NetworkRole.Client)
+            {
+                try { DWMPHorde.Sync.DialogStuckBoardRefresh.RefreshIfDecisionStuck(); }
+                catch (System.Exception ex) { ModLog.Swallowed(ex); }
+            }
         }
 
         /// <summary>
@@ -265,6 +274,13 @@ namespace DWMPHorde.Networking
             }
             ModLog.Event(LogCat.Session,
                 $"[BulkSync] Applied {msg.FlagCount - skipped} flags ({skipped} per-player kept local)");
+
+            // Same stuck-board risk as deltas: a join bulk can unlock the open talk's options.
+            if (_net.Role == NetworkRole.Client)
+            {
+                try { DWMPHorde.Sync.DialogStuckBoardRefresh.RefreshIfDecisionStuck(); }
+                catch (System.Exception ex) { ModLog.Swallowed(ex); }
+            }
         }
 
         /// <summary>

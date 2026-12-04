@@ -11,7 +11,8 @@ needs the same DLL; the protocol is checked on join.
 - **Huge-hitch pass:** Location heartbeat is now every few seconds instead of twice a second and only changes get log lines, desync listings are truncated and no longer unfilterable warns, perf spike lines are rate-limited per segment so a sustained stall stops deepening itself with log I/O, and the IP redact regex is compiled.
 - **Items no longer jump on deny:** The refund wear match now allows a little burn since the take, and a fallback removal says so in the log instead of silently eating the wrong stack.
 - **Places open the same moment:** A construct now flushes queued feeder and switch states right away instead of up to a second later, and a duplicate build still refreshes those visuals.
-- **Oven keeps its own face:** Portrait updates for the shared oven name now match by position, so a distant oven can no longer repaint the client's hideout oven screen.
+- **Oven keeps its own face:** Portrait updates for the shared oven and doctor names now match by position, so a distant oven can no longer repaint the client's hideout oven screen.
+- **Talks no longer strand you with no way forward:** If synced story flags arrive while your open dialogue shows an empty option list (the pig shed lever positions, oven choices), the board now shows itself again with the fresh flags instead of leaving you stuck.
 
 ## 0.9.11-RO — Container swaps, phantom animals, and host-only drops
 
