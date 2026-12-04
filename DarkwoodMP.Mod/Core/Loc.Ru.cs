@@ -49,6 +49,8 @@ namespace DWMPHorde
             { "Creatures hear voices", "Твари слышат голоса" },
             { "Walkie alerts creatures", "Рация слышна тварям" },
             { "Map pings need nav", "Сигналы карты по навигатору" },
+            { "Walkie bench level", "Верстак для рации" },
+            { "Ping near distance", "Сигнал рядом без навигатора" },
             { "Voice", "Голос" },
             { "Radio on/off key", "Вкл/выкл рации" },
             { "Radio talk key", "Говорить по рации" },

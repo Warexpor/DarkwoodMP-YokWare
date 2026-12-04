@@ -202,12 +202,7 @@ namespace DWMPHorde.Sync
                 if (now - _lastPingAt >= LocalPingCooldown)
                 {
                     _lastPingAt = now;
-                    if (MapPinBoard.PingRequiresNav() && !MapPinBoard.LocalHasNavDevice())
-                        ChatHud.AddSystemLine(Loc.Russian
-                            ? "[Карта] Для сигнала нужен навигатор: карта или военный навигатор."
-                            : "[Map] Ping needs a navigation device: a map or military navigator.");
-                    else
-                        MapPinBoard.RequestPing(_chapter, cx, cz);
+                    MapPinBoard.RequestPing(_chapter, cx, cz);
                 }
                 return;
             }
