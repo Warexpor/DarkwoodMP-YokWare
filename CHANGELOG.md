@@ -12,6 +12,7 @@ needs the same DLL; the protocol is checked on join.
 - **Walkies can go quiet to creatures:** a radio playing talk is still heard where its carrier stands when the host keeps `WalkieAlertsEnemies` on (needs `VoiceAlertsEnemies` too). Turn it off and only direct speech alerts creatures; switching a walkie off still silences it either way.
 - **Map pings are earned by distance:** a ping now reaches nearby players outright (within shouting distance, `MapPingNearDistance`, tunable in Host settings) and only reaches farther players carrying a navigation device (a vanilla map item, or the Reoccurring Nightmare Military Navigation Device / GPS). Standing close, marks show for everyone with no device needed. Set `MapPingRequiresNav` off for the old free ping from anywhere. The host's value decides.
 - **Where they live:** the two creature and ping rules are host rules in Multiplayer > Host settings, so a mid-game change applies to everyone at once. The bench level is personal crafting difficulty in Multiplayer > Settings.
+- **The dead hear morning coming:** dying at night cut the pre-dawn sting on the spot, so a player spectating the rest of the night never heard it while the living waited out the last minutes. The stop is now skipped while the night is still on, and clients play the cue even without a live body to anchor it, so it rings for everyone still in the session.
 
 ## 0.9.13-RO — Client repairs land, shadows kill the same lamps
 

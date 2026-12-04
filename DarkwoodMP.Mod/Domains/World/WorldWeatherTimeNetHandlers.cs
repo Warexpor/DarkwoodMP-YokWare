@@ -367,10 +367,20 @@ namespace DWMPHorde.Networking
         /// </summary>
         private static void PlayClientNightCues(Controller ctrl, int prevTime, int newTime)
         {
+            bool nightmare = InstalledGame.IsNightmare;
+            // Global cue, no player state needed: hoisted above the guard so the
+            // night-dead in spectator hear morning coming too.
+            int preDawn = nightmare && Core.currentProfile.difficulty == GameProfile.Difficulty.nightmare ? 1373 : 1360;
+            if (CoopTimePolicy.LiveStepCrossedMinute(prevTime, newTime, preDawn))
+            {
+                if (nightmare)
+                    AudioController.Play("endOfNight_pre", 0.75f);
+                else
+                    AudioController.Play("endOfNight_pre");
+            }
             Player p = Player.Instance;
             if (p == null || p.whereAmI == null)
                 return;
-            bool nightmare = InstalledGame.IsNightmare;
             Location big = p.whereAmI.bigLocation;
             if (CoopTimePolicy.LiveStepCrossedMinute(prevTime, newTime, (int)ctrl.nightTime - 130))
             {
@@ -409,14 +419,6 @@ namespace DWMPHorde.Networking
                     p.displayMessage(GetNightmareWeakOvenCue());
                     p.fedToday = true;
                 }
-            }
-            int preDawn = nightmare && Core.currentProfile.difficulty == GameProfile.Difficulty.nightmare ? 1373 : 1360;
-            if (CoopTimePolicy.LiveStepCrossedMinute(prevTime, newTime, preDawn))
-            {
-                if (nightmare)
-                    AudioController.Play("endOfNight_pre", 0.75f);
-                else
-                    AudioController.Play("endOfNight_pre");
             }
         }
 

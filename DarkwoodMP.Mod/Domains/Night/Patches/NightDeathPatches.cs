@@ -1,3 +1,4 @@
+using System;
 using System.Linq;
 using DWMPHorde;
 using DWMPHorde.Networking;
@@ -191,6 +192,29 @@ namespace DWMPHorde.Patches
             if (net.Role != NetworkRole.Host) return;
 
             DeathStateTracker.TryResolveNightMorning("host local onDeath");
+        }
+    }
+
+    /// <summary>
+    /// Vanilla <c>Player.die</c> stops the pre-dawn sting (<c>endOfNight_pre</c>) the
+    /// moment anyone dies. In co-op the night goes on for the living while the dead
+    /// spectate until morning, so dying during the cue robbed the dead of the
+    /// "morning is coming" sound. While connected on a hard night that has not
+    /// reached morning, let it ring on.
+    /// </summary>
+    [HarmonyPatch(typeof(AudioController), nameof(AudioController.Stop), new Type[] { typeof(string), typeof(float) })]
+    public static class NightDeathCueStopPatch
+    {
+        private static bool Prefix(string audioID, float fadeOutLength)
+        {
+            if (!string.Equals(audioID, "endOfNight_pre", StringComparison.Ordinal))
+                return true;
+            if (ModRuntime.Network == null || !ModRuntime.Network.IsConnected)
+                return true;
+            Controller ctrl = Singleton<Controller>.Instance;
+            if (ctrl == null || !ctrl.isHardNight || ctrl.isAfterNight)
+                return true;
+            return false;
         }
     }
 }
