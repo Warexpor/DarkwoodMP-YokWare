@@ -16,6 +16,7 @@ needs the same DLL; the protocol is checked on join.
 - **Vsync toggle stops spamming Apply:** the FPS unlock toggled the row, saved the choice, and also lit Apply, so moving menus kept asking to apply an already-live choice. The toggle now applies immediately and leaves Apply alone.
 - **Furniture breaks land on the right piece:** a break resolved to whatever stood nearest the sender's spot, so a wardrobe break could kill the chair next to it on every peer while the wardrobe itself stayed whole, and the receiver teleported its copy to the sender's spot so wrecks popped up where nothing stood. Only the named piece breaks now, it breaks where it stands with the same blow the sender's copy took, the wreck pose still settles it onto the sender's rest spot, and the host finds SaveId-less furniture by name when the striker's spot is empty.
 - **Quieter bulks, fewer mid-fight hitches:** location and join bulks logged every skipped puddle, splat and already-fired event, hundreds of file writes in one window. Those per-entry skips log on verbose only now.
+- **Thrown knives wear when thrown:** the throw is supposed to cost the weapon once, but the synced copy could come out unworn and stay full forever no matter how many dogs it killed. The throw now wears the copy exactly the way vanilla would when the throw skipped its drain, so the picked-up knife carries the hit cost.
 
 ## 0.9.25-RO — One morning visitor for a split party
 
