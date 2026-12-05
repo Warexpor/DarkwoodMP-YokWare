@@ -331,7 +331,7 @@ namespace DWMPHorde.Networking
                         Quaternion.Euler(90f, 0f, 0f), null);
                 }
                 if (!string.IsNullOrEmpty(item.hitSound))
-                    AudioController.Play(item.hitSound, item.transform.position);
+                    DWMPHorde.Audio.WalledPositionalSound.Play(item.hitSound, item.transform.position, null);
             }
             HealthBarRefresh.IfShowing(item.gameObject);
         }
