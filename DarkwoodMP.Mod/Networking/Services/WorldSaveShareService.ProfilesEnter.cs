@@ -491,6 +491,10 @@ namespace DWMPHorde.Networking
                         }
                     }
                     catch (Exception ex) { Logging.ModLog.Swallowed(ex); /* ignore */ }
+                    // Own new game or load (no join in flight): hold the picked slot through
+                    // the scene load, or vanilla re-pins it mid-load and the world generates
+                    // into another slot's save.
+                    NewGameSlotHold.Arm();
                     return;
                 }
                 int want = Sync.ChapterSessionResume.JoinSlotId;
@@ -586,6 +590,110 @@ namespace DWMPHorde.Networking
                 }
             }
             catch (Exception ex) { Logging.ModLog.Swallowed(ex); /* ignore */ }
+        }
+    }
+
+    /// <summary>
+    /// Host-side twin of the join slot hold: a fresh new game (or a plain load, which runs
+    /// the same vanilla init) must generate into the slot it was started from. The scene load
+    /// re-pins Core.currentProfile mid-flight (slot 4 fallback), so the world lands in another
+    /// slot's save with that slot's old skip flag. Holds the picked slot until worldgen starts.
+    /// </summary>
+    internal static class NewGameSlotHold
+    {
+        private static int _wantSlot; // reset-in: Reset
+        private static bool _finished; // reset-in: Reset
+        private static Coroutine _running; // reset-in: Reset
+
+        internal static void Reset()
+        {
+            _wantSlot = 0;
+            _finished = false;
+            _running = null;
+        }
+
+        internal static void Arm()
+        {
+            try
+            {
+                if (Sync.ChapterSessionResume.IsPending && !Sync.ChapterSessionResume.WasHost)
+                    return;
+                int want = Core.currentProfile != null ? Core.currentProfile.id : 0;
+                if (want < 1 || want > 5)
+                    return;
+                var net = ModRuntime.Network;
+                if (net == null)
+                    return;
+                if (_running != null)
+                {
+                    try { net.StopCoroutine(_running); }
+                    catch (Exception ex) { Logging.ModLog.Swallowed(ex); /* ignore */ }
+                    _running = null;
+                }
+                _wantSlot = want;
+                _finished = false;
+                _running = net.StartCoroutine(HoldRoutine());
+            }
+            catch (Exception ex) { Logging.ModLog.Swallowed(ex); /* ignore */ }
+        }
+
+        internal static void Finish()
+        {
+            _finished = true;
+        }
+
+        private static System.Collections.IEnumerator HoldRoutine()
+        {
+            if (DWMPHorde.Config.ModConfig.VerboseLogging?.Value == true)
+                Logging.ModLog.Event(Logging.LogCat.Save,
+                    "New game slot hold armed for prof" + _wantSlot);
+            float elapsed = 0f;
+            int corrections = 0;
+            while (elapsed < 180f && !_finished)
+            {
+                try
+                {
+                    if ((Core.currentProfile == null || Core.currentProfile.id != _wantSlot)
+                        && Core.profiles != null)
+                    {
+                        GameProfile want = null;
+                        for (int i = 0; i < Core.profiles.Count; i++)
+                        {
+                            if (Core.profiles[i] != null && Core.profiles[i].id == _wantSlot)
+                            {
+                                want = Core.profiles[i];
+                                break;
+                            }
+                        }
+                        if (want != null)
+                        {
+                            int was = Core.currentProfile != null ? Core.currentProfile.id : 0;
+                            Core.currentProfile = want;
+                            try
+                            {
+                                var sm = Singleton<SaveManager>.Instance;
+                                if (sm != null)
+                                    sm.updateFilePaths();
+                            }
+                            catch (Exception ex) { Logging.ModLog.Swallowed(ex); /* ignore */ }
+                            corrections++;
+                            Logging.ModLog.Event(Logging.LogCat.Save,
+                                "New game slot hold: current profile moved to prof" + was
+                                + " during load — pinned back to prof" + _wantSlot
+                                + " (t=" + elapsed.ToString("F1") + "s)");
+                        }
+                    }
+                }
+                catch (Exception ex) { Logging.ModLog.Swallowed(ex); /* ignore */ }
+                yield return null;
+                try { elapsed += Time.unscaledDeltaTime; }
+                catch (Exception ex) { Logging.ModLog.Swallowed(ex); elapsed += 0.016f; }
+            }
+            if (DWMPHorde.Config.ModConfig.VerboseLogging?.Value == true)
+                Logging.ModLog.Event(Logging.LogCat.Save,
+                    "New game slot hold released after " + corrections + " correction(s)"
+                    + " (t=" + elapsed.ToString("F1") + "s profile=" + (Core.currentProfile != null ? "prof" + Core.currentProfile.id : "null") + ")");
+            _running = null;
         }
     }
 
