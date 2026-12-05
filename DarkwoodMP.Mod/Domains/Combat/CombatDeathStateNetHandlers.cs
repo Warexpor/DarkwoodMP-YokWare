@@ -97,7 +97,8 @@ namespace DWMPHorde.Networking
             if (_net.Role == NetworkRole.Host)
             {
                 DeathStateTracker.HostClearHomeForRespawn(msg.HasHome
-                    ? new Vector3(msg.HomeX, msg.HomeY, msg.HomeZ) : (Vector3?)null);
+                    ? new Vector3(msg.HomeX, msg.HomeY, msg.HomeZ) : (Vector3?)null,
+                    exceptPlayerId: playerId, skipWhenGuarded: true);
                 RequestRemoteDeathSave();
             }
         }

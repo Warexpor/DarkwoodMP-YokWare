@@ -9,6 +9,7 @@ needs the same DLL; the protocol is checked on join.
 ## 0.9.22-RO — Spectator ghost legs
 
 - **No more ghost legs under the camera:** vanilla keeps running on the hidden spectated body and re-enables its legs renderer whenever the frozen walking flag is set, so the dead watched their own legs at the camera focus although vanilla only shows them while fully standing. The legs renderer is now pinned off while the body rides under the follow target, on every path that moves it, and exits restore it as before. Nothing on the wire changed, so old saves and sessions carry over.
+- **Home respawn no longer wipes a guarded hideout:** every day death respawned home and the host cleared the whole hideout (enemies back to spawn, traps and infection in 100 units gone), so a survivor fighting there watched the pack evaporate. When another living player holds the home, the clear now stands down; the full vanilla clear still runs when nobody is there to guard the respawner. Morning release is untouched (dawn resets the world anyway). Nothing on the wire changed, so old saves and sessions carry over.
 
 ## 0.9.21-RO — Fast night-death spectator handoff
 

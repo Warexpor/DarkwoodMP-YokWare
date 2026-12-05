@@ -316,14 +316,48 @@ namespace DWMPHorde
         }
 
         /// <summary>
+        /// Another living player stands in <paramref name="home"/>: they guard whoever wakes
+        /// there, so the vanilla respawn clear would only wipe their fight and eat their
+        /// traps. The respawning peer never counts, wherever its body lies.
+        /// </summary>
+        private static bool HomeGuardedByOther(Location home, int exceptPlayerId)
+        {
+            Player host = Player.Instance;
+            if (host != null && host.alive && !LocalDown && Location.getAtPos(host._transform.position) == home)
+                return true;
+            var net = ModRuntime.Network as LanNetworkManager;
+            if (net == null || !net.IsConnected)
+                return false;
+            foreach (RemotePlayerProxy proxy in net.GetAllProxies())
+            {
+                if (proxy == null || proxy.PlayerId <= 0 || proxy.PlayerId == exceptPlayerId)
+                    continue;
+                if (IsRemoteDown(proxy.PlayerId))
+                    continue;
+                CharBase cb = proxy.CachedCharBase;
+                if (cb == null || !cb.alive)
+                    continue;
+                if (Location.getAtPos(proxy.transform.position) == home)
+                    return true;
+            }
+            return false;
+        }
+
+        /// <summary>
         /// Host, for a peer that respawns at home after a day death: vanilla transportToHome's
         /// world half (characters around home back to their spawn points, infection and armed
         /// traps within 100 of the spawn cleared), run on the world everyone shares. Vanilla
         /// destroys infection without its own sync, so peers are told here.
+        /// When the respawn is a live death (not the morning release) and another living
+        /// player holds the home, the clear stands down: that player guards the respawner,
+        /// and the vanilla reset would only wipe their fight and eat their traps.
         /// </summary>
         /// <param name="peerSpawn">The dying peer's own home spawn (each player has its own
         /// hideout); null: an old report without one, the host's home as before.</param>
-        internal static void HostClearHomeForRespawn(Vector3? peerSpawn)
+        /// <param name="exceptPlayerId">The respawning peer: never counts as guarding its own home.</param>
+        /// <param name="skipWhenGuarded">Live respawn: stand down while another living player
+        /// holds the home. Morning release passes false (dawn resets the world anyway).</param>
+        internal static void HostClearHomeForRespawn(Vector3? peerSpawn, int exceptPlayerId = 0, bool skipWhenGuarded = false)
         {
             if (!Core.worldGenFinished() || !Core.randomGeneration)
                 return;
@@ -333,6 +367,11 @@ namespace DWMPHorde
             Location home = peerSpawn.HasValue ? HideoutAt(peerSpawn.Value) : HomeLocation(host);
             if (home == null)
                 return;
+            if (skipWhenGuarded && HomeGuardedByOther(home, exceptPlayerId))
+            {
+                ModLog.Event(LogCat.Death, "Peer respawned home — " + home.name + " held by a living player, clear stood down");
+                return;
+            }
             Vector3 spawn = home.playerSpawn.transform.position;
             home.returnCharactersAroundMeToSpawnPoint();
             var net = ModRuntime.Network;

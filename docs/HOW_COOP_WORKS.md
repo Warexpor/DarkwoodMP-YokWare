@@ -589,7 +589,7 @@ a map marker if it is inside a location), loses a life on Hard, and respawns at
 their own home oven after vanilla's death sequence. The dying player's machine
 sends the bag to the host, which spawns the same bag for everyone, so a client's
 bag is not a local-only object. The host clears enemies, traps
-and infection from that player's home first (the dying player tells it where that is). Vanilla's "respawn every enemy" step runs only
+and infection from that player's home first (the dying player tells it where that is), unless another living player holds the home, in which case the clear stands down and the world is left alone. Vanilla's "respawn every enemy" step runs only
 when nobody is left alive, so one player's death does not reset the others' fights.
 
 ### Dying at night
