@@ -52,6 +52,14 @@ namespace DWMPHorde.Networking
         public float PosX, PosY, PosZ;
         public float RotX, RotY, RotZ;
         public float Scale;
+        /// <summary>
+        /// Gore tint (sprite color then material color, white = prefab default): a runtime
+        /// recolor the sender applied (RN's red gore) is part of the effect and would
+        /// otherwise stay behind on the machine that owns the vanilla spawn.
+        /// Every sender sets all eight bytes explicitly.
+        /// </summary>
+        public byte TintSpriteR, TintSpriteG, TintSpriteB, TintSpriteA;
+        public byte TintMaterialR, TintMaterialG, TintMaterialB, TintMaterialA;
 
         public void Serialize(NetWriter w)
         {
@@ -60,6 +68,8 @@ namespace DWMPHorde.Networking
             w.Put(PosX); w.Put(PosY); w.Put(PosZ);
             w.Put(RotX); w.Put(RotY); w.Put(RotZ);
             w.Put(Scale);
+            w.Put(TintSpriteR); w.Put(TintSpriteG); w.Put(TintSpriteB); w.Put(TintSpriteA);
+            w.Put(TintMaterialR); w.Put(TintMaterialG); w.Put(TintMaterialB); w.Put(TintMaterialA);
         }
 
         public static BulletImpactMessage Deserialize(NetReader r) => new BulletImpactMessage
@@ -72,7 +82,15 @@ namespace DWMPHorde.Networking
             RotX = r.GetFloat(),
             RotY = r.GetFloat(),
             RotZ = r.GetFloat(),
-            Scale = r.GetFloat()
+            Scale = r.GetFloat(),
+            TintSpriteR = r.GetByte(),
+            TintSpriteG = r.GetByte(),
+            TintSpriteB = r.GetByte(),
+            TintSpriteA = r.GetByte(),
+            TintMaterialR = r.GetByte(),
+            TintMaterialG = r.GetByte(),
+            TintMaterialB = r.GetByte(),
+            TintMaterialA = r.GetByte()
         };
     }
 

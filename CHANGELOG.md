@@ -3,8 +3,12 @@
 ## Versioning
 
 The current product line is `0.9.x`. The product version is
-**0.9.23-RO**. The current Horde wire protocol is **89**. Every install in a session
+**0.9.24-RO**. The current Horde wire protocol is **90**. Every install in a session
 needs the same DLL; the protocol is checked on join.
+
+## 0.9.24-RO — Gore keeps its tint across the wire
+
+- **Blood splats carry their color:** a runtime recolor of gore (RN's red) lives on the spawned instance, which the receiving machine never runs, so remote machines showed the prefab default (white) while the owner's screen showed red. Blood messages now carry the sprite and material tint and the receiving machine paints its copy to match. Untinted sessions are untouched (white means prefab default). Needs the same DLL on every install, hence the protocol bump.
 
 ## 0.9.23-RO — Shared party lives
 

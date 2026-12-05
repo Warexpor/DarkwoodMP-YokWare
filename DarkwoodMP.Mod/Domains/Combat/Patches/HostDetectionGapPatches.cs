@@ -596,7 +596,15 @@ namespace DWMPHorde.Patches
                 RotX = landedRot.eulerAngles.x,
                 RotY = landedRot.eulerAngles.y,
                 RotZ = landedRot.eulerAngles.z,
-                Scale = 1f
+                Scale = 1f,
+                TintSpriteR = 255,
+                TintSpriteG = 255,
+                TintSpriteB = 255,
+                TintSpriteA = 255,
+                TintMaterialR = 255,
+                TintMaterialG = 255,
+                TintMaterialB = 255,
+                TintMaterialA = 255
             });
             return false;
         }

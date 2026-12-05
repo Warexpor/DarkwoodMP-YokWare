@@ -254,6 +254,8 @@ namespace DWMPHorde.Networking
                 if (fx != null && msg.Scale > 0.25f && !float.IsNaN(msg.Scale) && !float.IsInfinity(msg.Scale)
                     && Mathf.Abs(msg.Scale - 1f) > 0.01f)
                     fx.transform.localScale *= Mathf.Clamp(msg.Scale, 0.5f, 2f);
+                if (fx != null && isBlood)
+                    ApplyGoreTint(fx, msg);
             }
             finally
             {
@@ -263,6 +265,27 @@ namespace DWMPHorde.Networking
             // Blood is visual-only; bullet_hit_1 is for walls / projectile impacts.
             if (!isBlood)
                 AudioController.Play("bullet_hit_1", pos);
+        }
+
+        /// <summary>
+        /// Paint a received gore splat with the tint the sender's game had on it (RN recolors
+        /// its gore at runtime; the pooled re-spawn here would otherwise show the prefab
+        /// default). tk2d sprite color first (free, and what the mod's own fades use); the
+        /// material only when it actually carries a tint, so vanilla sessions never grow
+        /// per-splat materials.
+        /// </summary>
+        private static void ApplyGoreTint(GameObject fx, BulletImpactMessage msg)
+        {
+            var sprite = fx.GetComponent<tk2dBaseSprite>();
+            var spriteTint = new Color32(msg.TintSpriteR, msg.TintSpriteG, msg.TintSpriteB, msg.TintSpriteA);
+            if (sprite != null)
+                sprite.color = spriteTint;
+            var matTint = new Color32(msg.TintMaterialR, msg.TintMaterialG, msg.TintMaterialB, msg.TintMaterialA);
+            if (matTint.Equals(new Color32(255, 255, 255, 255)))
+                return;
+            var renderer = fx.GetComponent<Renderer>();
+            if (renderer != null)
+                renderer.material.color = matTint;
         }
 
         internal void HandlePlayerFiredWeapon(PlayerFiredWeaponMessage msg)
