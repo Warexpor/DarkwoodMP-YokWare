@@ -16,6 +16,8 @@ namespace DWMPHorde.Patches
         {
             try
             {
+                // Worldgen reads the slot now: release the new-game hold (it did its job).
+                NewGameSlotHold.Finish();
                 if (DWMPHorde.Config.ModConfig.VerboseLogging?.Value == true)
                     ModLog.Event(LogCat.Save,
                         "Worldgen start: prof" + (Core.currentProfile != null ? Core.currentProfile.id.ToString() : "?")

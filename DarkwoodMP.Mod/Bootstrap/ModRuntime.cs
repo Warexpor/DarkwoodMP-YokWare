@@ -265,6 +265,7 @@ namespace DWMPHorde
             NetworkResetRegistry.Register(DreamSyncManager.ResetHostEndClaim);
             NetworkResetRegistry.Register(ItemDoublePickupPatch.Reset);
             NetworkResetRegistry.Register(WorldPickupClaimPending.Reset);
+            NetworkResetRegistry.Register(NewGameSlotHold.Reset);
             NetworkResetRegistry.Register(NamedNpcScalePatch.Reset);
             NetworkResetRegistry.Register(FinalDreamsceneManager.OnDisconnected);
             NetworkResetRegistry.Register(NetworkApplyGuard.ResetDepth);

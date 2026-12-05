@@ -21,7 +21,10 @@ namespace DWMPHorde.Patches
             if (net == null || net.Role == NetworkRole.Offline) return;
             if (TraverseHack.ApplyingFromNetwork) return;
             if (pool != "FX") return;
-            if (prefab != "bullet_hit_1" && prefab != "Shotsplat1") return;
+            // Wall sparks only. Blood (Shotsplat1) goes out tinted through the onCollide
+            // splat and the getHit fallback instead; a white send here would win the
+            // forward dedupe and paint every peer's kill white.
+            if (prefab != "bullet_hit_1") return;
 
             // Skip if inside Bullet.onCollide — BulletFXSyncPatch handles projectile weapons
             if (TraverseHack.IsInsidePlayerBulletCollision) return;
@@ -190,6 +193,30 @@ namespace DWMPHorde.Patches
         internal static float ComputeScaleRatio(float currentScaleX, float baseScaleX)
             => NightmareCampaignPolicy.ComputeBloodScaleRatio(currentScaleX, baseScaleX);
 
+        /// <summary>
+        /// The fresh pooled splat near <paramref name="position"/> (a spawn the AddPrefab hook
+        /// never sees, so the queued flush has nothing for it), or null. Bounded scan of the
+        /// newest pool entries only.
+        /// </summary>
+        internal static GameObject FindFreshPoolSplat(Vector3 position)
+        {
+            try
+            {
+                var pool = PathologicalGames.PoolManager.Pools["FX"];
+                if (pool == null) return null;
+                for (int i = pool.Count - 1, seen = 0; i >= 0 && seen < 8; i--, seen++)
+                {
+                    Transform t = pool[i];
+                    if (t == null) continue;
+                    if (!t.name.StartsWith("Shotsplat", System.StringComparison.Ordinal)) continue;
+                    if ((t.position - position).sqrMagnitude > 4f) continue;
+                    return t.gameObject;
+                }
+            }
+            catch (System.Exception ex) { ModLog.Swallowed(ex); /* no pool, no tint */ }
+            return null;
+        }
+
         private static bool IsBloodPrefab(string prefab)
             => prefab.StartsWith("FX/Bloodsplats/", System.StringComparison.OrdinalIgnoreCase)
                 || prefab.Equals("Shotsplat1", System.StringComparison.OrdinalIgnoreCase);
@@ -312,14 +339,18 @@ namespace DWMPHorde.Patches
                 : "FX/Bloodsplats/Shotsplat_stay";
             if (HitscanBloodPatch.HasPendingNear(prefab, __instance.transform.position))
                 return;
-            // No spawned instance in hand on this path (it is the fallback for spawns the
-            // AddPrefab hook missed), so no tint to read; the queued flush carries tints.
+            // No spawned instance in hand on this path (a pooled spawn the AddPrefab hook
+            // never sees): read the tint off the fresh splat instead of painting it white.
+            Color32 spriteTint = HitscanBloodPatch.WhiteTint, matTint = HitscanBloodPatch.WhiteTint;
+            GameObject fresh = HitscanBloodPatch.FindFreshPoolSplat(__instance.transform.position);
+            if (fresh != null)
+                HitscanBloodPatch.ReadGoreTint(fresh, out spriteTint, out matTint);
             HitscanBloodPatch.TryForwardBlood(
                 prefab,
                 __instance.transform.position,
                 Quaternion.Euler(90f, y, 0f),
-                HitscanBloodPatch.WhiteTint,
-                HitscanBloodPatch.WhiteTint,
+                spriteTint,
+                matTint,
                 InstalledGame.IsNightmare ? 1.6f : 1f);
         }
     }
@@ -391,6 +422,11 @@ namespace DWMPHorde.Patches
                 if (t == null || !t.name.StartsWith("Shotsplat1", System.StringComparison.Ordinal)) continue;
                 if ((t.position - hitPoint).sqrMagnitude > 1f) continue;
                 Vector3 e = t.rotation.eulerAngles;
+                // The pooled instance carries the runtime tint (RN's red gore): send it,
+                // not prefab-default white, or peers get a white burst for a red kill.
+                Color32 spriteTint = HitscanBloodPatch.WhiteTint, matTint = HitscanBloodPatch.WhiteTint;
+                try { HitscanBloodPatch.ReadGoreTint(t.gameObject, out spriteTint, out matTint); }
+                catch (System.Exception ex) { ModLog.Swallowed(ex); /* fall back to white */ }
                 net.SendBulletImpact(new BulletImpactMessage
                 {
                     PrefabName = "Shotsplat1",
@@ -402,14 +438,14 @@ namespace DWMPHorde.Patches
                     RotY = e.y,
                     RotZ = e.z,
                     Scale = InstalledGame.IsNightmare ? 1.3f : 1f,
-                    TintSpriteR = 255,
-                    TintSpriteG = 255,
-                    TintSpriteB = 255,
-                    TintSpriteA = 255,
-                    TintMaterialR = 255,
-                    TintMaterialG = 255,
-                    TintMaterialB = 255,
-                    TintMaterialA = 255
+                    TintSpriteR = spriteTint.r,
+                    TintSpriteG = spriteTint.g,
+                    TintSpriteB = spriteTint.b,
+                    TintSpriteA = spriteTint.a,
+                    TintMaterialR = matTint.r,
+                    TintMaterialG = matTint.g,
+                    TintMaterialB = matTint.b,
+                    TintMaterialA = matTint.a
                 });
                 return;
             }
