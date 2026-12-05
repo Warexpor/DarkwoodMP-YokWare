@@ -177,7 +177,7 @@ namespace DWMPHorde.Patches
             // Client→host only (Forwardable would fan ClaimRequest — host owns grant).
             net.Send(NetMessageType.DroppedItemPickup, w => claim.Serialize(w),
                 LiteNetLib.DeliveryMethod.ReliableOrdered);
-            ModRuntime.LegacyInfo($"[GuidPickup] client ClaimRequest guid={guid} type={itemType} x{amount}");
+            ModRuntime.LegacyInfo($"[GuidPickup] client ClaimRequest guid={guid} type={itemType} x{amount} dur={durability:F0}");
         }
 
         /// <summary>
@@ -237,7 +237,7 @@ namespace DWMPHorde.Patches
             };
             net.Send(NetMessageType.WorldObjectRemoved, w => claim.Serialize(w),
                 LiteNetLib.DeliveryMethod.ReliableOrdered);
-            ModRuntime.LegacyInfo($"[WorldPickup] client ClaimRequest {sendName} at {pos} type={itemType} x{amount}");
+            ModRuntime.LegacyInfo($"[WorldPickup] client ClaimRequest {sendName} at {pos} type={itemType} x{amount} dur={durability:F0}");
         }
 
         /// <summary>

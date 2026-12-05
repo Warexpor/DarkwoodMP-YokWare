@@ -154,7 +154,8 @@ namespace DWMPHorde.Networking
                 // offline on waking, before the host sees its stand-in walk in).
                 if (PerPlayerTransportOneShots.LocalServed(best.GetInstanceID()))
                 {
-                    ModRuntime.LegacyInfo($"[GameEventsSync] '{best.name}' already had here — not replayed");
+                    if (ModRuntime.VerboseLogging)
+                        ModRuntime.LegacyInfo($"[GameEventsSync] '{best.name}' already had here — not replayed");
                     return true;
                 }
                 best.fired = false;
@@ -162,8 +163,9 @@ namespace DWMPHorde.Networking
             }
             if (wasFired && !best.multipleFire)
             {
-                ModRuntime.LegacyInfo(
-                    $"[GameEventsSync] skip already-fired '{best.name}' at {best.transform.position}");
+                if (ModRuntime.VerboseLogging)
+                    ModRuntime.LegacyInfo(
+                        $"[GameEventsSync] skip already-fired '{best.name}' at {best.transform.position}");
                 return true;
             }
 

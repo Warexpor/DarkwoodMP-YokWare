@@ -220,6 +220,7 @@ namespace DWMPHorde.Patches
                 + " dist=" + distance.ToString("F0")
                 + " vel=" + Mathf.Sqrt(vx * vx + vy * vy + vz * vz).ToString("F0")
                 + " land=" + (hasLand ? "y" : "n")
+                + (recoverable ? " recDur=" + recDurability.ToString("F0") : "")
                 + " role=" + ModRuntime.Network.Role
                 + " from=" + pos);
 
