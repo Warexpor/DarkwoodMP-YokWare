@@ -643,6 +643,19 @@ namespace DWMPHorde
         }
 
         /// <summary>
+        /// Shared lives: a dip just exhausted the pool, so this death ends the run for the
+        /// whole party on the spot (host only; clients learn it from the PartyWipe fan-out).
+        /// No-op when a wipe is already declared.
+        /// </summary>
+        internal static bool DeclareSharedLivesWipe(string reason)
+        {
+            var net = ModRuntime.Network as LanNetworkManager;
+            if (net == null || net.Role != NetworkRole.Host || PartyWipeDeclared)
+                return false;
+            return DeclarePartyWipe(net, reason);
+        }
+
+        /// <summary>
         /// Every peer was night-dead and every death would have ended a vanilla run
         /// (nightmare, or hard with lives spent). Tell all peers and run the real
         /// permadeath outcome once, here included, instead of a shared morning.

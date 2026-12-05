@@ -532,6 +532,36 @@ namespace DWMPHorde.Networking
         };
     }
 
+    /// <summary>
+    /// Host→clients: the shared life pool value and whether it drives deaths.
+    /// Broadcast on every pool change and to each joiner with the late-join bulk.
+    /// </summary>
+    public struct SharedLivesStateMessage
+    {
+        public int Pool;
+        public bool Active;
+
+        public void Serialize(NetWriter w)
+        {
+            w.Put(Pool);
+            w.Put(Active);
+        }
+        public static SharedLivesStateMessage Deserialize(NetReader r) => new SharedLivesStateMessage
+        {
+            Pool = r.GetInt(),
+            Active = r.GetBool()
+        };
+    }
+
+    /// <summary>Client→host: this peer consumed a life-granting item (host adds the life).</summary>
+    public struct LifeItemUsedMessage
+    {
+        public void Serialize(NetWriter w)
+        {
+        }
+        public static LifeItemUsedMessage Deserialize(NetReader r) => new LifeItemUsedMessage();
+    }
+
     public struct PlayerSoundMessage
     {
         public float Range;

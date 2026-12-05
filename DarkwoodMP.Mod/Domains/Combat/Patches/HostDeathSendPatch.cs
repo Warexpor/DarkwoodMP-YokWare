@@ -65,7 +65,11 @@ namespace DWMPHorde.Patches
             if (net == null) return true;
 
             Vector3 pos = __instance._transform.position;
-            bool permadeathEligible = SharedPermadeathDeath.IsPermadeathEligible(__instance);
+            // Shared lives: one pool for the party. This death dips it for everyone;
+            // hitting zero ends the run for both on the spot instead of spectating out.
+            bool permadeathEligible = SharedLives.Active
+                ? SharedLives.Pool <= 1
+                : SharedPermadeathDeath.IsPermadeathEligible(__instance);
 
             // One ready-peer decision for both the rewrite and the morning/party-wipe logic.
             // A peer still loading is not counted: without a ready peer vanilla owns the
@@ -109,7 +113,14 @@ namespace DWMPHorde.Patches
             // known at the morning edge, and a living mate means black screen until then.
             // Fire-time guards still abort (all dead, no living target, already watching).
             NightDeathSkipDayPatch.TryScheduleFastSpectator();
-            IEnumerator shared = SharedPermadeathDeath.TryRewrite(__instance, connected: sharedDeath);
+            if (SharedLives.Active)
+            {
+                SharedLives.CommitDeathDip();
+                // Solo host keeps vanilla's own game-over path; the shared wipe is for parties.
+                if (sharedDeath && SharedLives.Pool <= 0 && DeathStateTracker.PartyWipeDeclared == false)
+                    DeathStateTracker.DeclareSharedLivesWipe("host shared lives exhausted");
+            }
+            IEnumerator shared = SharedPermadeathDeath.TryRewrite(__instance, connected: sharedDeath, eligible: permadeathEligible);
             if (shared != null)
             {
                 __result = shared;

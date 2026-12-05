@@ -118,6 +118,8 @@ namespace DWMPHorde.Networking
             // heavy phases below were never queued), leaving the joiner with half a world.
             LateJoinStep(playerId, "nightDeathSnapshot",
                 () => DeathStateTracker.HostSendNightDeathSnapshotTo(this, playerId));
+            LateJoinStep(playerId, "sharedLives",
+                () => DWMPHorde.SharedLives.SendTo(playerId));
 
             // Light / already-capped / no full-scene bag thrash.
             LateJoinStep(playerId, "journal", () => JournalHandlers.SendJournalBulkSyncTo(playerId));

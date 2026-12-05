@@ -87,7 +87,9 @@ public class NetMessageContractTests
         Assert.Equal(183, (byte)NetMessageType.NightmareLocationMutation);
         Assert.Equal(184, (byte)NetMessageType.ThrowableLand);
         Assert.Equal(185, (byte)NetMessageType.WorkbenchCraft);
-        Assert.Equal(185, (byte)NetMessageType._Highest);
+        Assert.Equal(186, (byte)NetMessageType.SharedLivesState);
+        Assert.Equal(187, (byte)NetMessageType.LifeItemUsed);
+        Assert.Equal(187, (byte)NetMessageType._Highest);
         // 157 (OxygenTankTier) is retired.
         Assert.False(Enum.IsDefined(typeof(NetMessageType), (byte)157));
         // 68 / 72 (MapMarker / MapMarkerRemove) and 165 (WorldClock) are retired.

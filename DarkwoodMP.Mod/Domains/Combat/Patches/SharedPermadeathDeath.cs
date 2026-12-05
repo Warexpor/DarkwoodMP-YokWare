@@ -92,8 +92,12 @@ namespace DWMPHorde.Patches
         /// peer's death is permadeath-eligible; null leaves vanilla in place.
         /// </summary>
         internal static IEnumerator TryRewrite(Player player, bool connected)
+            => TryRewrite(player, connected, IsPermadeathEligible(player));
+
+        /// <summary>Same, with a precomputed eligibility (shared lives pool rule).</summary>
+        internal static IEnumerator TryRewrite(Player player, bool connected, bool eligible)
         {
-            if (!connected || !IsPermadeathEligible(player))
+            if (!connected || !eligible)
                 return null;
 
             ModRuntime.LegacyInfo(

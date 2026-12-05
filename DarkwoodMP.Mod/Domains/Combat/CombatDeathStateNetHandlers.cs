@@ -59,6 +59,15 @@ namespace DWMPHorde.Networking
             if (_net.Role == NetworkRole.Host)
                 Patches.MorningHideoutHold.TryEndIfHideoutEmpty();
 
+            // Shared lives: every remote death dips the pool for the party. Hitting zero
+            // ends the run for everyone on the spot instead of spectating the wipe out.
+            if (_net.Role == NetworkRole.Host && SharedLives.Active)
+            {
+                SharedLives.CommitDeathDip();
+                if (SharedLives.Pool <= 0)
+                    DeathStateTracker.DeclareSharedLivesWipe("peer shared lives exhausted");
+            }
+
             // The client decides IsNight on its own clock. After the host's morning edge a
             // lagging client would otherwise be recorded night-dead and spectate all day.
             // A one-life death is down until the next morning whatever the hour: not a stale clock.

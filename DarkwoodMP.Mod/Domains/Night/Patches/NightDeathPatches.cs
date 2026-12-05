@@ -134,7 +134,7 @@ namespace DWMPHorde.Patches
                 return;
             if (!DeathStateTracker.LocalNightDeath || DeathStateTracker.PreventSpectator)
                 return;
-            if (DeathStateTracker.AllDeadAtNight)
+            if (DeathStateTracker.AllDeadAtNight || DeathStateTracker.PartyWipeDeclared)
                 return;
             Controller ctrl = Singleton<Controller>.Instance;
             if (ctrl == null)
@@ -146,7 +146,7 @@ namespace DWMPHorde.Patches
                     return;
                 if (!DeathStateTracker.LocalNightDeath || DeathStateTracker.PreventSpectator)
                     return;
-                if (DeathStateTracker.AllDeadAtNight)
+                if (DeathStateTracker.AllDeadAtNight || DeathStateTracker.PartyWipeDeclared)
                     return;
                 var spec = SpectatorModeController.Instance;
                 if (spec != null && spec.IsSpectating)

@@ -638,15 +638,22 @@ night for players who are still alive, so in co-op:
 ### Difficulty and permadeath
 
 - The host's difficulty travels with the world. Clients play on it too.
-- Nobody sees a solo game over in co-op. A death that vanilla would turn into
-  permadeath (Nightmare, or the last life on Hard) becomes the shared death model
-  instead: that player stays down, spectating, until the next morning, whatever the
-  hour.
+- **Lives are shared.** On permadeath difficulties there is one life pool for the
+  whole party instead of a count per player: every death dips it for everyone, and
+  a life-granting item refills it for everyone. The pool starts from the host's
+  lives when the session forms, and a joiner adopts it. Difficulties without lives
+  behave exactly as before.
+- Nobody sees a solo game over in co-op. Deaths that do not empty the pool follow
+  the normal model instead (respawn by day, spectating until morning by night);
+  only the death that spends the last shared life ends the run, at once, for all.
 - Reoccurring Nightmare uses its own life count for that decision. Hardcore and
   standard Nightmare start with seven and five lives respectively before modifiers.
   The overhaul subtracts a life before the co-op check, so the game-over rule
   applies once the player is out of lives.
-- **The run ends only on a party wipe:** everyone down at the same time and every one
+- **Emptying the pool ends the run on the spot:** a death that spends the last
+  shared life wipes the party at once instead of spectating until morning, and
+  "start over" resets every player's character on every machine.
+- **The run also ends on a party wipe:** everyone down at the same time and every one
   of those deaths permadeath-eligible. Then everyone sees the permadeath ending, and
   "start over" resets every player's character on every machine. If anyone who died
   still had a life left, it is a normal all-dead morning. The wipe is also evaluated at

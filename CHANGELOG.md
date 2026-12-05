@@ -3,8 +3,12 @@
 ## Versioning
 
 The current product line is `0.9.x`. The product version is
-**0.9.22-RO**. The current Horde wire protocol is **88**. Every install in a session
+**0.9.23-RO**. The current Horde wire protocol is **89**. Every install in a session
 needs the same DLL; the protocol is checked on join.
+
+## 0.9.23-RO — Shared party lives
+
+- **One life pool for the whole party:** on permadeath difficulties every death dips a single host-owned counter for both players instead of burning each player's own lives, and a life-granting item refills it for both at once. When a dip empties the pool, that death ends the run for everyone on the spot instead of spectating until morning. Joiners adopt the host's pool, and give the pool a few seconds: local hearts mirror it. Does not apply to difficulties without lives, where everything behaves exactly as before. New wire messages, so old saves carry over but every install in a session needs this build.
 
 ## 0.9.22-RO — Spectator ghost legs
 

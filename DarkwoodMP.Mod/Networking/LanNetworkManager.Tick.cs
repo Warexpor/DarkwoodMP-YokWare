@@ -64,6 +64,7 @@ namespace DWMPHorde.Networking
             Sync.DialogHandInArbiter.TickClient(this);
             if (perf) ClientPerfProbe.BeginUpdateSegment("voice");
             Audio.VoiceChatService.Tick();
+            DWMPHorde.SharedLives.Tick();
             if (perf) ClientPerfProbe.EndUpdateSegment();
             if (perf) ClientPerfProbe.MarkPoll();
 

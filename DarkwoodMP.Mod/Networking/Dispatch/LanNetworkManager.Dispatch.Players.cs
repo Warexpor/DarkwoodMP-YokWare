@@ -64,6 +64,7 @@ namespace DWMPHorde.Networking
             On(NetMessageType.DroppedItemSpawn, DroppedItemSpawnMessage.Deserialize, m => PlayerFXHandlers.HandleDroppedItemSpawn(m));
             On(NetMessageType.DroppedItemPickup, DroppedItemPickupMessage.Deserialize, m => PlayerFXHandlers.HandleDroppedItemPickup(m));
             On(NetMessageType.ExamineObject, ExamineObjectMessage.Deserialize, m => ExaminableHandlers.HandleExamineObject(m));
+            On(NetMessageType.LifeItemUsed, LifeItemUsedMessage.Deserialize, m => DWMPHorde.SharedLives.HandleLifeUsed());
             On(NetMessageType.PeerHasItem, PeerHasItemMessage.Deserialize, m => TradeHandlers.HandlePeerHasItem(m));
             OnRaw(NetMessageType.RemotePlayerForward, payload =>
             {

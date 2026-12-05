@@ -39,7 +39,7 @@ behaves), see [HOW_COOP_WORKS.md](HOW_COOP_WORKS.md).
   is the only tolerant reader.
 - Any wire change (a field added, removed or reordered, or a new message id)
   bumps `PluginInfo.ProtocolVersion`. New ids go after the current highest.
-  The highest assigned message ID is 185 (`WorkbenchCraft`). Voice uses message 129.
+  The highest assigned message ID is 187 (`LifeItemUsed`). Voice uses message 129.
 - The product version in `PluginInfo.Version` appears in the multiplayer UI,
   handshake, logs and ZIP filenames. Loader registration and numeric DLL
   metadata use `PluginInfo.LoaderVersion`. The `-RO` suffix marks the first

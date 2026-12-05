@@ -206,6 +206,7 @@ namespace DWMPHorde
             NetworkResetRegistry.Register(PeerShadowLightsTurnOffPatch.Reset);
             NetworkResetRegistry.Register(DeathStateTracker.ResetSession);
             NetworkResetRegistry.Register(SharedPermadeathDeath.Reset);
+            NetworkResetRegistry.Register(SharedLives.Reset);
             NetworkResetRegistry.Register(DreamLootParty.Reset);
             SharedPermadeathDeath.Install();
             NetworkResetRegistry.Register(ClientEntityInterpolationService.Reset);
