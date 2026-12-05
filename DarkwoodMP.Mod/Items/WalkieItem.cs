@@ -9,7 +9,7 @@ using UnityEngine;
 namespace DWMPHorde.Items
 {
     /// <summary>
-    /// Injects craftable walkie_talkie (2 scrap + 1 nail, workbench level from config) for radio voice; it
+    /// Injects craftable walkie_talkie (2 scrap + 1 wire, workbench level from config) for radio voice; it
     /// runs on a 9V battery (reloaded like the flashlight) and comes off the bench charged.
     /// Ported from friend Melon WalkieItem onto BepInEx Harmony / PatchAll.
     /// </summary>
@@ -236,10 +236,12 @@ namespace DWMPHorde.Items
             }
 
             InvItem donor = db.getItem(DonorType, false);
+            InvItem wire = db.getItem("wire", false);
             InvItem nail = db.getItem("nail", false);
-            if (donor == null || nail == null)
+            InvItem cost = wire != null ? wire : nail;
+            if (donor == null || cost == null)
             {
-                ModLog.Error(LogCat.Audio, "Walkie: donor items missing (junk/nail)");
+                ModLog.Error(LogCat.Audio, "Walkie: donor items missing (junk/wire)");
                 return false;
             }
 
@@ -325,14 +327,14 @@ namespace DWMPHorde.Items
                     requirements = new List<CraftingRequirement>
                     {
                         new CraftingRequirement { item = donor, amount = 2 },
-                        new CraftingRequirement { item = nail, amount = 1 }
+                        new CraftingRequirement { item = cost, amount = 1 }
                     },
                     additionalItemsProduced = new List<CraftingRecipes.Recipe.AdditionalItemProduced>()
                 }
             };
             _template = item;
             Register(db);
-            ModLog.Event(LogCat.Audio, "Walkie-Talkie item built (2 scrap + 1 nail)");
+            ModLog.Event(LogCat.Audio, "Walkie-Talkie item built (2 scrap + 1 " + cost.type + ")");
             return true;
         }
 

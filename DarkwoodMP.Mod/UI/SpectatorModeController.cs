@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using DWMPHorde;
+using DWMPHorde.Logging;
 using DWMPHorde.Networking;
 using DWMPHorde.Players;
 using DWMPHorde.Sync;
@@ -16,12 +17,16 @@ namespace DWMPHorde.Spectator
         private Transform _audioListener;
         private Player _ccPlayer;
         private CharacterController _cachedCc;
+        private Player _legsPlayer;
+        private Renderer _cachedLegsRenderer;
         private Vector3 _savedAudioListenerPosition;
         private Quaternion _savedAudioListenerRotation;
         private Vector3 _savedPlayerPosition;
         private bool _savedPlayerInvisible;
         private bool _savedPlayerIgnoreMe;
         private int _spectateTargetIndex = -1;
+        private float _nextGridRefreshAt; // reset-in: spectate enter/exit (throttles instant WorldGrid refresh while following)
+        private Vector3 _lastGridRefreshPos;
 
         public static SpectatorModeController Instance { get; private set; }
         public bool IsSpectating => _spectateTargetIndex >= 0;
@@ -267,6 +272,7 @@ namespace DWMPHorde.Spectator
                     SyncPlayerPosition();
                 else if (WatcherHit())
                     return;
+                RefreshGridAtTarget();
             }
 
             if (!Input.GetKeyDown(KeyCode.F4))
@@ -276,6 +282,37 @@ namespace DWMPHorde.Spectator
                 return;
 
             PressSpectateKey();
+        }
+
+        /// <summary>
+        /// Keep WorldGrid loaded around the followed player while spectating. Vanilla already
+        /// refreshes every half second around the local body, redirected to the target by
+        /// SpectatorCullingPatch, but that pass is gradual: when the target covers ground fast
+        /// the camera outruns it. This forces an instant refresh, at most every 2 s and only
+        /// after the target moved a few hundred units, so following costs nothing standing still.
+        /// Outside locations (bunker, village) are a different grid the local player never
+        /// entered: those still need a transport, which this deliberately does not do.
+        /// </summary>
+        private void RefreshGridAtTarget()
+        {
+            if (_followTarget == null || Time.unscaledTime < _nextGridRefreshAt)
+                return;
+            Vector3 at = _followTarget.position;
+            Vector3 d = at - _lastGridRefreshPos;
+            if (d.x * d.x + d.z * d.z < 400f * 400f && _lastGridRefreshPos != Vector3.zero)
+            {
+                _nextGridRefreshAt = Time.unscaledTime + 2f;
+                return;
+            }
+            _nextGridRefreshAt = Time.unscaledTime + 2f;
+            _lastGridRefreshPos = at;
+            try
+            {
+                var wg = Singleton<WorldGrid>.Instance;
+                if (wg != null)
+                    wg.refreshPosition(at, instant: true, force: true);
+            }
+            catch (System.Exception ex) { ModLog.Swallowed(ex); }
         }
 
         /// <summary>F4: start spectating, step to the next player, or leave (pilot <c>spectate</c> too).</summary>
@@ -458,6 +495,21 @@ namespace DWMPHorde.Spectator
                 cc.enabled = false;
                 cc.enabled = true;
             }
+
+            // Vanilla keeps running on the hidden body (the death coroutine revived it
+            // and cleared forbidInputs): getMoveSpeed re-enables the legs renderer
+            // whenever the frozen walking flag is set, planting ghost legs under the
+            // camera that vanilla only shows while fully standing. Pin it off while the
+            // body rides under the target; exits restore it via switchVisibilty(true).
+            if (_legsPlayer != player || _cachedLegsRenderer == null)
+            {
+                _legsPlayer = player;
+                _cachedLegsRenderer = player != null && player.legs != null
+                    ? player.legs.GetComponent<Renderer>()
+                    : null;
+            }
+            if (_cachedLegsRenderer != null && _cachedLegsRenderer.enabled)
+                _cachedLegsRenderer.enabled = false;
         }
 
         private static void HideLocalExtraVision(Player player)

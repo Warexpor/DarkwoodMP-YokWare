@@ -101,10 +101,65 @@ namespace DWMPHorde.Patches
             var spec = SpectatorModeController.Instance;
             if (spec != null)
             {
+                // The fast path may already follow this exact target: re-entering
+                // flickers the camera for no reason, so just stay on it.
+                if (spec.IsSpectating && spec.FollowTarget == followTarget)
+                {
+                    DeathStateTracker.LocalBagSynced = true;
+                    return;
+                }
                 spec.ForceEnter(followTarget);
             }
 
             DeathStateTracker.LocalBagSynced = true;
+        }
+
+        /// <summary>
+        /// Vanilla's death coroutine stares at black for seconds (fade, waits, bag step,
+        /// revive) before <c>skipDay</c> hands a partial night death to the spectator.
+        /// When others are alive, enter ~45 frames after the death instead and clear the
+        /// fade at once: the coroutine keeps running its surgery (bag, revive, save and
+        /// biome holds) underneath, and the <c>skipDay</c> handoff stays as the slow-path
+        /// backstop. Scheduled for every owned death, shared-rewrite ones included: the
+        /// wipe is only known at the morning edge, so an eligible death with a living mate
+        /// would otherwise stare at black until then. Fire-time guards abort when the fast
+        /// path makes no sense (all dead, nobody alive to follow, already watching).
+        /// Called from the host and client <c>Player.onDeath</c> Prefixes after the
+        /// epilogue and dream guards.
+        /// </summary>
+        internal static void TryScheduleFastSpectator()
+        {
+            var net = ModRuntime.Network;
+            if (net == null || !net.IsConnected)
+                return;
+            if (!DeathStateTracker.LocalNightDeath || DeathStateTracker.PreventSpectator)
+                return;
+            if (DeathStateTracker.AllDeadAtNight || DeathStateTracker.PartyWipeDeclared)
+                return;
+            Controller ctrl = Singleton<Controller>.Instance;
+            if (ctrl == null)
+                return;
+            ModRuntime.LegacyInfo("[Death] fast spectator scheduled (45 frames)");
+            ctrl.waitFramesAndRun(() =>
+            {
+                if (ModRuntime.Network == null || !ModRuntime.Network.IsConnected)
+                    return;
+                if (!DeathStateTracker.LocalNightDeath || DeathStateTracker.PreventSpectator)
+                    return;
+                if (DeathStateTracker.AllDeadAtNight || DeathStateTracker.PartyWipeDeclared)
+                    return;
+                var spec = SpectatorModeController.Instance;
+                if (spec != null && spec.IsSpectating)
+                    return;
+                EnterNightDeathSpectator();
+                spec = SpectatorModeController.Instance;
+                var ui = Singleton<UI>.Instance;
+                if (spec != null && spec.IsSpectating && ui != null)
+                {
+                    ui.tweenBlackScreenTop(new Color(0f, 0f, 0f, 0f), 0.5f);
+                    ModRuntime.LegacyInfo("[Death] fast spectator entry — black cleared");
+                }
+            }, 45);
         }
     }
 

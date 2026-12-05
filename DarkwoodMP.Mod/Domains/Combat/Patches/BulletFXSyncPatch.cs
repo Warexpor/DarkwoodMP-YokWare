@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using DWMPHorde.Logging;
 using DWMPHorde.Networking;
 using DWMPHorde.Players;
 using DWMPHorde.Sync;
@@ -42,7 +43,15 @@ namespace DWMPHorde.Patches
                 RotX = quaternion.eulerAngles.x,
                 RotY = quaternion.eulerAngles.y,
                 RotZ = quaternion.eulerAngles.z,
-                Scale = InstalledGame.IsNightmare && prefab == "bullet_hit_1" ? 1.2f : 1f
+                Scale = InstalledGame.IsNightmare && prefab == "bullet_hit_1" ? 1.2f : 1f,
+                TintSpriteR = 255,
+                TintSpriteG = 255,
+                TintSpriteB = 255,
+                TintSpriteA = 255,
+                TintMaterialR = 255,
+                TintMaterialG = 255,
+                TintMaterialB = 255,
+                TintMaterialA = 255
             });
         }
     }
@@ -57,6 +66,43 @@ namespace DWMPHorde.Patches
             public Vector3 Position;
             public Quaternion Rotation;
             public float BaseScaleX;
+        }
+
+        internal static readonly Color32 WhiteTint = new Color32(255, 255, 255, 255); // process-scoped: immutable value
+
+        /// <summary>True for real gore (bloodsplat prefabs), not pooled impact sparks.</summary>
+        internal static bool IsBloodsplatPrefab(string prefab)
+            => !string.IsNullOrEmpty(prefab)
+                && prefab.StartsWith("FX/Bloodsplats/", System.StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>
+        /// The tint the owner's game put on this gore instance (RN recolors its gore at
+        /// spawn): tk2d sprite color first, then the renderer's material color. The material
+        /// read is Reoccurring Nightmare only — vanilla never tints materials, and reading
+        /// .material on a shared material would instantiate one per splat for nothing.
+        /// Both reads are free when the tint is already there (no new instance is made).
+        /// </summary>
+        internal static void ReadGoreTint(GameObject go, out Color32 spriteTint, out Color32 matTint)
+        {
+            spriteTint = WhiteTint;
+            matTint = WhiteTint;
+            if (go == null)
+                return;
+            try
+            {
+                var sprite = go.GetComponent<tk2dBaseSprite>();
+                if (sprite != null)
+                    spriteTint = sprite.color;
+                if (!InstalledGame.IsNightmare)
+                    return;
+                var renderer = go.GetComponent<Renderer>();
+                if (renderer != null)
+                    matTint = renderer.material.color;
+            }
+            catch (System.Exception ex)
+            {
+                ModLog.Swallowed(ex);
+            }
         }
 
         private static readonly List<PendingBlood> _pendingBlood = new List<PendingBlood>(8); // reset-in: Reset
@@ -133,7 +179,11 @@ namespace DWMPHorde.Patches
                 float scale = 1f;
                 if (item.Go != null && item.BaseScaleX > 0.001f)
                     scale = ComputeScaleRatio(item.Go.transform.localScale.x, item.BaseScaleX);
-                TryForwardBlood(item.Prefab, item.Position, item.Rotation, scale);
+                Color32 spriteTint = WhiteTint;
+                Color32 matTint = WhiteTint;
+                if (item.Go != null && IsBloodsplatPrefab(item.Prefab))
+                    ReadGoreTint(item.Go, out spriteTint, out matTint);
+                TryForwardBlood(item.Prefab, item.Position, item.Rotation, spriteTint, matTint, scale);
             }
         }
 
@@ -158,9 +208,11 @@ namespace DWMPHorde.Patches
 
         /// <summary>
         /// Shared by Core.AddPrefab postfix flush and Character.getHit postfix so melee/hitscan
-        /// entity blood (Shotsplat_stay) always reaches peers with its true scale.
+        /// entity blood (Shotsplat_stay) always reaches peers with its true scale and tint.
+        /// The tint rides along because a runtime recolor (RN's red gore) lives on the
+        /// spawned instance, which the receiving machine never runs.
         /// </summary>
-        internal static void TryForwardBlood(string prefab, Vector3 position, Quaternion quaternion, float scale = 1f)
+        internal static void TryForwardBlood(string prefab, Vector3 position, Quaternion quaternion, Color32 spriteTint, Color32 matTint, float scale = 1f)
         {
             var net = ModRuntime.Network;
             if (net == null || net.Role == NetworkRole.Offline) return;
@@ -219,7 +271,15 @@ namespace DWMPHorde.Patches
                 RotX = quaternion.eulerAngles.x,
                 RotY = quaternion.eulerAngles.y,
                 RotZ = quaternion.eulerAngles.z,
-                Scale = Mathf.Clamp(scale, 0.5f, 2f)
+                Scale = Mathf.Clamp(scale, 0.5f, 2f),
+                TintSpriteR = spriteTint.r,
+                TintSpriteG = spriteTint.g,
+                TintSpriteB = spriteTint.b,
+                TintSpriteA = spriteTint.a,
+                TintMaterialR = matTint.r,
+                TintMaterialG = matTint.g,
+                TintMaterialB = matTint.b,
+                TintMaterialA = matTint.a
             });
         }
     }
@@ -252,10 +312,14 @@ namespace DWMPHorde.Patches
                 : "FX/Bloodsplats/Shotsplat_stay";
             if (HitscanBloodPatch.HasPendingNear(prefab, __instance.transform.position))
                 return;
+            // No spawned instance in hand on this path (it is the fallback for spawns the
+            // AddPrefab hook missed), so no tint to read; the queued flush carries tints.
             HitscanBloodPatch.TryForwardBlood(
                 prefab,
                 __instance.transform.position,
                 Quaternion.Euler(90f, y, 0f),
+                HitscanBloodPatch.WhiteTint,
+                HitscanBloodPatch.WhiteTint,
                 InstalledGame.IsNightmare ? 1.6f : 1f);
         }
     }
@@ -296,7 +360,15 @@ namespace DWMPHorde.Patches
                 RotX = fxRot.eulerAngles.x,
                 RotY = fxRot.eulerAngles.y,
                 RotZ = fxRot.eulerAngles.z,
-                Scale = InstalledGame.IsNightmare ? 1.2f : 1f
+                Scale = InstalledGame.IsNightmare ? 1.2f : 1f,
+                TintSpriteR = 255,
+                TintSpriteG = 255,
+                TintSpriteB = 255,
+                TintSpriteA = 255,
+                TintMaterialR = 255,
+                TintMaterialG = 255,
+                TintMaterialB = 255,
+                TintMaterialA = 255
             });
         }
 
@@ -329,7 +401,15 @@ namespace DWMPHorde.Patches
                     RotX = e.x,
                     RotY = e.y,
                     RotZ = e.z,
-                    Scale = InstalledGame.IsNightmare ? 1.3f : 1f
+                    Scale = InstalledGame.IsNightmare ? 1.3f : 1f,
+                    TintSpriteR = 255,
+                    TintSpriteG = 255,
+                    TintSpriteB = 255,
+                    TintSpriteA = 255,
+                    TintMaterialR = 255,
+                    TintMaterialG = 255,
+                    TintMaterialB = 255,
+                    TintMaterialA = 255
                 });
                 return;
             }

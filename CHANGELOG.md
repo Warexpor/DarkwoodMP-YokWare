@@ -3,8 +3,31 @@
 ## Versioning
 
 The current product line is `0.9.x`. The product version is
-**0.9.19-RO**. The current Horde wire protocol is **88**. Every install in a session
+**0.9.24-RO**. The current Horde wire protocol is **90**. Every install in a session
 needs the same DLL; the protocol is checked on join.
+
+## 0.9.24-RO — Gore keeps its tint across the wire
+
+- **Blood splats carry their color:** a runtime recolor of gore (RN's red) lives on the spawned instance, which the receiving machine never runs, so remote machines showed the prefab default (white) while the owner's screen showed red. Blood messages now carry the sprite and material tint and the receiving machine paints its copy to match. Untinted sessions are untouched (white means prefab default). Needs the same DLL on every install, hence the protocol bump.
+
+## 0.9.23-RO — Shared party lives
+
+- **One life pool for the whole party:** on permadeath difficulties every death dips a single host-owned counter for both players instead of burning each player's own lives, and a life-granting item refills it for both at once. When a dip empties the pool, that death ends the run for everyone on the spot instead of spectating until morning. Joiners adopt the host's pool, and give the pool a few seconds: local hearts mirror it. Does not apply to difficulties without lives, where everything behaves exactly as before. New wire messages, so old saves carry over but every install in a session needs this build.
+
+## 0.9.22-RO — Spectator ghost legs
+
+- **No more ghost legs under the camera:** vanilla keeps running on the hidden spectated body and re-enables its legs renderer whenever the frozen walking flag is set, so the dead watched their own legs at the camera focus although vanilla only shows them while fully standing. The legs renderer is now pinned off while the body rides under the follow target, on every path that moves it, and exits restore it as before. Nothing on the wire changed, so old saves and sessions carry over.
+- **Home respawn no longer wipes a guarded hideout:** every day death respawned home and the host cleared the whole hideout (enemies back to spawn, traps and infection in 100 units gone), so a survivor fighting there watched the pack evaporate. When another living player holds the home, the clear now stands down; the full vanilla clear still runs when nobody is there to guard the respawner. Morning release is untouched (dawn resets the world anyway). Nothing on the wire changed, so old saves and sessions carry over.
+
+## 0.9.21-RO — Fast night-death spectator handoff
+
+- **Dying at night cuts the black screen short:** vanilla's death coroutine stares at black for seconds (fade, waits, bag step, revive) before skipDay hands a partial night death to the spectator, so the dead watched nothing for most of the night wait. When others are alive, the dead now enter the spectator about 45 frames after dying and the fade clears at once, while the coroutine keeps running its surgery underneath and skipDay stays as the backstop. Shared-rewrite deaths cut over too: the wipe is only known at the morning edge. All-dead nights keep the slow path into the shared morning. Nothing on the wire changed, so old saves and sessions carry over.
+
+## 0.9.20-RO — Shared healthbars, wire walkies, and spectator ears
+
+- **Shared fights read at once:** a client's enemy health bar now pops on any nearby fresh damage, not just its own hits, so trading blows on one dog with a friend moves the same bar for both. Nothing on the wire changed, so old saves and sessions carry over.
+- **Walkies cost wire:** the workbench radio now wants 2 scrap and 1 wire in both vanilla and Reoccurring Nightmare, past the hotbar upgrades at bench level 3. A box without wire still falls back to a nail so the recipe never vanishes.
+- **Spectators hear the room they watch:** the dead keep their mics shut, but their ears follow the spectated player for proximity voice, radios, and world sound, and the WorldGrid around a fast moving target is forced awake on a throttled pass. Outside locations still need a real transport and are left alone on purpose.
 
 ## 0.9.19-RO — Workbench races, merge wear, and phantom furniture
 

@@ -65,7 +65,11 @@ namespace DWMPHorde.Patches
             if (net == null) return true;
 
             Vector3 pos = __instance._transform.position;
-            bool permadeathEligible = SharedPermadeathDeath.IsPermadeathEligible(__instance);
+            // Shared lives: one pool for the party. This death dips it for everyone;
+            // hitting zero ends the run for both on the spot instead of spectating out.
+            bool permadeathEligible = SharedLives.Active
+                ? SharedLives.Pool <= 1
+                : SharedPermadeathDeath.IsPermadeathEligible(__instance);
             // A one-life death keeps the player down until morning at any hour.
             bool isNight = DeathStateTracker.IsDownUntilMorning(permadeathEligible, sharedDeath: true);
 
@@ -106,7 +110,11 @@ namespace DWMPHorde.Patches
                 DeathStateTracker.OnLocalDayDeath();
             }
 
-            IEnumerator shared = SharedPermadeathDeath.TryRewrite(__instance, connected: true);
+            // Fast spectator even when the shared rewrite owns the death: the wipe is only
+            // known at the morning edge, and a living mate means black screen until then.
+            // Fire-time guards still abort (all dead, no living target, already watching).
+            NightDeathSkipDayPatch.TryScheduleFastSpectator();
+            IEnumerator shared = SharedPermadeathDeath.TryRewrite(__instance, connected: true, eligible: permadeathEligible);
             if (shared != null)
             {
                 __result = shared;

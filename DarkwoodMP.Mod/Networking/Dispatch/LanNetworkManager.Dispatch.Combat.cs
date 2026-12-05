@@ -22,6 +22,7 @@ namespace DWMPHorde.Networking
             On(NetMessageType.EnemyAttack, EnemyAttackMessage.Deserialize, m => EnemyAttackNetHandlers.HandleEnemyAttack(m));
             On(NetMessageType.EnemyHitConfirm, EnemyHitConfirmMessage.Deserialize, m => EnemyAttackNetHandlers.HandleEnemyHitConfirm(m));
             On(NetMessageType.PlayerDied, PlayerDiedMessage.Deserialize, m => CombatDeathStateHandlers.HandlePlayerDied(m));
+            On(NetMessageType.SharedLivesState, SharedLivesStateMessage.Deserialize, m => DWMPHorde.SharedLives.HandlePoolState(m));
             On(NetMessageType.DeathBagSpawn, DeathBagSpawnMessage.Deserialize, m => CombatDeathBagHandlers.HandleDeathBagSpawn(m));
             On(NetMessageType.DeathBagLooted, DeathBagLootedMessage.Deserialize, m => CombatDeathBagHandlers.HandleDeathBagLooted(m));
             On(NetMessageType.NightDeathState, NightDeathStateMessage.Deserialize, m => CombatDeathStateHandlers.HandleNightDeathState(m));

@@ -541,7 +541,11 @@ namespace DWMPHorde.Networking
         [HostOnly] ThrowableLand = 184,
         /// <summary>Host commit and receipt for a Nightmare workbench perk craft.</summary>
         WorkbenchCraft = 185,
+        /// <summary>Host→clients: the shared life pool value (and whether it drives deaths).</summary>
+        [HostOnly] SharedLivesState = 186,
+        /// <summary>Client→host: this peer consumed a life-granting item. Protocol 89.</summary>
+        [Forwardable] LifeItemUsed = 187,
         /// <summary>Highest used message type ID.</summary>
-        _Highest = 185
+        _Highest = 187
     }
 }

@@ -177,9 +177,10 @@ namespace DWMPHorde.Patches
                 string bloodPrefab = inWater ? "FX/Bloodsplats/Shotsplat" : "FX/Bloodsplats/Shotsplat_stay";
                 bool prevNet = TraverseHack.GetExplicitFlag();
                 TraverseHack.SetExplicitFlag(true);
+                GameObject bloodGo = null;
                 try
                 {
-                    Core.AddPrefab(bloodPrefab, hitPoint, bloodRot, null);
+                    bloodGo = Core.AddPrefab(bloodPrefab, hitPoint, bloodRot, null);
                 }
                 finally { TraverseHack.SetExplicitFlag(prevNet); }
 
@@ -188,6 +189,10 @@ namespace DWMPHorde.Patches
                 AudioController.Play("bullet_hit_1", hitPoint);
 
                 Vector3 bloodEuler = bloodRot.eulerAngles;
+                Color32 spriteTint = HitscanBloodPatch.WhiteTint;
+                Color32 matTint = HitscanBloodPatch.WhiteTint;
+                if (bloodGo != null)
+                    HitscanBloodPatch.ReadGoreTint(bloodGo, out spriteTint, out matTint);
                 net.SendBulletImpact(new BulletImpactMessage
                 {
                     PrefabName = bloodPrefab,
@@ -198,7 +203,15 @@ namespace DWMPHorde.Patches
                     RotX = bloodEuler.x,
                     RotY = bloodEuler.y,
                     RotZ = bloodEuler.z,
-                    Scale = 1f
+                    Scale = 1f,
+                    TintSpriteR = spriteTint.r,
+                    TintSpriteG = spriteTint.g,
+                    TintSpriteB = spriteTint.b,
+                    TintSpriteA = spriteTint.a,
+                    TintMaterialR = matTint.r,
+                    TintMaterialG = matTint.g,
+                    TintMaterialB = matTint.b,
+                    TintMaterialA = matTint.a
                 });
 
                 return;

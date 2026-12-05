@@ -507,7 +507,14 @@ namespace DWMPHorde.Sync
                 }
                 case "rnlives":
                     if (!InstalledGame.IsNightmare) return;
-                    p.lifes = int.Parse(a[1], CultureInfo.InvariantCulture);
+                    int lives = int.Parse(a[1], CultureInfo.InvariantCulture);
+                    if (SharedLives.Active && net.Role == NetworkRole.Host)
+                    {
+                        SharedLives.SetPool(lives);
+                        Out("  shared lives=" + SharedLives.Pool);
+                        return;
+                    }
+                    p.lifes = lives;
                     Singleton<UI>.Instance.refreshLives();
                     Out("  lives=" + p.lifes);
                     return;

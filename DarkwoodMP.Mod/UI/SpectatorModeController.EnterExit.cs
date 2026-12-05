@@ -34,6 +34,8 @@ namespace DWMPHorde.Spectator
             // Listen + cull from new target immediately
             SyncAudioListener();
             RefreshWorldGridAt(newTarget.position);
+            _lastGridRefreshPos = newTarget.position;
+            _nextGridRefreshAt = Time.unscaledTime + 2f;
 
             // Teleport player to new target (a living player's body stays where it stands)
             var player = Player.Instance;
@@ -136,6 +138,8 @@ namespace DWMPHorde.Spectator
 
             // Load WorldGrid / cullables around the spectated peer immediately (5.3).
             RefreshWorldGridAt(remoteTransform.position);
+            _lastGridRefreshPos = remoteTransform.position;
+            _nextGridRefreshAt = Time.unscaledTime + 2f;
 
             if (Singleton<UI>.Instance != null)
                 Singleton<UI>.Instance.hideVisibleUI();

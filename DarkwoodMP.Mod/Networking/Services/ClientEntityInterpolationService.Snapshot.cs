@@ -710,8 +710,22 @@ namespace DWMPHorde.Networking
             }
             // The enemy health bar shown after this player's hit follows the host's numbers,
             // the kill included (it returned before the refresh: a killed dog kept a full bar).
+            // A peer's hit only refreshes when the bar already shows that body, so a shared
+            // fight felt dead until the next own hit: pop the bar on fresh nearby damage too.
             if (!Mathf.Approximately(before, c.Health))
+            {
                 HealthBarRefresh.IfShowing(c.gameObject);
+                if (alive && !downed && c.Health < before && IsNearBand(c.transform.position))
+                {
+                    var bar = Singleton<UI>.Instance != null ? Singleton<UI>.Instance.enemyHealthBar : null;
+                    if (bar != null && bar.currentObj != c.gameObject)
+                    {
+                        var showing = bar.currentObj;
+                        if (showing == null || showing.GetComponent<DWMPHorde.Players.RemotePlayerProxy>() == null)
+                            ShowHitHealthBar(c);
+                    }
+                }
+            }
         }
 
         /// <summary>
