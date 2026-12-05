@@ -3,8 +3,12 @@
 ## Versioning
 
 The current product line is `0.9.x`. The product version is
-**0.9.21-RO**. The current Horde wire protocol is **88**. Every install in a session
+**0.9.22-RO**. The current Horde wire protocol is **88**. Every install in a session
 needs the same DLL; the protocol is checked on join.
+
+## 0.9.22-RO — Spectator ghost legs
+
+- **No more ghost legs under the camera:** vanilla keeps running on the hidden spectated body and re-enables its legs renderer whenever the frozen walking flag is set, so the dead watched their own legs at the camera focus although vanilla only shows them while fully standing. The legs renderer is now pinned off while the body rides under the follow target, on every path that moves it, and exits restore it as before. Nothing on the wire changed, so old saves and sessions carry over.
 
 ## 0.9.21-RO — Fast night-death spectator handoff
 

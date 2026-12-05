@@ -17,6 +17,8 @@ namespace DWMPHorde.Spectator
         private Transform _audioListener;
         private Player _ccPlayer;
         private CharacterController _cachedCc;
+        private Player _legsPlayer;
+        private Renderer _cachedLegsRenderer;
         private Vector3 _savedAudioListenerPosition;
         private Quaternion _savedAudioListenerRotation;
         private Vector3 _savedPlayerPosition;
@@ -493,6 +495,21 @@ namespace DWMPHorde.Spectator
                 cc.enabled = false;
                 cc.enabled = true;
             }
+
+            // Vanilla keeps running on the hidden body (the death coroutine revived it
+            // and cleared forbidInputs): getMoveSpeed re-enables the legs renderer
+            // whenever the frozen walking flag is set, planting ghost legs under the
+            // camera that vanilla only shows while fully standing. Pin it off while the
+            // body rides under the target; exits restore it via switchVisibilty(true).
+            if (_legsPlayer != player || _cachedLegsRenderer == null)
+            {
+                _legsPlayer = player;
+                _cachedLegsRenderer = player != null && player.legs != null
+                    ? player.legs.GetComponent<Renderer>()
+                    : null;
+            }
+            if (_cachedLegsRenderer != null && _cachedLegsRenderer.enabled)
+                _cachedLegsRenderer.enabled = false;
         }
 
         private static void HideLocalExtraVision(Player player)
