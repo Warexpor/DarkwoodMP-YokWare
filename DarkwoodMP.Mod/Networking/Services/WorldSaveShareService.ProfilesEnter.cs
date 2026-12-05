@@ -101,7 +101,7 @@ namespace DWMPHorde.Networking
             try
             {
                 string wantCampaign = null;
-                try { wantCampaign = CoopWorldCopyMeta.TryLoad(profileId)?.CampaignId; } catch { }
+                try { wantCampaign = CoopWorldCopyMeta.TryLoad(profileId)?.CampaignId; } catch (System.Exception ex) { ModLog.Swallowed(ex); }
                 GameProfile want = null;
                 if (Core.profiles != null)
                 {
@@ -125,7 +125,7 @@ namespace DWMPHorde.Networking
                     yield break;
                 }
                 string haveCampaign = null;
-                try { haveCampaign = CoopWorldCopyMeta.TryGetCampaignIdForCurrentProfile(); } catch { }
+                try { haveCampaign = CoopWorldCopyMeta.TryGetCampaignIdForCurrentProfile(); } catch (System.Exception ex) { ModLog.Swallowed(ex); }
                 ModLog.Event(LogCat.Save,
                     "ENTER WORLD slot check: loading prof" + profileId
                     + " campaign=" + ShortId(haveCampaign)
