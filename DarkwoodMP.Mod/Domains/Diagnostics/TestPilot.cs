@@ -588,6 +588,89 @@ namespace DWMPHorde.Sync
                     Out($"  {rolls} night rolls, nocturnal bodies={spawner.nocturnalCharacters.Count}");
                     return;
                 }
+                case "nightcount":
+                {
+                    // Host: who counts as home for the night monster multiplier, and why not.
+                    if (net.Role != NetworkRole.Host) { Out("  host only"); return; }
+                    var homes = new Dictionary<Location, List<GameObject>>();
+                    Patches.NightBaseBodies.FillByHideout(net, homes);
+                    foreach (var kv in homes)
+                        Out($"  home {(kv.Key != null ? kv.Key.name : "-")} base={kv.Key != null && kv.Key.playerBase} bodies={kv.Value.Count}");
+                    Player hp = Player.Instance;
+                    Out($"  host alive={hp != null && hp.alive} nightdead={DeathStateTracker.LocalNightDeath} home={Patches.NightBaseBodies.HostHome()} firstPlay={hp != null && hp.firstPlay}");
+                    foreach (Players.RemotePlayerProxy proxy in net.GetAllProxies())
+                    {
+                        if (proxy == null) continue;
+                        int pid = proxy.PlayerId;
+                        CharBase pcb = proxy.CachedCharBase;
+                        bool ready = net.IsPeerReadyForGameplay(pid);
+                        bool nightdead = DeathStateTracker.IsRemoteNightDead(pid);
+                        bool hasSt = net.RemotePlayers.TryGetValue(pid, out Networking.RemotePlayerState rst);
+                        Location ploc = Location.getAtPos(proxy.transform.position);
+                        if (ploc != null && ploc.bigLocation != null) ploc = ploc.bigLocation;
+                        Out($"  p{pid} ready={ready} alive={(pcb == null || pcb.alive)} nightdead={nightdead} openworld={(hasSt && rst.InOpenWorld)} loc={(ploc != null ? ploc.name : "-")} base={ploc != null && ploc.playerBase}");
+                    }
+                    return;
+                }
+                case "ovenstate":
+                {
+                    // Nearby ovens: lit or not, and whose home.
+                    var ovens = new List<ExperienceMachine>(Sync.WorldQueryHelper.GetCachedSceneComponents<ExperienceMachine>());
+                    ovens.Sort((x, y) => Flat(p.transform.position, x.transform.position).CompareTo(Flat(p.transform.position, y.transform.position)));
+                    int shown = 0;
+                    foreach (ExperienceMachine em in ovens)
+                    {
+                        if (em == null || shown >= 10) continue;
+                        bool ownHome = p.experienceMachine == em;
+                        Out($"  {em.name}@{Pos(em.transform.position)} on={em.isOn} home={ownHome}");
+                        shown++;
+                    }
+                    Out($"  {ovens.Count} oven(s) cached");
+                    return;
+                }
+                case "nightroster":
+                {
+                    // Host: the live night roster, original and per-hideout copy, plus quota state.
+                    var nss = Singleton<NightScenarios>.Instance;
+                    var scen = nss != null ? nss.currentScenario : null;
+                    Out($"  scenario={(scen != null ? scen.name : "-")}");
+                    if (scen != null)
+                        foreach (NightScenario.CharacterToSpawn slot in scen.characters)
+                            Out($"  orig {slot.characterName} amount={slot.amount} spawned={slot.spawned}");
+                    try
+                    {
+                        var rosters = HarmonyLib.AccessTools.Field(typeof(Patches.NightmareNightPopulation), "Rosters").GetValue(null) as System.Collections.IDictionary;
+                        if (rosters != null)
+                            foreach (System.Collections.DictionaryEntry kv in rosters)
+                            {
+                                var list = kv.Value as System.Collections.IList;
+                                Out($"  copy {kv.Key} kinds={(list != null ? list.Count : -1)}");
+                                if (list != null)
+                                    foreach (object o in list)
+                                    {
+                                        var s = o as NightScenario.CharacterToSpawn;
+                                        if (s != null) Out($"    {s.characterName} amount={s.amount} spawned={s.spawned}");
+                                    }
+                            }
+                        var spawned = HarmonyLib.AccessTools.Field(typeof(Patches.NightHideoutQuota), "_spawned").GetValue(null) as System.Collections.IDictionary;
+                        if (spawned != null)
+                            foreach (System.Collections.DictionaryEntry kv in spawned)
+                            {
+                                var inner = kv.Value as System.Collections.IDictionary;
+                                var sb = new System.Text.StringBuilder($"  quota {kv.Key} ");
+                                if (inner != null)
+                                    foreach (System.Collections.DictionaryEntry e in inner)
+                                        sb.Append($"[{e.Key}]={e.Value} ");
+                                Out(sb.ToString());
+                            }
+                        var credit = HarmonyLib.AccessTools.Field(typeof(Patches.NightHideoutQuota), "_credit").GetValue(null) as System.Collections.IDictionary;
+                        if (credit != null)
+                            foreach (System.Collections.DictionaryEntry kv in credit)
+                                Out($"  credit {kv.Key} ={kv.Value}");
+                    }
+                    catch (System.Exception ex) { Out("  roster reflect failed: " + ex.Message); }
+                    return;
+                }
                 case "rnroll":
                 {
                     if (!InstalledGame.IsNightmare) return;
@@ -634,9 +717,9 @@ namespace DWMPHorde.Sync
                 {
                     InvSlot slot = FindSlot(p, a[1]);
                     if (slot == null) { Out("  no " + a[1] + " carried"); return; }
-                    int lives = p.lifes;
+                    int before = p.lifes;
                     slot.invItem.use();
-                    Out($"  consumed {a[1]}, lives {lives} to {p.lifes}");
+                    Out($"  consumed {a[1]}, lives {before} to {p.lifes}");
                     return;
                 }
                 case "shoot":
