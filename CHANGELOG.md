@@ -3,8 +3,14 @@
 ## Versioning
 
 The current product line is `0.9.x`. The product version is
-**0.9.19-RO**. The current Horde wire protocol is **88**. Every install in a session
+**0.9.20-RO**. The current Horde wire protocol is **88**. Every install in a session
 needs the same DLL; the protocol is checked on join.
+
+## 0.9.20-RO — Shared healthbars, wire walkies, and spectator ears
+
+- **Shared fights read at once:** a client's enemy health bar now pops on any nearby fresh damage, not just its own hits, so trading blows on one dog with a friend moves the same bar for both. Nothing on the wire changed, so old saves and sessions carry over.
+- **Walkies cost wire:** the workbench radio now wants 2 scrap and 1 wire in both vanilla and Reoccurring Nightmare, past the hotbar upgrades at bench level 3. A box without wire still falls back to a nail so the recipe never vanishes.
+- **Spectators hear the room they watch:** the dead keep their mics shut, but their ears follow the spectated player for proximity voice, radios, and world sound, and the WorldGrid around a fast moving target is forced awake on a throttled pass. Outside locations still need a real transport and are left alone on purpose.
 
 ## 0.9.19-RO — Workbench races, merge wear, and phantom furniture
 
