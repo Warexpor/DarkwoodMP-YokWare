@@ -1,0 +1,80 @@
+[center][size=5][b]DARKWOOD CO-OP — YOKWARE BRANCH[/b][/size][/center]
+[center]Play the whole campaign together. Up to 8 players, LAN or Steam.[/center]
+[center][b]Discord for LFG, help and bug reports:[/b] [url=PASTE_YOUR_DISCORD_INVITE_HERE]PASTE_YOUR_DISCORD_INVITE_HERE[/url][/center]
+
+[quote][b]BEFORE YOU INSTALL[/b] [b]Same files for vanilla and Reoccurring Nightmare.[/b] This build supports vanilla 1.4.2 and Reoccurring Nightmare v1.1g, no separate download. [b]Everyone must run the same YokWare version.[/b] Mixing versions gets refused on join. [b]Still in active development.[/b] It is fully playable start to finish, but expect quirks. If something breaks, grab logs from all players and report it. [b]GOG has no Steam lobbies.[/b] Steam + GOG play together over LAN only.[/quote]
+[line]
+[heading]FEATURES[/heading]
+[b][u]Co-op basics[/u][/b]
+[list]
+[*][b]Host runs the world.[/b] Enemies, story, clock and saves live on the host. Clients see the same result. [/*]
+[*][b]Up to 8 players.[/b] LAN or Steam lobbies, with optional password. [/*]
+[*][b]Shared world, personal hero.[/b] Loot, doors, containers and story are one copy for all. Bag, health, skills, oven and trader rep are yours. [/*]
+[*][b]Menus don't pause the world.[/b] You are protected while in menus instead. The world pauses only when everyone has Esc open. [/*]
+[*][b]Reconnects and handover.[/b] Short drops reconnect by itself. If the host is gone, someone else becomes host. Anyone can host the world next time. [/*]
+[/list]
+[b][u]Nights, death & story[/u][/b]
+[list]
+[*][b]Nights scale per hideout.[/b] More players in a hideout means more monsters there. Split up and each hideout gets its own night. [/*]
+[*][b]Morning is per hideout.[/b] The trader visits the fuller hideout. Everyone standing in a hideout at dawn gets their reward. [/*]
+[*][b]Day death respawns home.[/b] Your bag drops where you died for anyone to loot. [/*]
+[*][b]Night death spectates till morning.[/b] Follow the living with F4, wake at home at dawn with what's left in your bag. [/*]
+[*][b]Shared lives on permadeath.[/b] One life pool for the whole party. Last life ends the run for all. [/*]
+[*][b]Own prologue, shared dreams.[/b] Everyone plays their own intro. Dreams pull the party in together. [/*]
+[*][b]Full story co-op.[/b] Dialogue, choices, journal, workbench, traders and chapters all work in a party. [/*]
+[/list]
+[b][u]Voice, radio & map[/u][/b]
+[list]
+[*][b]Proximity voice + text chat.[/b] No extra app needed, works on LAN and Steam. [/*]
+[*][b]Craftable walkie-talkies.[/b] Long-range radio with static, power switch and batteries. [/*]
+[*][b]Party map board.[/b] Shared pins with labels, plus pings. Far pings need a map / nav item. [/*]
+[/list]
+[line]
+[heading]REQUIREMENTS & INSTALLATION[/heading]
+[b]Required:[/b] a legal copy of Darkwood (Steam or GOG), plus one loader:
+[list]
+[*][url=https://github.com/BepInEx/BepInEx/releases/tag/v5.4.23.6]BepInEx 5.x[/url] (recommended) [/*]
+[*][url=https://github.com/LavaGang/MelonLoader/releases/tag/v0.7.3]MelonLoader 0.7.x[/url] [/*]
+[/list]
+This mod is [b]YokWare Branch 0.9.25-RO / wire 90[/b]. Get it from Files above. You need [b]DarkwoodMP.Mod.dll[/b] + [b]LiteNetLib.dll[/b].
+[b]Find your game folder[/b] In Steam, right-click [b]Darkwood > Manage > Browse local files[/b]. You want the [b]Darkwood[/b] folder with [b]Darkwood.exe[/b] in it.
+[b]1. Install a loader[/b][i] (skip if you already have one)[/i] BepInEx: extract its ZIP into the [b]Darkwood[/b] folder and run the game once. MelonLoader: run its installer and pick [b]Darkwood.exe[/b].
+[b]2. Install YokWare[/b] BepInEx: copy [b]DarkwoodMP.Mod.dll[/b] and [b]LiteNetLib.dll[/b] into:
+[code]Darkwood\BepInEx\plugins[/code]
+MelonLoader: copy [b]DarkwoodMP.Mod.dll[/b] into [b]Mods[/b] and [b]LiteNetLib.dll[/b] into [b]UserLibs[/b]:
+[code]Darkwood\Mods
+Darkwood\UserLibs[/code]
+[b]3. Linux / Steam Deck only[/b] BepInEx on Steam, set [b]Properties > Launch Options[/b] to:
+[code]./run_bepinex.sh %command%[/code]
+MelonLoader under Wine/Proton, set it to:
+[code]WINEDLLOVERRIDES="version=n,b" %command%[/code]
+[b]Check that it's running[/b] Open [b]MULTIPLAYER[/b] on the title screen. You should see the YokWare version at the bottom.
+[quote][b]GAME DOESN'T SHOW MULTIPLAYER?[/b] Make sure you used only one loader per install, the two DLLs are in the right folders above, and you launched the game once after installing the loader. GOG copies always join over LAN, Steam invites need Steam running.[/quote]
+[spoiler][b]Hosting / joining[/b] Host: [b]Multiplayer > Host > Local network[/b] or [b]Steam[/b], then pick a profile. You can also host a running campaign from pause with [b]Host this game[/b]. Join LAN: [b]Join[/b], enter host IP (default port 7788) + password if set. Join Steam: [b]Join > Steam friends[/b], accept an invite, or paste a lobby ID. Joining downloads the host world into one of your 5 slots. Occupied slots ask before overwrite. [b]Reoccurring Nightmare:[/b] install the overhaul separately, open [b]Multiplayer[/b], pick [b]Enable on next launch[/b], restart. Everyone needs the same overhaul files. [b]Updating[/b] Overwrite the two DLLs with the newer ones. Your config and saves stay. [b]Uninstalling[/b] Delete [b]DarkwoodMP.Mod.dll[/b] and [b]LiteNetLib.dll[/b] from the folders above. Saves and vanilla files are untouched.[/spoiler]
+[line]
+[heading]CONTROLS & SETTINGS[/heading]
+[b]Esc[/b] pause + Multiplayer settings. [b]V[/b] push-to-talk. [b]Ctrl+C[/b] text chat ([b]Enter[/b] sends, [b]Esc[/b] closes). [b]F4[/b] spectate living players while alive or dead at night. Holding a walkie: [b]Right mouse[/b] talks on radio, [b]B / R[/b] toggles power / swaps 9V battery. [b]F3[/b] extra save slots (only with the optional YokWare.ManualSaves add-on).
+Most settings live in-game under [b]Multiplayer > Settings[/b] and [b]Host settings[/b] (difficulty, friendly fire, night scaling, voice, map pings). Host values win for balance stuff.
+[spoiler][b]Bug reports that actually help[/b] Grab [b]BepInEx/LogOutput.log[/b] (or [b]MelonLoader/Latest.log[/b]) from [b]every[/b] player right after it happens, before relaunching, plus who hosted and what you were doing. One log alone usually isn't enough.[/spoiler]
+[line]
+[heading]COMPATIBILITY[/heading]
+[b][u]Works with[/u][/b]
+[list]
+[*][b]Vanilla 1.4.2 and Reoccurring Nightmare v1.1g.[/b] Same DLL, the mod detects which you run. Mixed vanilla + RO lobbies are refused. [/*]
+[*][b]Steam + Steam, Steam + GOG over LAN.[/b] GOG has no Steam integration. [/*]
+[*][b]BepInEx or MelonLoader.[/b] One per install, don't mix both in one folder. [/*]
+[*][b]3+ players and late joins.[/b] Built for a full party, not just 2 players. [/*]
+[/list]
+[b][u]Known limits[/u][/b]
+[quote][b]Same version or no join:[/b] protocol 90 only plays with protocol 90, the menu shows both versions. [b]No saves in dreams, prologue, or chapter change:[/b] joining then waits or is refused, that's on purpose. [b]Mods that change gameplay:[/b] anything beyond cosmetics / RO needs the same files on all machines or it will desync.[/quote]
+[line]
+[heading]CREDITS & SOURCE[/heading]
+[list]
+[*][b]Warexpor and Yokyy[/b] — YokWare Branch co-op. [/*]
+[*][b]BepInEx, MelonLoader, Harmony, LiteNetLib[/b] — loader, patching and networking. [/*]
+[*][b]Concentus, RNNoise[/b] — voice codec and noise suppression. Radio sounds are CC0 Freesound recordings, see mod docs for full attributions. [/*]
+[/list]
+[b]Source code: [/b][url=https://github.com/Warexpor/DarkwoodMP-YokWare]GitHub — DarkwoodMP-YokWare[/url] ([b]GPL-3.0[/b]).
+Darkwood is by Acid Wizard Studio. Unofficial fan mod, needs a legal copy.
+
+[center][b]Stuck? Looking for a party?[/b] [url=PASTE_YOUR_DISCORD_INVITE_HERE]Join the Discord — PASTE_YOUR_DISCORD_INVITE_HERE[/url][/center]

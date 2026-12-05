@@ -13,7 +13,11 @@ namespace DWMPHorde
         {
             var net = ModRuntime.Network;
             if (net == null)
+            {
+                ModLog.Warn(LogCat.Session, "Host pressed with no network manager (LanNetworkManager failed to start - see Player.log TypeLoad).");
+                Flash("Multiplayer did not start - see BepInEx/LogOutput.log and Player.log");
                 return false;
+            }
             if (net.Role != NetworkRole.Offline)
             {
                 Flash("Already in a game — disconnect first");
@@ -42,7 +46,11 @@ namespace DWMPHorde
         {
             var net = ModRuntime.Network;
             if (net == null)
+            {
+                ModLog.Warn(LogCat.Session, "Steam host pressed with no network manager (LanNetworkManager failed to start - see Player.log TypeLoad).");
+                Flash("Multiplayer did not start - see BepInEx/LogOutput.log and Player.log");
                 return false;
+            }
             if (net.Role != NetworkRole.Offline)
             {
                 Flash("Already in a game — disconnect first");
@@ -93,7 +101,13 @@ namespace DWMPHorde
         private static void BeginOrContinueJoin(bool steam)
         {
             var net = ModRuntime.Network;
-            if (net == null || _joinPending)
+            if (net == null)
+            {
+                ModLog.Warn(LogCat.Session, "Join pressed with no network manager (LanNetworkManager failed to start - see Player.log TypeLoad).");
+                Flash("Multiplayer did not start - see BepInEx/LogOutput.log and Player.log");
+                return;
+            }
+            if (_joinPending)
                 return;
 
             var share = net.WorldSaveShare;

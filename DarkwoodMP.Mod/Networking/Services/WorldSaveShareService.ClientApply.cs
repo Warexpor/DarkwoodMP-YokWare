@@ -259,6 +259,8 @@ namespace DWMPHorde.Networking
                 }
 
                 GameProfile target = EnsureProfileSlot(matchSlot, _pendingBegin.DayIndex, _pendingBegin.ChapterId, _pendingBegin.Difficulty);
+                if (_pendingBegin.ChapterId == 1)
+                    target.skippedPrologue = !_pendingBegin.PrologueOffered;
                 Core.currentProfile = target;
                 try
                 {
@@ -302,6 +304,7 @@ namespace DWMPHorde.Networking
                 _awaitingEnterWorld = true;
                 _enterProfileId = matchSlot;
                 _enterChapterId = chapterId;
+                Sync.ChapterSessionResume.NoteJoinCommit(matchSlot, meta.CampaignId);
 
                 ProgressText = "Same world already on Profile " + matchSlot + " — press Enter world";
                 if (_net != null)

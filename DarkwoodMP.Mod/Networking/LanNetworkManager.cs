@@ -290,7 +290,8 @@ namespace DWMPHorde.Networking
         private void Awake()
         {
             ModRuntime.AttachNetwork(this);
-            _steamPeers = new SteamPeerTable(() => Steam, SteamPasswordGateActive);
+            if (ModRuntime.SteamworksAvailable)
+                CreateSteamPeerTableInner();
             _worldSync = new WorldSyncService();
             _worldSaveShare = new WorldSaveShareService(this);
             CombatDeathBagHandlers = new CombatDeathBagNetHandlers(this);

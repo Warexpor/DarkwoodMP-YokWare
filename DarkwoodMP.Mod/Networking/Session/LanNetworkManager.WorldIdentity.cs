@@ -1,6 +1,8 @@
 using System.Collections;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using DWMPHorde.Logging;
+using DWMPHorde.Networking.Steam;
 using LiteNetLib;
 using UnityEngine;
 
@@ -31,6 +33,12 @@ namespace DWMPHorde.Networking
 
         /// <summary>Host: stable keys (or "p{id}") already re-shared once this session.</summary>
         private readonly HashSet<string> _worldResyncedKeys = new HashSet<string>();
+
+        private static string ShortCampaign(string id)
+        {
+            if (string.IsNullOrEmpty(id)) return "?";
+            return id.Length > 8 ? id.Substring(0, 8) : id;
+        }
 
         /// <summary>
         /// Identity of the world this machine currently has loaded. <paramref name="mint"/>:
@@ -131,6 +139,11 @@ namespace DWMPHorde.Networking
 
             if (!string.Equals(handshake.CampaignId, hostCampaign, System.StringComparison.OrdinalIgnoreCase))
             {
+                ModLog.Warn(LogCat.Session,
+                    "Peer " + playerId + " campaign mismatch: client="
+                    + ShortCampaign(handshake.CampaignId) + " host=" + ShortCampaign(hostCampaign)
+                    + " (client ch" + handshake.ChapterId + " host ch" + hostChapter
+                    + " localGen=" + handshake.WorldGeneratedLocally + ")");
                 reason = WorldSharePolicy.FormatWrongSave(
                     "your loaded world belongs to a different campaign than the host's — "
                     + "leave and rejoin from the title screen to download the host's world");
@@ -210,15 +223,25 @@ namespace DWMPHorde.Networking
             ModLog.Warn(LogCat.Session, "Refused peer " + playerId + " still connected — dropping");
             if (IsSteamSession)
             {
-                if (_steamPeers.TryGetSteamId(playerId, out Steamworks.CSteamID sid))
-                {
-                    Steam.CloseSession(sid);
-                    HandleSteamPeerDisconnected(playerId, reason, lost: false);
-                }
+                DropSteamPeerAfterGraceInner(playerId, reason);
             }
             else if (_lanPeers.TryGetPeer(playerId, out NetPeer peer))
             {
                 peer.Disconnect();
+            }
+        }
+
+        [MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        private void DropSteamPeerAfterGraceInner(int playerId, string reason)
+        {
+            var table = _steamPeers as SteamPeerTable;
+            var steam = _steam as SteamCoopTransport;
+            if (table == null || steam == null)
+                return;
+            if (table.TryGetSteamId(playerId, out Steamworks.CSteamID sid))
+            {
+                steam.CloseSession(sid);
+                HandleSteamPeerDisconnected(playerId, reason, lost: false);
             }
         }
 

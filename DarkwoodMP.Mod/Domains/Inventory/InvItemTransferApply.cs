@@ -20,6 +20,10 @@ namespace DWMPHorde.Sync
             if (item.baseClass != null && item.baseClass.hasAmmo)
                 item.ammo = ammo;
             item.shouldBeActive = shouldBeActive;
+            // The icon was built by createItem with full durability before this ran:
+            // refresh now or the container/workbench keeps showing a full bar until
+            // the stack is grabbed back.
+            try { item.refresh(); } catch (System.Exception ex) { DWMPHorde.Logging.ModLog.Swallowed(ex); }
         }
 
         // v1.1g repurposes this field as a percentage for the mounted flashlight.

@@ -242,7 +242,7 @@ namespace DWMPHorde.Networking
             try
             {
                 if (_softReconnectLobby != 0)
-                    ConnectSteamLobby(new CSteamID(_softReconnectLobby));
+                    ConnectSteamLobby(_softReconnectLobby);
                 else
                     ConnectToHost(_softReconnectAddress, _softReconnectPort);
             }

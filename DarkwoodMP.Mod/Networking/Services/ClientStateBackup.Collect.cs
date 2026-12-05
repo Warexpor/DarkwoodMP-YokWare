@@ -301,14 +301,8 @@ namespace DWMPHorde.Networking
         /// <summary>SteamID64 string for this box when Steamworks is ready; else null.</summary>
         internal static string TryResolveLocalSteamIdString()
         {
-            try
-            {
-                var sid = SteamCoopTransport.LocalSteamId();
-                if (sid.IsValid() && sid.m_SteamID != 0)
-                    return sid.m_SteamID.ToString();
-            }
-            catch (Exception ex) { ModLog.Swallowed(ex); /* Steam not ready / non-Steam box */ }
-            return null;
+            ulong sid = Networking.Steam.SteamBackend.LocalSteamId64();
+            return sid != 0 ? sid.ToString() : null;
         }
 
         private static ItemEntry MakeItemEntry(InvItemClass item, int slot)

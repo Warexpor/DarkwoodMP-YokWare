@@ -25,6 +25,23 @@ namespace DWMPHorde.Sync
         private static ulong _steamLobbyId;
         private static Dictionary<string, int> _hostRoster;
         private static int _authoritativeChapter; // reset-in: Reset
+        private static int _joinSlotId; // reset-in: Reset
+        private static string _joinSlotCampaign; // reset-in: Reset
+
+        /// <summary>
+        /// Join pipeline: the permanent slot the downloaded host world was committed to.
+        /// The offline load (or vanilla menu code during it) can move Core.currentProfile off
+        /// that slot; the phase-3 handshake re-asserts it so the client reports the downloaded
+        /// world's campaign instead of a stale slot's (a guaranteed WRONG SAVE).
+        /// </summary>
+        internal static int JoinSlotId => _joinSlotId;
+        internal static string JoinSlotCampaign => _joinSlotCampaign;
+
+        internal static void NoteJoinCommit(int profileId, string campaignId)
+        {
+            _joinSlotId = profileId;
+            _joinSlotCampaign = campaignId;
+        }
 
         public static bool IsPending => _pending;
         public static bool WasHost => _wasHost;
@@ -43,8 +60,7 @@ namespace DWMPHorde.Sync
             if (_pending && _wasHost && _steam && _steamLobbyId != 0)
             {
                 ModLog.Event(LogCat.Session, "[ChapterResume] resume dropped — leaving kept Steam lobby " + _steamLobbyId);
-                try { SteamMatchmaking.LeaveLobby(new CSteamID(_steamLobbyId)); }
-                catch (System.Exception ex) { ModLog.Swallowed(ex); /* Steam gone */ }
+                Networking.Steam.SteamBackend.LeaveLobby(_steamLobbyId);
             }
             _pending = false;
             _wasHost = false;
@@ -54,6 +70,8 @@ namespace DWMPHorde.Sync
             _steamLobbyId = 0;
             _hostRoster = null;
             _authoritativeChapter = 0;
+            _joinSlotId = 0;
+            _joinSlotCampaign = null;
         }
 
         internal static void ReconnectForAuthoritativeChapter(LanNetworkManager net, int chapterId)
@@ -235,7 +253,7 @@ namespace DWMPHorde.Sync
                 {
                     ModLog.Event(LogCat.Session,
                         $"[ChapterResume] auto reconnect via Steam lobby {_steamLobbyId} (playable={IsLocalPlayableForCoopReconnect()})");
-                    net.ConnectSteamLobby(new CSteamID(_steamLobbyId));
+                    net.ConnectSteamLobby(_steamLobbyId);
                     net.StatusText = "Chapter reconnect to Steam lobby " + _steamLobbyId;
                 }
                 else

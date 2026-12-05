@@ -1,4 +1,5 @@
 using System;
+using System.Runtime.CompilerServices;
 using DWMPHorde.Logging;
 using DWMPHorde.Networking.Steam;
 using LiteNetLib;
@@ -52,8 +53,7 @@ namespace DWMPHorde.Networking
             _linkLossHostSid = 0;
             _lastHostRxAt = 0f;
             _hostStallShown = false;
-            if (_steam != null)
-                _steam.ReconnectExpectedHost = CSteamID.Nil;
+            ClearSteamReconnectExpectation();
         }
 
         /// <summary>LiteNetLib reasons that mean the link was lost, not closed by either side.</summary>
@@ -98,9 +98,7 @@ namespace DWMPHorde.Networking
             ulong lobby = 0, hostSid = 0;
             if (IsSteamSession)
             {
-                lobby = Steam.LobbyId.IsValid() ? Steam.LobbyId.m_SteamID : 0;
-                hostSid = Steam.HostSteamId.IsValid() ? Steam.HostSteamId.m_SteamID : 0;
-                if (lobby == 0 || hostSid == 0)
+                if (!GetSteamLinkLossIds(out lobby, out hostSid) || lobby == 0 || hostSid == 0)
                     return false;
             }
             else
@@ -151,11 +149,13 @@ namespace DWMPHorde.Networking
             StatusText = "Reconnecting to the host… " + left + "s left";
         }
 
+        [MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
         private void DialLinkLossSteam()
         {
-            var lobby = new CSteamID(_linkLossLobby);
-            var hostSid = new CSteamID(_linkLossHostSid);
-            if (SteamCoopTransport.IsLocalMemberOf(lobby))
+            var steam = _steam as SteamCoopTransport;
+            if (steam == null)
+                return;
+            if (SteamBackend.IsLocalMemberOf(_linkLossLobby))
             {
                 // Still in the lobby: dial the host straight (it accepts lobby members), as a
                 // migration survivor does. Leaving and rejoining the lobby is not needed.
@@ -163,20 +163,53 @@ namespace DWMPHorde.Networking
                 _role = NetworkRole.Client;
                 _backend = ConnectionBackend.Steam;
                 NoteSoftReconnectAttempt(null, 0, _linkLossLobby);
-                if (!Steam.ConnectP2PDirect(hostSid))
+                var hostSid = new CSteamID(_linkLossHostSid);
+                if (!steam.ConnectP2PDirect(hostSid))
                 {
                     OnClientLinkFailed("Steam connect failed");
                     return;
                 }
-                _steamPeers.Set(_hostPlayerId > 0 ? _hostPlayerId : 1, hostSid);
+                var table = _steamPeers as SteamPeerTable;
+                if (table != null)
+                    table.Set(_hostPlayerId > 0 ? _hostPlayerId : 1, hostSid);
                 // The handshake follows from OnSteamLobbyReady once SNS is connected.
                 return;
             }
             // Dropped out of the lobby too (the network was gone): join it again, but only into
             // the same host. A lobby the host left has another owner, who is no host.
-            ConnectSteamLobby(lobby);
-            if (_steam != null)
-                _steam.ReconnectExpectedHost = hostSid;
+            ConnectSteamLobby(_linkLossLobby);
+            steam.ReconnectExpectedHost = new CSteamID(_linkLossHostSid);
+        }
+
+        private void ClearSteamReconnectExpectation()
+        {
+            if (_steam == null)
+                return;
+            ClearSteamReconnectExpectationInner();
+        }
+
+        [MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        private void ClearSteamReconnectExpectationInner()
+        {
+            var steam = _steam as SteamCoopTransport;
+            if (steam != null)
+                steam.ReconnectExpectedHost = CSteamID.Nil;
+        }
+
+        [MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        private bool GetSteamLinkLossIds(out ulong lobby, out ulong hostSid)
+        {
+            lobby = 0;
+            hostSid = 0;
+            var steam = _steam as SteamCoopTransport;
+            if (steam == null)
+                return false;
+            if (steam.LobbyId.IsValid())
+                lobby = steam.LobbyId.m_SteamID;
+            CSteamID host = steam.HostSteamId;
+            if (host.IsValid())
+                hostSid = host.m_SteamID;
+            return true;
         }
 
         /// <summary>
@@ -238,8 +271,7 @@ namespace DWMPHorde.Networking
             _linkLossUntil = 0f;
             _linkLossRetryAt = 0f;
             _linkLossTries = 0;
-            if (_steam != null)
-                _steam.ReconnectExpectedHost = CSteamID.Nil;
+            ClearSteamReconnectExpectation();
             ShowLinkNotice("Reconnected to the host");
         }
 
@@ -256,8 +288,7 @@ namespace DWMPHorde.Networking
             _linkLossUntil = 0f;
             _linkLossRetryAt = 0f;
             _linkLossTries = 0;
-            if (_steam != null)
-                _steam.ReconnectExpectedHost = CSteamID.Nil;
+            ClearSteamReconnectExpectation();
             // The window's dials are over: a later failure is not a soft-reconnect retry.
             _softReconnectTries = 0;
             _softReconnectRetryAt = 0f;

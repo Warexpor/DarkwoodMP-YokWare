@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using DWMPHorde.Logging;
 using DWMPHorde.Networking.Steam;
 using LiteNetLib;
@@ -14,24 +15,30 @@ namespace DWMPHorde.Networking
     /// </summary>
     public sealed partial class LanNetworkManager
     {
+        /// <summary>
+        /// Steam-only call chain: every caller lives inside SteamCoopTransport, which never loads
+        /// on installs without the Steamworks library. Keep it that way — no LAN-side caller.
+        /// </summary>
         internal void OnSteamPacket(CSteamID remote, byte typeByte, byte[] body, bool reliable)
         {
             if (_backend != ConnectionBackend.Steam || body == null)
                 return;
 
+            var table = _steamPeers as SteamPeerTable;
             // Host: first packet from unknown steam user → register peer (like OnPeerConnected).
-            if (_role == NetworkRole.Host && !_steamPeers.IsKnown(remote.m_SteamID))
+            if (_role == NetworkRole.Host && (table == null || !table.IsKnown(remote.m_SteamID)))
             {
                 if (!TryHostAcceptSteamPeer(remote))
                     return;
             }
 
-            if (!_steamPeers.TryGetPlayerId(remote.m_SteamID, out int playerId))
+            if (table == null || !table.TryGetPlayerId(remote.m_SteamID, out int playerId))
             {
                 // Client: first packet from the host may arrive before the map; bind the host.
-                if (_role == NetworkRole.Client && Steam.HostSteamId.IsValid() && remote == Steam.HostSteamId)
+                var steam = _steam as SteamCoopTransport;
+                if (_role == NetworkRole.Client && steam != null && steam.HostSteamId.IsValid() && remote == steam.HostSteamId)
                 {
-                    _steamPeers.Set(1, remote);
+                    table?.Set(1, remote);
                     playerId = 1;
                 }
                 else
@@ -49,10 +56,14 @@ namespace DWMPHorde.Networking
             int maxPlayers = Config.ModConfig.MaxPlayers?.Value ?? 8;
             if (maxPlayers < 2) maxPlayers = 8;
             // Host counts as 1.
-            if (_steamPeers.Count + 1 >= maxPlayers)
+            var table = _steamPeers as SteamPeerTable;
+            var steam = _steam as SteamCoopTransport;
+            if (table == null || steam == null)
+                return false;
+            if (table.Count + 1 >= maxPlayers)
             {
                 ModLog.Warn(LogCat.Network, "Steam reject " + remote.m_SteamID + " — full");
-                Steam.CloseSession(remote);
+                steam.CloseSession(remote);
                 return false;
             }
 
@@ -66,22 +77,22 @@ namespace DWMPHorde.Networking
                         && (Sync.DreamSession.ShouldRejectNewConnections || Sync.DreamSyncManager.IsDreamActive))))
             {
                 ModLog.Warn(LogCat.Network, "Steam reject " + remote.m_SteamID + " — dream join blocked");
-                Steam.CloseSession(remote);
+                steam.CloseSession(remote);
                 return false;
             }
 
-            Steam.AcceptSession(remote);
+            steam.AcceptSession(remote);
             int playerId = _nextPlayerId++;
-            _steamPeers.Set(playerId, remote);
+            table.Set(playerId, remote);
 
             if (_session.Link.Handshaked.Count == 0)
                 _session.Link.HandshakeComplete = false;
             StatusText = $"Steam player {playerId} connected";
             ModLog.Event(LogCat.Network,
-                $"Steam player {playerId} connected sid={remote.m_SteamID} (peers={_steamPeers.Count})");
+                $"Steam player {playerId} connected sid={remote.m_SteamID} (peers={table.Count})");
 
             if (HostRequiresPassword())
-                _steamPeers.MarkUnauthenticated(playerId, UnityEngine.Time.unscaledTime);
+                table.MarkUnauthenticated(playerId, UnityEngine.Time.unscaledTime);
 
             SendHostHandshake(playerId);
             return true;
@@ -135,6 +146,52 @@ namespace DWMPHorde.Networking
             bool alreadyInWorld = ClientReportsAlreadyInWorld() || _migrationInProgress;
             short preferredId = _localPlayerId > 0 ? (short)_localPlayerId : (short)0;
             string lanKey = ClientStateBackup.GetOrCreateLanClientKey() ?? string.Empty;
+            // Join pipeline: the offline load (or vanilla menu code during it) can move
+            // Core.currentProfile off the committed slot. Pin it back now so the handshake
+            // reports the downloaded world's campaign instead of a stale slot's.
+            if (alreadyInWorld && !Sync.ChapterSessionResume.WasHost
+                && Sync.ChapterSessionResume.JoinSlotId > 0)
+            {
+                try
+                {
+                    int want = Sync.ChapterSessionResume.JoinSlotId;
+                    if (Core.currentProfile == null || Core.currentProfile.id != want)
+                    {
+                        GameProfile pinned = null;
+                        if (Core.profiles != null)
+                        {
+                            for (int i = 0; i < Core.profiles.Count; i++)
+                            {
+                                if (Core.profiles[i] != null && Core.profiles[i].id == want)
+                                {
+                                    pinned = Core.profiles[i];
+                                    break;
+                                }
+                            }
+                        }
+                        if (pinned != null)
+                        {
+                            int was = Core.currentProfile != null ? Core.currentProfile.id : 0;
+                            Core.currentProfile = pinned;
+                            try
+                            {
+                                var sm = Singleton<SaveManager>.Instance;
+                                if (sm != null)
+                                    sm.updateFilePaths();
+                            }
+                            catch (Exception ex) { ModLog.Swallowed(ex); /* ignore */ }
+                            ModLog.Event(LogCat.Session,
+                                "Handshake slot pin: loading moved current profile from prof" + was + " — pinned back to prof" + want);
+                        }
+                        else
+                        {
+                            ModLog.Warn(LogCat.Session,
+                                "Handshake slot pin: committed prof" + want + " not in profile list");
+                        }
+                    }
+                }
+                catch (Exception ex) { ModLog.Warn(LogCat.Session, "Handshake slot pin failed: " + ex.Message); }
+            }
             // Identity of the world we actually have loaded; the host verifies AlreadyInWorld against it.
             GetLocalWorldIdentity(mint: false, out string worldCampaignId, out int worldChapterId);
             Broadcast(NetMessageType.Handshake, w =>
@@ -171,8 +228,9 @@ namespace DWMPHorde.Networking
         {
             // Steam has no connection-request key like LiteNetLib: until a peer's Handshake proved the
             // host password, nothing it sends is processed (it could otherwise drive host handlers).
+            var table = _steamPeers as SteamPeerTable;
             if (_role == NetworkRole.Host && HostRequiresPassword()
-                && type != NetMessageType.Handshake && !_steamPeers.IsPasswordOk(remote.m_SteamID))
+                && type != NetMessageType.Handshake && (table == null || !table.IsPasswordOk(remote.m_SteamID)))
             {
                 if (NetLogThrottle.ShouldLog("steam-unauth:" + remote.m_SteamID, 10f, out int dropped))
                     ModLog.Warn(LogCat.Network,
@@ -182,7 +240,7 @@ namespace DWMPHorde.Networking
             }
 
             _currentReceivePeer = null;
-            _currentReceiveSteamId = remote;
+            _currentReceiveSteamId = remote.m_SteamID;
             _currentReceivePlayerId = playerId;
             if (IsConnected)
                 ClientPerfProbe.NotePacketRx(type);
@@ -192,10 +250,11 @@ namespace DWMPHorde.Networking
             }
             finally
             {
-                _currentReceiveSteamId = CSteamID.Nil;
+                _currentReceiveSteamId = 0;
             }
         }
 
+        [MethodImpl(MethodImplOptions.NoInlining)]
         private void HandleSteamPeerDisconnected(int playerId, string reason, bool lost)
         {
             // Reuse LAN disconnect cleanup by synthesizing the host branch.
@@ -213,7 +272,8 @@ namespace DWMPHorde.Networking
                     // Remove Steam slot first so roster build excludes the leaver.
                     RemovePeerSlot(playerId);
                     OnHostPeerDisconnectedGameplay(playerId, removeLanSlot: false, reasonTag: "steam peer disconnect", lost: lost);
-                    StatusText = $"Steam player {playerId} left ({_steamPeers.Count} remaining)";
+                    int remaining = (_steamPeers as SteamPeerTable)?.Count ?? 0;
+                    StatusText = $"Steam player {playerId} left ({remaining} remaining)";
                 }
             }
             else
@@ -230,22 +290,40 @@ namespace DWMPHorde.Networking
 
         private void PollSteamBackend()
         {
-            NightmareSteamRuntime.PumpCallbacks();
-            if (_backend != ConnectionBackend.Steam || _steam == null || !_steam.IsActive)
+            if (_backend != ConnectionBackend.Steam)
                 return;
-            _steam.Poll();
+            PollSteamBackendInner();
+        }
+
+        [MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        private void PollSteamBackendInner()
+        {
+            NightmareSteamRuntime.PumpCallbacks();
+            var steam = _steam as SteamCoopTransport;
+            if (steam == null || !steam.IsActive)
+                return;
+            steam.Poll();
         }
 
         private void ShutdownSteamBackend(bool leaveLobby = true)
         {
-            if (_steam != null && _steam.IsActive)
-                _steam.Shutdown(leaveLobby);
+            if (_steam != null)
+                ShutdownSteamTransportInner(leaveLobby);
             // Always wipe Steam routing so a later LAN session cannot leak Steam ids.
             // Host-grant reconnect rebuilds the map after ConnectP2PDirect / promote.
-            _steamPeers.Clear();
-            _currentReceiveSteamId = CSteamID.Nil;
+            if (_steamPeers != null)
+                _steamPeers.Clear();
+            _currentReceiveSteamId = 0;
             if (_backend == ConnectionBackend.Steam)
                 _backend = ConnectionBackend.None;
+        }
+
+        [MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        private void ShutdownSteamTransportInner(bool leaveLobby)
+        {
+            var steam = _steam as SteamCoopTransport;
+            if (steam != null)
+                steam.Shutdown(leaveLobby);
         }
 
         private void DisconnectCurrentReceivePeer()
@@ -255,28 +333,39 @@ namespace DWMPHorde.Networking
                 _currentReceivePeer.Disconnect();
                 return;
             }
-            if (_currentReceiveSteamId.IsValid())
-            {
-                Steam.CloseSession(_currentReceiveSteamId);
-                if (_steamPeers.TryGetPlayerId(_currentReceiveSteamId.m_SteamID, out int pid))
-                    HandleSteamPeerDisconnected(pid, "protocol mismatch", lost: false);
-            }
+            if (_currentReceiveSteamId == 0)
+                return;
+            DisconnectSteamReceivePeerInner(_currentReceiveSteamId);
         }
 
-        private int TryRebindPreferredSteamPlayerId(int provisionalId, int preferredId, CSteamID steamId,
+        [MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        private void DisconnectSteamReceivePeerInner(ulong steamId)
+        {
+            var steam = _steam as SteamCoopTransport;
+            var table = _steamPeers as SteamPeerTable;
+            if (steam == null || table == null)
+                return;
+            steam.CloseSession(new CSteamID(steamId));
+            if (table.TryGetPlayerId(steamId, out int pid))
+                HandleSteamPeerDisconnected(pid, "protocol mismatch", lost: false);
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private int TryRebindPreferredSteamPlayerId(int provisionalId, int preferredId, ulong steamId,
             bool reservedForResume)
         {
-            if (preferredId <= 0 || preferredId == provisionalId || !steamId.IsValid())
+            if (preferredId <= 0 || preferredId == provisionalId || steamId == 0)
                 return provisionalId;
             if (preferredId == _localPlayerId)
                 return provisionalId;
-            if (_steamPeers.Contains(preferredId))
+            var table = _steamPeers as SteamPeerTable;
+            if (table == null || table.Contains(preferredId))
                 return provisionalId;
             if (!reservedForResume
-                && !TryConsumeMigrationReservation(preferredId, steamId.m_SteamID.ToString()))
+                && !TryConsumeMigrationReservation(preferredId, steamId.ToString()))
                 return provisionalId;
 
-            if (!_steamPeers.Rebind(provisionalId, preferredId))
+            if (!table.Rebind(provisionalId, preferredId))
                 return provisionalId;
             RebindPlayerIdState(provisionalId, preferredId);
 

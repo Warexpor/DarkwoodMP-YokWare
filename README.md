@@ -4,7 +4,7 @@ Host-authoritative co-op multiplayer mod for **Darkwood** (vanilla 1.4.2 and Reo
 
 | | |
 |---|---|
-| Product | YokWare Branch **0.9.25-RO** |
+| Product | YokWare Branch **0.9.26-RO** |
 | Wire | Horde protocol **90** |
 | Players | Up to 8 by default (`MaxPlayers`, host included) |
 | Transport | LAN (LiteNetLib) or Steam lobbies (SteamNetworkingSockets) |
@@ -52,7 +52,7 @@ Open **MULTIPLAYER** on the title screen to verify the installed version at the 
 Open **MULTIPLAYER** from the title screen or pause menu:
 
 - **Host:** Choose **Host > Local network** or **Steam**, then pick a profile. You can also open an active campaign via **Host this game** in the pause menu. Only the host saves the world; every player's copy and character save with it.
-- **Join over LAN:** Choose **Join**, enter the host's IP (default port `7788`) and optional password, then **Connect**. GOG copies have no Steam integration and always join over LAN.
+- **Join over LAN:** Choose **Join**, enter the host's IP (default port `7788`) and optional password, then **Connect**. GOG and Epic copies have no Steam integration and always join over LAN.
 - **Join over Steam:** Use **Join > Steam friends**, accept a Steam invite, or paste a lobby ID.
 - **Profiles on join:** Joining downloads the host's world into whichever of your 5 profile slots you pick (occupied slots ask before overwriting). Your character is backed up separately and restored when you rejoin.
 - **Reoccurring Nightmare v1.1g:** Install the overhaul separately, open **Multiplayer**, choose **Enable on next launch**, and restart. Everyone needs matching overhaul files and the same YokWare release.

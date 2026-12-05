@@ -195,7 +195,11 @@ namespace DWMPHorde.Networking
                     target.int2 = syringeProgress ?? 0;
                 }
                 else
+                {
                     target.bool1 = true;
+                    if (_pendingBegin.ChapterId == 1)
+                        target.skippedPrologue = !_pendingBegin.PrologueOffered;
+                }
 
                 // Index failure propagates to the rollback below (it used to be swallowed inside).
                 if (!MergeProfileIntoDiskIndexAndSave(target))
@@ -261,6 +265,7 @@ namespace DWMPHorde.Networking
             _awaitingEnterWorld = true;
             _enterProfileId = profileId;
             _enterChapterId = chapterId;
+            Sync.ChapterSessionResume.NoteJoinCommit(profileId, _pendingBegin.CampaignId);
 
             ProgressText = "Permanent copy on Profile " + profileId + " — press Enter world";
             if (_net != null)

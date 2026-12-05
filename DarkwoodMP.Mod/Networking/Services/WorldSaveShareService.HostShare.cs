@@ -383,7 +383,9 @@ namespace DWMPHorde.Networking
             ModLog.Event(LogCat.Save,
                 "Sharing world → " + (target > 0 ? ("player " + target) : "all clients")
                 + " profile slot " + profileId
-                + ": " + files.Count + " files, " + totalChunks + " chunks, ch" + chapter + " day" + day);
+                + ": " + files.Count + " files, " + totalChunks + " chunks, ch" + chapter + " day" + day
+                + " prologueOffered=" + begin.PrologueOffered
+                + " hostSkipped=" + (Core.currentProfile != null ? Core.currentProfile.skippedPrologue.ToString() : "?"));
 
             if (target <= 0)
                 _broadcastRecipients = new HashSet<int>(_net.EnumeratePeerIds());

@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
+using System.Runtime.CompilerServices;
 using DWMPHorde.Logging;
 using DWMPHorde.Networking.Steam;
 using LiteNetLib;
@@ -112,6 +113,7 @@ namespace DWMPHorde.Networking
             try { SendTimeSyncTo(-1); } catch (Exception ex) { ModLog.Swallowed(ex); /* no peers yet */ }
         }
 
+        [MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
         private void PromoteLocalToSteamHost(int keepId, string reason)
         {
             var allow = new List<ulong>(8);
@@ -123,7 +125,10 @@ namespace DWMPHorde.Networking
                     allow.Add(sid);
             }
 
-            if (!Steam.BeginHostingAfterMigration())
+            if (!SteamBackend.Available)
+                return;
+            var steam = _steam as SteamCoopTransport;
+            if (steam == null || !steam.BeginHostingAfterMigration())
             {
                 ModLog.Error(LogCat.Network, "Steam host grant promote failed");
                 _migrationInProgress = false;
@@ -132,7 +137,7 @@ namespace DWMPHorde.Networking
                 return;
             }
 
-            Steam.ArmMigrationAllowlist(allow, 60);
+            steam.ArmMigrationAllowlist(allow, 60);
             _backend = ConnectionBackend.Steam;
             NoteSessionPort(SteamCoopTransport.MigrationVirtualPort);
             _session.Link.HandshakeComplete = false;
@@ -172,6 +177,7 @@ namespace DWMPHorde.Networking
             }
         }
 
+        [MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
         private void ConnectSteamPreservingId(string steamIdRaw, int electHostId)
         {
             if (!ulong.TryParse(steamIdRaw, out ulong sid) || sid == 0)
@@ -192,7 +198,8 @@ namespace DWMPHorde.Networking
             _backend = ConnectionBackend.Steam;
 
             var hostSid = new CSteamID(sid);
-            if (!Steam.ConnectP2PDirect(hostSid))
+            var steam = _steam as SteamCoopTransport;
+            if (steam == null || !steam.ConnectP2PDirect(hostSid))
             {
                 ModLog.Error(LogCat.Network, "Steam migration ConnectP2P failed");
                 // Stay a migrating Client on the Steam backend: TickHostMigrationRetry only runs
@@ -203,7 +210,9 @@ namespace DWMPHorde.Networking
             }
 
             int hostKey = _hostPlayerId > 0 ? _hostPlayerId : 1;
-            _steamPeers.Set(hostKey, hostSid);
+            var table = _steamPeers as SteamPeerTable;
+            if (table != null)
+                table.Set(hostKey, hostSid);
             NoteSessionPort(SteamCoopTransport.MigrationVirtualPort);
             StatusText = "Migrating → Steam " + sid + " as p" + keepId;
             ModLog.Event(LogCat.Network,

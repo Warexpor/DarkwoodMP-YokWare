@@ -3,8 +3,17 @@
 ## Versioning
 
 The current product line is `0.9.x`. The product version is
-**0.9.25-RO**. The current Horde wire protocol is **90**. Every install in a session
+**0.9.26-RO**. The current Horde wire protocol is **90**. Every install in a session
 needs the same DLL; the protocol is checked on join.
+
+## 0.9.26-RO — Epic LAN, clickable menus, the join-slot saga, honest durability, quiet vsync
+
+- **Epic installs play LAN with no extra files:** the Steam backend used to load its Steamworks types together with the LAN manager, so an Epic install without that library failed the whole network stack and Host and Connect died silently behind built but dead menus. Steam code now lives behind a lazy boundary that is only entered when the library is present: the game boots, logs that Steam is disabled, and LAN carries on with the Steam rows off, exactly like GOG. Nothing on the wire changed.
+- **Menus stay clickable on renamed vanilla pieces:** the multiplayer screens were cloned only from the exact vanilla menu rows, so when an overhaul renames those rows the screens built with no clickable rows and no log line, leaving Host empty and Join with no Connect. The menu now falls back to any vanilla text piece it can find, logs which screen came up empty with a one line menu dump, and dead Host and Join presses flash a short line instead of doing nothing. Nothing on the wire changed, so old saves carry over but every install in a session needs this build.
+- **Joins land in the downloaded world:** the offline load kept moving the current profile off the committed slot, so clients entered the wrong world, announced a stale campaign and ate WRONG SAVE, or had the host skip flag clobbered by the local menu toggle. ENTER WORLD now re-asserts the committed slot for the whole load, pins it at the last moment before any file is read, refuses to load when its save files are missing, never mints a new campaign while a join is pending, and carries the host skip flag through the load. Fresh worldgen stamps the slot that gets the world so Yes on screen stays Yes in the file. Share and slot logs name both campaign ids so the next log names the culprit.
+- **Deleted profiles stop haunting the slot picker:** wiping a save removed the world files but kept the co-op tag and checkpoint, so the empty slot still read as another campaign and hid the empty state. A delete now takes those sidecars with it, and startup sweeps any fileless slot clean. Character snapshots stay: a later download of the same world still adopts them for a returning player.
+- **Stored items show their real wear:** container and workbench sync put the right durability on the wire but built the icon first and changed the number after, so the bar kept showing full until the stack was grabbed back. The wire value now refreshes the item right away, so the open container shows the real wear.
+- **Vsync toggle stops spamming Apply:** the FPS unlock toggled the row, saved the choice, and also lit Apply, so moving menus kept asking to apply an already-live choice. The toggle now applies immediately and leaves Apply alone.
 
 ## 0.9.25-RO — One morning visitor for a split party
 

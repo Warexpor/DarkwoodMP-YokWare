@@ -95,6 +95,51 @@ namespace DWMPHorde.Networking
             _clientApplying = false;
             yield return null;
 
+            // The slot committed above is the world to load. Re-assert it: vanilla title
+            // code can change Core.currentProfile after the picker (last played slot), and
+            // loading that slot instead of the host copy is a silent WRONG SAVE.
+            try
+            {
+                string wantCampaign = null;
+                try { wantCampaign = CoopWorldCopyMeta.TryLoad(profileId)?.CampaignId; } catch { }
+                GameProfile want = null;
+                if (Core.profiles != null)
+                {
+                    for (int i = 0; i < Core.profiles.Count; i++)
+                    {
+                        if (Core.profiles[i] != null && Core.profiles[i].id == profileId)
+                        {
+                            want = Core.profiles[i];
+                            break;
+                        }
+                    }
+                }
+                if (want != null)
+                    Core.currentProfile = want;
+                string haveSav = System.IO.Path.Combine(
+                    CoopWorldCopyMeta.ProfileDir(profileId), "sav.dat");
+                if (!System.IO.File.Exists(haveSav))
+                {
+                    FailClientApply("host world files missing on slot " + profileId
+                        + " — rejoin and download again");
+                    yield break;
+                }
+                string haveCampaign = null;
+                try { haveCampaign = CoopWorldCopyMeta.TryGetCampaignIdForCurrentProfile(); } catch { }
+                ModLog.Event(LogCat.Save,
+                    "ENTER WORLD slot check: loading prof" + profileId
+                    + " campaign=" + ShortId(haveCampaign)
+                    + " (committed " + ShortId(wantCampaign) + ")");
+                try
+                {
+                    var sm = Singleton<SaveManager>.Instance;
+                    if (sm != null)
+                        sm.updateFilePaths();
+                }
+                catch (Exception ex) { ModLog.Swallowed(ex); /* ignore */ }
+            }
+            catch (Exception ex) { ModLog.Warn(LogCat.Save, "ENTER WORLD slot check failed: " + ex.Message); }
+
             if (InstalledGame.IsNightmare)
             {
                 ClientStateBackup.AdoptSelfBackupFromOtherProfile(
@@ -118,7 +163,23 @@ namespace DWMPHorde.Networking
                     "Join pipeline phase 2: native initLoadGame → slot " + profileId
                     + " ch" + chapterId + " (offline; profs.dat not rewritten)");
                 ProgressText = "Loading host world (offline)…";
-                yield return ui.StartCoroutine(ui.initLoadGame());
+                // Something on the title (vanilla menu or the overhaul) moves
+                // Core.currentProfile off the committed slot while initLoadGame yields,
+                // and the save then loads that slot's world instead of the host copy.
+                // Hold the pin for the whole load: whatever moves it gets moved back
+                // within a frame, and the correction is logged with its timing.
+                Coroutine pin = null;
+                try { pin = _net.StartCoroutine(HoldJoinSlotDuringLoad(profileId)); }
+                catch (Exception ex) { ModLog.Swallowed(ex); /* ignore */ }
+                try
+                {
+                    yield return ui.StartCoroutine(ui.initLoadGame());
+                }
+                finally
+                {
+                    try { if (pin != null && _net != null) _net.StopCoroutine(pin); }
+                    catch (Exception ex) { ModLog.Swallowed(ex); /* ignore */ }
+                }
                 yield break;
             }
 
@@ -178,6 +239,74 @@ namespace DWMPHorde.Networking
                 Core.profiles = new List<GameProfile>();
             Core.profiles.Add(created);
             return created;
+        }
+
+        private static string ShortId(string id)
+        {
+            if (string.IsNullOrEmpty(id)) return "?";
+            return id.Length > 8 ? id.Substring(0, 8) : id;
+        }
+
+        /// <summary>
+        /// Hold Core.currentProfile on the committed join slot while vanilla loads: every
+        /// frame, if something moved it, move it back plus refresh save paths. Runs only
+        /// through the offline load (title or loading), max ~90 s.
+        /// </summary>
+        private IEnumerator HoldJoinSlotDuringLoad(int profileId)
+        {
+            if (DWMPHorde.Config.ModConfig.VerboseLogging?.Value == true)
+                ModLog.Event(LogCat.Save,
+                    "Join slot hold armed for prof" + profileId + " (pending=" + Sync.ChapterSessionResume.IsPending + ")");
+            float elapsed = 0f;
+            int corrections = 0;
+            while (elapsed < 120f && Sync.ChapterSessionResume.IsPending)
+            {
+                try
+                {
+                    if ((Core.currentProfile == null || Core.currentProfile.id != profileId)
+                        && Core.profiles != null)
+                    {
+                        GameProfile want = null;
+                        for (int i = 0; i < Core.profiles.Count; i++)
+                        {
+                            if (Core.profiles[i] != null && Core.profiles[i].id == profileId)
+                            {
+                                want = Core.profiles[i];
+                                break;
+                            }
+                        }
+                        if (want != null)
+                        {
+                            int was = Core.currentProfile != null ? Core.currentProfile.id : 0;
+                            Core.currentProfile = want;
+                            try
+                            {
+                                var sm = Singleton<SaveManager>.Instance;
+                                if (sm != null)
+                                    sm.updateFilePaths();
+                            }
+                            catch (Exception ex) { ModLog.Swallowed(ex); /* ignore */ }
+                            corrections++;
+                            ModLog.Event(LogCat.Save,
+                                "Join slot hold: current profile moved to prof" + was
+                                + " during load — pinned back to prof" + profileId
+                                + " (t=" + elapsed.ToString("F1") + "s"
+                                + " title=" + GameScreen.AtTitle
+                                + " loading=" + Core.loadingGame
+                                + " pending=" + Sync.ChapterSessionResume.IsPending + ")");
+                        }
+                    }
+                }
+                catch (Exception ex) { ModLog.Swallowed(ex); /* ignore */ }
+                yield return null;
+                try { elapsed += Time.unscaledDeltaTime; }
+                catch (Exception ex) { ModLog.Swallowed(ex); elapsed += 0.016f; }
+            }
+            if (DWMPHorde.Config.ModConfig.VerboseLogging?.Value == true)
+                ModLog.Event(LogCat.Save,
+                    "Join slot hold released after " + corrections + " correction(s)"
+                    + " (t=" + elapsed.ToString("F1") + "s pending=" + Sync.ChapterSessionResume.IsPending
+                    + " profile=" + (Core.currentProfile != null ? "prof" + Core.currentProfile.id : "null") + ")");
         }
 
         /// <summary>
@@ -281,6 +410,215 @@ namespace DWMPHorde.Networking
                 ModLog.Error(LogCat.Save, "saveGameProfiles after merge failed", ex);
                 return false;
             }
+        }
+    }
+
+    /// <summary>
+    /// Last-moment pin: vanilla save load and new-game capture run after the ENTER WORLD
+    /// slot check and can move Core.currentProfile off the committed join slot (vanilla
+    /// initNewGame captures/restores, SaveManager.Load falls back to slot 4 when null).
+    /// When a join offline load is pending, force the committed slot before vanilla reads
+    /// any file, so the host copy loads instead of another slot's world (silent WRONG SAVE).
+    /// </summary>
+    [HarmonyLib.HarmonyPatch(typeof(SaveManager), nameof(SaveManager.Load))]
+    public static class JoinSlotSaveLoadPinPatch
+    {
+        private static void Prefix()
+        {
+            try
+            {
+                if (!Sync.ChapterSessionResume.IsPending || Sync.ChapterSessionResume.WasHost)
+                    return;
+                int want = Sync.ChapterSessionResume.JoinSlotId;
+                if (want < 1 || want > 5)
+                    return;
+                if (Core.currentProfile != null && Core.currentProfile.id == want)
+                    return;
+                GameProfile pinned = null;
+                if (Core.profiles != null)
+                {
+                    for (int i = 0; i < Core.profiles.Count; i++)
+                    {
+                        if (Core.profiles[i] != null && Core.profiles[i].id == want)
+                        {
+                            pinned = Core.profiles[i];
+                            break;
+                        }
+                    }
+                }
+                if (pinned == null)
+                    return;
+                int was = Core.currentProfile != null ? Core.currentProfile.id : 0;
+                Core.currentProfile = pinned;
+                try
+                {
+                    var sm = Singleton<SaveManager>.Instance;
+                    if (sm != null)
+                        sm.updateFilePaths();
+                }
+                catch (Exception ex) { Logging.ModLog.Swallowed(ex); /* ignore */ }
+                Logging.ModLog.Event(Logging.LogCat.Save,
+                    "Join slot pin at SaveManager.Load: prof" + was + " → prof" + want);
+            }
+            catch (Exception ex) { Logging.ModLog.Swallowed(ex); /* ignore */ }
+        }
+    }
+
+    /// <summary>
+    /// Vanilla initNewGame captures Core.currentProfile at its start and restores it at the
+    /// end; when a join load is pending, make sure the captured value is the committed slot.
+    /// It also stamps skippedPrologue from the local skip toggle, which would clobber the
+    /// host copy's flag with this box's menu setting — pin the toggle to the host value first.
+    /// </summary>
+    [HarmonyLib.HarmonyPatch(typeof(UI), nameof(UI.initNewGame))]
+    public static class JoinSlotInitNewGamePinPatch
+    {
+        private static void Prefix()
+        {
+            try
+            {
+                if (!Sync.ChapterSessionResume.IsPending || Sync.ChapterSessionResume.WasHost)
+                {
+                    try
+                    {
+                        if (DWMPHorde.Config.ModConfig.VerboseLogging?.Value == true)
+                        {
+                            var ctrlAny = Singleton<Controller>.Instance;
+                            Logging.ModLog.Event(Logging.LogCat.Save,
+                                "New game start: prof" + (Core.currentProfile != null ? Core.currentProfile.id.ToString() : "?")
+                                + " toggleSkip=" + (ctrlAny != null ? ctrlAny.skipTutorial.ToString() : "?")
+                                + " profileSkipped=" + (Core.currentProfile != null ? Core.currentProfile.skippedPrologue.ToString() : "?"));
+                        }
+                    }
+                    catch (Exception ex) { Logging.ModLog.Swallowed(ex); /* ignore */ }
+                    return;
+                }
+                int want = Sync.ChapterSessionResume.JoinSlotId;
+                if (want < 1 || want > 5)
+                    return;
+                GameProfile pinned = null;
+                if (Core.profiles != null)
+                {
+                    for (int i = 0; i < Core.profiles.Count; i++)
+                    {
+                        if (Core.profiles[i] != null && Core.profiles[i].id == want)
+                        {
+                            pinned = Core.profiles[i];
+                            break;
+                        }
+                    }
+                }
+                if (pinned == null)
+                    return;
+                if (Core.currentProfile == null || Core.currentProfile.id != want)
+                {
+                    int was = Core.currentProfile != null ? Core.currentProfile.id : 0;
+                    Core.currentProfile = pinned;
+                    Logging.ModLog.Event(Logging.LogCat.Save,
+                        "Join slot pin at initNewGame: prof" + was + " → prof" + want);
+                }
+                try
+                {
+                    var ctrl = Singleton<Controller>.Instance;
+                    if (ctrl != null && ctrl.skipTutorial != pinned.skippedPrologue)
+                    {
+                        ctrl.skipTutorial = pinned.skippedPrologue;
+                        Logging.ModLog.Event(Logging.LogCat.Save,
+                            "Join skip pin at initNewGame: skipTutorial=" + ctrl.skipTutorial
+                            + " to keep host prof" + want + " skipped=" + pinned.skippedPrologue);
+                    }
+                }
+                catch (Exception ex) { Logging.ModLog.Swallowed(ex); /* ignore */ }
+            }
+            catch (Exception ex) { Logging.ModLog.Swallowed(ex); /* ignore */ }
+        }
+
+        private static void Postfix()
+        {
+            try
+            {
+                if (!Sync.ChapterSessionResume.IsPending || Sync.ChapterSessionResume.WasHost)
+                {
+                    try
+                    {
+                        if (DWMPHorde.Config.ModConfig.VerboseLogging?.Value == true)
+                            Logging.ModLog.Event(Logging.LogCat.Save,
+                                "New game end: prof" + (Core.currentProfile != null ? Core.currentProfile.id.ToString() : "?")
+                                + " skipped=" + (Core.currentProfile != null ? Core.currentProfile.skippedPrologue.ToString() : "?"));
+                    }
+                    catch (System.Exception ex) { Logging.ModLog.Swallowed(ex); /* ignore */ }
+                    return;
+                }
+                int want = Sync.ChapterSessionResume.JoinSlotId;
+                if (want < 1 || want > 5)
+                    return;
+                GameProfile pinned = null;
+                if (Core.profiles != null)
+                {
+                    for (int i = 0; i < Core.profiles.Count; i++)
+                    {
+                        if (Core.profiles[i] != null && Core.profiles[i].id == want)
+                        {
+                            pinned = Core.profiles[i];
+                            break;
+                        }
+                    }
+                }
+                if (pinned == null)
+                    return;
+                try
+                {
+                    var ctrl = Singleton<Controller>.Instance;
+                    if (ctrl != null && ctrl.skipTutorial != pinned.skippedPrologue)
+                        ctrl.skipTutorial = pinned.skippedPrologue;
+                }
+                catch (Exception ex) { Logging.ModLog.Swallowed(ex); /* ignore */ }
+                if (Core.currentProfile == null || Core.currentProfile.id != want)
+                {
+                    Core.currentProfile = pinned;
+                    try
+                    {
+                        var sm = Singleton<SaveManager>.Instance;
+                        if (sm != null)
+                            sm.updateFilePaths();
+                    }
+                    catch (Exception ex) { Logging.ModLog.Swallowed(ex); /* ignore */ }
+                }
+            }
+            catch (Exception ex) { Logging.ModLog.Swallowed(ex); /* ignore */ }
+        }
+    }
+
+    /// <summary>
+    /// Vanilla slot pick (menu -> displayProfile): log which slot the player actually opened,
+    /// so a hop between toggle and worldgen names itself instead of looking like a haunted save.
+    /// </summary>
+    [HarmonyLib.HarmonyPatch(typeof(MainMenu), nameof(MainMenu.displayProfile))]
+    public static class DisplayProfileSlotLogPatch
+    {
+        private static void Prefix(int id)
+        {
+            try
+            {
+                if (DWMPHorde.Config.ModConfig.VerboseLogging?.Value == true)
+                    Logging.ModLog.Event(Logging.LogCat.Save,
+                        "Menu pick slot " + id + " (current before prof"
+                        + (Core.currentProfile != null ? Core.currentProfile.id.ToString() : "?") + ")");
+            }
+            catch (System.Exception ex) { Logging.ModLog.Swallowed(ex); /* ignore */ }
+        }
+
+        private static void Postfix(int id)
+        {
+            try
+            {
+                if (DWMPHorde.Config.ModConfig.VerboseLogging?.Value == true)
+                    Logging.ModLog.Event(Logging.LogCat.Save,
+                        "Menu current after pick slot " + id + " is prof"
+                        + (Core.currentProfile != null ? Core.currentProfile.id.ToString() : "?")
+                        + " skipped=" + (Core.currentProfile != null ? Core.currentProfile.skippedPrologue.ToString() : "?"));
+            }
+            catch (System.Exception ex) { Logging.ModLog.Swallowed(ex); /* ignore */ }
         }
     }
 }

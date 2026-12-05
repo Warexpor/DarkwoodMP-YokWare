@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
+using System.Runtime.CompilerServices;
 using DWMPHorde.Logging;
 using DWMPHorde.Networking.Steam;
 using LiteNetLib;
@@ -70,8 +71,8 @@ namespace DWMPHorde.Networking
             _handoffInProgress = true;
             BroadcastPeerRoster();
 
-            if (IsSteamSession && _steamPeers.TryGetSteamId(elect, out CSteamID electSid))
-                Steam.TransferLobbyOwner(electSid);
+            if (IsSteamSession)
+                TransferLobbyToElectInner(elect);
 
             Broadcast(NetMessageType.HostHandoff, w => new HostHandoffMessage
             {
@@ -115,6 +116,17 @@ namespace DWMPHorde.Networking
             _handoffInProgress = false;
             // Suppression is already set; StopNetwork will not re-enter migration.
             StopNetwork();
+        }
+
+        [MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        private void TransferLobbyToElectInner(int elect)
+        {
+            var table = _steamPeers as SteamPeerTable;
+            var steam = _steam as SteamCoopTransport;
+            if (table == null || steam == null)
+                return;
+            if (table.TryGetSteamId(elect, out CSteamID electSid))
+                steam.TransferLobbyOwner(electSid);
         }
 
         /// <summary>

@@ -173,8 +173,12 @@ namespace YokWare.FpsUnlock
                     return true;
                 video.destVsync = video.destVsync >= 1 ? 0 : 1;
                 video.refreshVsyncText();
-                try { main.checkForChangedSettings(); } catch (Exception) { }
                 Settings.VSync.Value = video.destVsync;
+                FrameRateLogic.MenuSetVsync = video.destVsync;
+                try { FrameLock.Apply(video.destVsync, Settings.TargetFps.Value); } catch (Exception) { }
+                // Do NOT call checkForChangedSettings here: the choice is already
+                // applied above, arming Apply only spammed the apply-confirmation
+                // on every menu switch for a change that was already live.
                 try
                 {
                     if (Singleton<InputScript>.Instance != null)
@@ -226,7 +230,11 @@ namespace YokWare.FpsUnlock
                     video.refreshVsyncText();
                 }
                 if (video.destVsync >= 0)
+                {
                     Settings.VSync.Value = video.destVsync > 0 ? 1 : 0;
+                    FrameRateLogic.MenuSetVsync = video.destVsync;
+                    try { FrameLock.Apply(video.destVsync, Settings.TargetFps.Value); } catch (Exception) { }
+                }
             }
             catch (Exception) { }
         }

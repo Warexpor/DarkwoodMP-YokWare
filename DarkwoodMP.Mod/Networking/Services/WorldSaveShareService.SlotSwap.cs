@@ -65,6 +65,21 @@ namespace DWMPHorde.Networking
                         ModLog.Error(LogCat.Save, "Save swap recovery failed in " + dir, ex);
                     }
                 }
+                // Slots vanilla emptied (profile delete) keep our sidecars: without the save
+                // files the tag describes nothing and the empty slot reads as another campaign.
+                try
+                {
+                    for (int id = MinProfileId; id <= MaxProfileId; id++)
+                    {
+                        string profDir = Path.Combine(saveRoot, "prof" + id);
+                        if (Directory.Exists(profDir) && !File.Exists(Path.Combine(profDir, "sav.dat")))
+                            CoopWorldCopyMeta.DeleteSidecarsForSlot(saveRoot, id);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    ModLog.Warn(LogCat.Save, "Stale co-op tag sweep failed: " + ex.Message);
+                }
             }
             catch (Exception ex)
             {
