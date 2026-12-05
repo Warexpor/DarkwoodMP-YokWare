@@ -599,7 +599,9 @@ night for players who are still alive, so in co-op:
 
 - The dead player becomes a spectator until morning: invulnerable, invisible,
   passing through walls, following a living player's camera and hearing what they
-  hear. F4 cycles between living players. A dead player cannot release themselves
+  hear. The handoff is fast when others are alive (about a second after dying);
+  with nobody left to follow the black screen holds into the shared morning.
+  F4 cycles between living players. A dead player cannot release themselves
   early. They cannot talk either: no voice chat and no radio until the morning.
 - Enemies, worms and shadows ignore night-dead players, and attacks from a dead
   player are rejected.

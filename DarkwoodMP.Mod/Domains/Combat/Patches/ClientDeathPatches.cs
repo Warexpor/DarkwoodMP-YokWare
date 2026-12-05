@@ -113,6 +113,7 @@ namespace DWMPHorde.Patches
                 return false;
             }
 
+            NightDeathSkipDayPatch.TryScheduleFastSpectator();
             return true;
         }
     }
