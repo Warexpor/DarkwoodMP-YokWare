@@ -8,7 +8,7 @@ needs the same DLL; the protocol is checked on join.
 
 ## 0.9.21-RO — Fast night-death spectator handoff
 
-- **Dying at night cuts the black screen short:** vanilla's death coroutine stares at black for seconds (fade, waits, bag step, revive) before skipDay hands a partial night death to the spectator, so the dead watched nothing for most of the night wait. When others are alive, the dead now enter the spectator about 45 frames after dying and the fade clears at once, while the coroutine keeps running its surgery underneath and skipDay stays as the backstop. All-dead nights keep the slow path into the shared morning. Nothing on the wire changed, so old saves and sessions carry over.
+- **Dying at night cuts the black screen short:** vanilla's death coroutine stares at black for seconds (fade, waits, bag step, revive) before skipDay hands a partial night death to the spectator, so the dead watched nothing for most of the night wait. When others are alive, the dead now enter the spectator about 45 frames after dying and the fade clears at once, while the coroutine keeps running its surgery underneath and skipDay stays as the backstop. Shared-rewrite deaths cut over too: the wipe is only known at the morning edge. All-dead nights keep the slow path into the shared morning. Nothing on the wire changed, so old saves and sessions carry over.
 
 ## 0.9.20-RO — Shared healthbars, wire walkies, and spectator ears
 

@@ -105,6 +105,10 @@ namespace DWMPHorde.Patches
                 DeathStateTracker.OnLocalDayDeath();
             }
 
+            // Fast spectator even when the shared rewrite owns the death: the wipe is only
+            // known at the morning edge, and a living mate means black screen until then.
+            // Fire-time guards still abort (all dead, no living target, already watching).
+            NightDeathSkipDayPatch.TryScheduleFastSpectator();
             IEnumerator shared = SharedPermadeathDeath.TryRewrite(__instance, connected: sharedDeath);
             if (shared != null)
             {
@@ -112,7 +116,6 @@ namespace DWMPHorde.Patches
                 return false;
             }
 
-            NightDeathSkipDayPatch.TryScheduleFastSpectator();
             return true;
         }
     }

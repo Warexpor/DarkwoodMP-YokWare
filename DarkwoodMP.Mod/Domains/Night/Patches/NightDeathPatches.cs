@@ -120,10 +120,12 @@ namespace DWMPHorde.Patches
         /// When others are alive, enter ~45 frames after the death instead and clear the
         /// fade at once: the coroutine keeps running its surgery (bag, revive, save and
         /// biome holds) underneath, and the <c>skipDay</c> handoff stays as the slow-path
-        /// backstop. Skipped when vanilla does not own the death (the shared rewrite took
-        /// it), when nobody is alive to follow, or when the morning is incoming.
-        /// Called from the host and client <c>Player.onDeath</c> Prefixes on the path
-        /// where vanilla continues.
+        /// backstop. Scheduled for every owned death, shared-rewrite ones included: the
+        /// wipe is only known at the morning edge, so an eligible death with a living mate
+        /// would otherwise stare at black until then. Fire-time guards abort when the fast
+        /// path makes no sense (all dead, nobody alive to follow, already watching).
+        /// Called from the host and client <c>Player.onDeath</c> Prefixes after the
+        /// epilogue and dream guards.
         /// </summary>
         internal static void TryScheduleFastSpectator()
         {
@@ -137,6 +139,7 @@ namespace DWMPHorde.Patches
             Controller ctrl = Singleton<Controller>.Instance;
             if (ctrl == null)
                 return;
+            ModRuntime.LegacyInfo("[Death] fast spectator scheduled (45 frames)");
             ctrl.waitFramesAndRun(() =>
             {
                 if (ModRuntime.Network == null || !ModRuntime.Network.IsConnected)
