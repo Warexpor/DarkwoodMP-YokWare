@@ -25,6 +25,9 @@ namespace DWMPHorde.Patches
             internal float AimY;
             internal float Distance;
             internal GameObject HeldItem;
+            /// <summary>Thrower's weapon wear before vanilla runs: when the throw never
+            /// wore it (no drain on the copy), the Postfix wears it here instead.</summary>
+            internal float PreDurability = -1f;
         }
 
         // The capture travels in __state (not a static map): a nested throw cannot overwrite it
@@ -44,7 +47,10 @@ namespace DWMPHorde.Patches
             try
             {
                 if (!InvItemClass.isNull(__instance.currentItem))
+                {
                     capture.ItemType = __instance.currentItem.type;
+                    capture.PreDurability = __instance.currentItem.durability;
+                }
                 capture.AimY = __instance.transform.eulerAngles.y;
                 float rawDist = __instance.distanceToCursor();
                 if (InstalledGame.IsNightmare && !InvItemClass.isNull(__instance.currentItem)
@@ -167,6 +173,19 @@ namespace DWMPHorde.Patches
                 recoverable = true;
                 recDurability = thrownItem.durability;
                 recUpgrades = Sync.InvItemUpgradeWire.CollectNames(thrownItem);
+                // The throw is supposed to wear the weapon once (vanilla drains it in
+                // throwItem). When the copy comes out unworn, the throw never did and
+                // every synced copy would stay full forever: wear it here, exactly the
+                // way vanilla would, so the picked-up weapon carries the hit cost.
+                float throwDrain = thrownItem.getModdedDurabilityDrain(thrownItem.baseClass.damageDurabilityDrain);
+                if (throwDrain > 0f && capture.PreDurability >= 0f
+                    && recDurability >= capture.PreDurability - 0.001f)
+                {
+                    thrownItem.drainDurability(throwDrain);
+                    recDurability = thrownItem.durability;
+                    if (ModRuntime.VerboseLogging)
+                        ModRuntime.LegacyInfo($"[ThrowableSync] wore {capture.ItemType} on throw: {capture.PreDurability:F0} → {recDurability:F0} (throw skipped its drain)");
+                }
             }
             uint throwId = NightmareThrowableLandingPatch.TrackNew(capture.HeldItem, ModRuntime.Network.LocalPlayerId,
                 ModRuntime.Network.Role == NetworkRole.Client, recoverable);
@@ -220,6 +239,7 @@ namespace DWMPHorde.Patches
                 + " dist=" + distance.ToString("F0")
                 + " vel=" + Mathf.Sqrt(vx * vx + vy * vy + vz * vz).ToString("F0")
                 + " land=" + (hasLand ? "y" : "n")
+                + (recoverable ? " recDur=" + recDurability.ToString("F0") : "")
                 + " role=" + ModRuntime.Network.Role
                 + " from=" + pos);
 

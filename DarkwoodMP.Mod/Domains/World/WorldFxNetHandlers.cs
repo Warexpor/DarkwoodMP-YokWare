@@ -363,7 +363,8 @@ namespace DWMPHorde.Networking
             _net.Broadcast(NetMessageType.WorldObjectRemoved, w => remove.Serialize(w),
                 DeliveryMethod.ReliableOrdered);
             ModLog.Event(LogCat.World,
-                "[WorldPickup] grant p" + claimer + " " + msg.ObjectName + " at " + pos);
+                "[WorldPickup] grant p" + claimer + " " + msg.ObjectName + " at " + pos
+                + " dur=" + msg.Durability.ToString("F0"));
             return true;
         }
 

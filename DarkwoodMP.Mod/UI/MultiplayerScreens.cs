@@ -367,9 +367,9 @@ namespace DWMPHorde
             var net = Net;
             if (net == null || !net.IsSteamSession || string.IsNullOrEmpty(net.SteamLobbyIdText))
                 return;
-            Networking.Steam.SteamCoopTransport.CopyToClipboard(net.SteamLobbyIdText);
+            Networking.Steam.SteamBackend.CopyToClipboard(net.SteamLobbyIdText);
             net.InviteSteamFriends();
-            MainMenuMultiplayerInject.Flash(Networking.Steam.SteamCoopTransport.OverlayEnabled()
+            MainMenuMultiplayerInject.Flash(Networking.Steam.SteamBackend.OverlayEnabled()
                 ? "Lobby id copied — invite friends in the Steam overlay"
                 : "The Steam overlay is off — lobby id copied, friends can also join from this game's Steam friends list");
         }
@@ -418,9 +418,10 @@ namespace DWMPHorde
 
         private static void BuildHost(VmBuilder b)
         {
+            ModLog.Event(LogCat.UI, "Host screen built (title=" + GameScreen.AtTitle + ")");
             b.Header("Host");
             StatusLabel(b);
-            bool steam = Networking.Steam.SteamCoopTransport.IsSteamReady(out _);
+            bool steam = Networking.Steam.SteamBackend.IsSteamReady(out _);
             b.Label(Loc.T(GameScreen.AtTitle
                     ? "Choose a profile next. Other players join once you are in the game."
                     : "Other players get a copy of this world when they join."),
@@ -472,6 +473,7 @@ namespace DWMPHorde
 
         private static void BuildJoin(VmBuilder b)
         {
+            ModLog.Event(LogCat.UI, "Join screen built (role=" + Role + " pending=" + MainMenuMultiplayerInject.JoinPending + ")");
             b.Header("Join");
             StatusLabel(b);
             NetworkRole role = Role;
@@ -486,7 +488,7 @@ namespace DWMPHorde
                     v => { if (ModConfig.HostPassword != null) ModConfig.HostPassword.Value = v; }, 64, masked: true);
                 b.Item("Connect", 100f - 70f, MainMenuMultiplayerInject.JoinLan);
 
-                bool steam = Networking.Steam.SteamCoopTransport.IsSteamReady(out _);
+                bool steam = Networking.Steam.SteamBackend.IsSteamReady(out _);
                 b.Item("Steam friends", 100f - 130f, () => Vm.Open(_friends), enabled: steam);
                 b.Back();
                 return;
@@ -535,8 +537,8 @@ namespace DWMPHorde
                 return;
             }
 
-            List<Networking.Steam.SteamCoopTransport.FriendLobby> lobbies =
-                Networking.Steam.SteamCoopTransport.FindFriendLobbies(MaxFriendRows);
+            List<Networking.Steam.SteamBackend.SteamFriendLobby> lobbies =
+                Networking.Steam.SteamBackend.FindFriendLobbies(MaxFriendRows);
             float z = Vm.ItemTopZ;
             if (lobbies.Count == 0)
             {
@@ -565,7 +567,7 @@ namespace DWMPHorde
 
         private static void OpenSteamFriends()
         {
-            if (!Networking.Steam.SteamCoopTransport.OpenFriendsOverlay())
+            if (!Networking.Steam.SteamBackend.OpenFriendsOverlay())
                 MainMenuMultiplayerInject.Flash("The Steam overlay is off — turn it on in Steam, or pick a friend here");
         }
 

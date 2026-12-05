@@ -9,6 +9,23 @@ namespace DWMPHorde.Patches
     /// Client: block finishing a brand-new gen while connected (divergent forests);
     /// load / chapter-load paths still run.
     /// </summary>
+    [HarmonyPatch(typeof(WorldGenerator), "generateWorld")]
+    public static class WorldGenStartLogPatch
+    {
+        private static void Prefix()
+        {
+            try
+            {
+                if (DWMPHorde.Config.ModConfig.VerboseLogging?.Value == true)
+                    ModLog.Event(LogCat.Save,
+                        "Worldgen start: prof" + (Core.currentProfile != null ? Core.currentProfile.id.ToString() : "?")
+                        + " Core.skip=" + Core.skipTutorial
+                        + " ctrlSkip=" + (Singleton<Controller>.Instance != null ? Singleton<Controller>.Instance.skipTutorial.ToString() : "?"));
+            }
+            catch (System.Exception ex) { ModLog.Swallowed(ex); /* ignore */ }
+        }
+    }
+
     [HarmonyPatch(typeof(WorldGenerator), "onFinished")]
     public static class WorldGenSharePatch
     {
@@ -46,6 +63,14 @@ namespace DWMPHorde.Patches
             // Load path / chapter reload: world came from disk — not a fresh generation.
             if (Core.loadingGame || Core.loadedGame || Core.doLoadChapterSave)
                 return;
+            // Join pipeline: this machine just wrote the host world into a slot and is
+            // loading it offline. That load is not a new world even when vanilla flags
+            // have settled, so it must never rotate the campaign id it just received —
+            // a rotation here is a guaranteed WRONG SAVE on the phase-3 reconnect.
+            if (Sync.ChapterSessionResume.IsPending && !Sync.ChapterSessionResume.WasHost)
+                return;
+            if (Sync.PersonalPrologue.FreshCharacterLoad)
+                return;
 
             // Brand-new forest → new campaign id. A profile that never had a co-op id has nothing
             // stale to leak (host start mints one via GetOrCreateCampaignId), so a pure singleplayer
@@ -57,6 +82,21 @@ namespace DWMPHorde.Patches
             bool coopSession = net != null && (net.IsConnected || net.Role == NetworkRole.Host);
             // A new forest has played no dream yet (the played set is kept per profile slot).
             Sync.DreamSession.ResetIncludingCompletions();
+            if (Core.currentProfile != null)
+            {
+                try
+                {
+                    bool skip = Core.skipTutorial;
+                    if (Core.currentProfile.skippedPrologue != skip)
+                    {
+                        Core.currentProfile.skippedPrologue = skip;
+                        ModLog.Event(LogCat.Save,
+                            "New world skip sync: prof" + Core.currentProfile.id
+                            + " skipped=" + skip + " from Core.skipTutorial");
+                    }
+                }
+                catch (System.Exception ex) { ModLog.Swallowed(ex); /* ignore */ }
+            }
             if (Core.currentProfile != null
                 && (coopSession || CoopWorldCopyMeta.TryGetCampaignIdForCurrentProfile() != null))
                 CoopWorldCopyMeta.MintNewCampaignId(Core.currentProfile.id, newWorld: true);

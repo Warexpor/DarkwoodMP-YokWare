@@ -111,6 +111,32 @@ namespace DWMPHorde.Networking
             => System.Text.Encoding.UTF8.GetBytes(JsonConvert.SerializeObject(this, Formatting.Indented));
 
         /// <summary>
+        /// Vanilla profile delete (or a slot left fileless): drop the co-op tag and the
+        /// Nightmare checkpoint with it, or the empty slot still reads as another campaign.
+        /// Character snapshots stay: they are keyed by campaign and a later download of the
+        /// same world adopts them for a returning player.
+        /// </summary>
+        internal static void DeleteSidecarsForSlot(string baseSaveDir, int profileId)
+        {
+            if (string.IsNullOrEmpty(baseSaveDir) || profileId < 1 || profileId > 5)
+                return;
+            string dir = Path.Combine(baseSaveDir, "prof" + profileId);
+            foreach (string name in new[] { FileName, NightmareCheckpoint.FileName })
+            {
+                try
+                {
+                    string path = Path.Combine(dir, name);
+                    if (File.Exists(path))
+                    {
+                        File.Delete(path);
+                        ModLog.Event(LogCat.Save, "Slot " + profileId + " deleted: co-op sidecar " + name + " removed");
+                    }
+                }
+                catch (Exception ex) { ModLog.Swallowed(ex); /* ignore */ }
+            }
+        }
+
+        /// <summary>
         /// Write through a temp file and swap it in, so a crash leaves the old or the new file,
         /// never a truncated one.
         /// </summary>

@@ -391,6 +391,8 @@ namespace DWMPHorde.Patches
                 // send the recovered item through the normal dropped-inventory path.
                 player.spawnDroppedInvItem(knife);
             }
+            if (ModRuntime.VerboseLogging)
+                ModRuntime.LegacyInfo($"[ThrowableLand] granted {knife.type} dur={knife.durability:F0} back to thrower");
         }
 
         private static RemotePlayerProxy RemoteOwner()

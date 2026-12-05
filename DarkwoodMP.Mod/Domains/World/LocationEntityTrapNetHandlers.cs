@@ -41,7 +41,8 @@ namespace DWMPHorde.Networking
             if (msg.PrefabPath == Patches.InfectionSyncHelpers.InfectionPrefabPath
                 && Patches.InfectionSyncHelpers.HasInfectionAt(pos))
             {
-                ModRuntime.LegacyInfo($"[Physics] skip {msg.PrefabPath} at {pos}: already here");
+                if (ModRuntime.VerboseLogging)
+                    ModRuntime.LegacyInfo($"[Physics] skip {msg.PrefabPath} at {pos}: already here");
                 return;
             }
 

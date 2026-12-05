@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using DWMPHorde.Logging;
 using DWMPHorde.Networking.Steam;
 using DWMPHorde.Sync;
@@ -291,25 +292,45 @@ namespace DWMPHorde.Networking
         /// </summary>
         internal long ReliableBacklogBytes(int playerId)
         {
-            if (IsSteamSession)
+            if (!IsSteamSession)
             {
-                SteamCoopTransport steam = _steam;
-                return steam != null && _steamPeers != null && _steamPeers.TryGetSteamId(playerId, out CSteamID sid)
-                    ? steam.PendingReliableBytes(sid) : -1;
+                if (!_lanPeers.TryGetPeer(playerId, out NetPeer peer) || peer == null
+                    || peer.ConnectionState != ConnectionState.Connected)
+                    return -1;
+                long packets = peer.GetPacketsCountInReliableQueue(0, true) + peer.GetPacketsCountInReliableQueue(0, false);
+                return packets * peer.GetMaxSinglePacketSize(DeliveryMethod.ReliableOrdered);
             }
-            if (!_lanPeers.TryGetPeer(playerId, out NetPeer peer) || peer == null
-                || peer.ConnectionState != ConnectionState.Connected)
+            return ReliableBacklogSteamInner(playerId);
+        }
+
+        [MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        private long ReliableBacklogSteamInner(int playerId)
+        {
+            var steam = _steam as SteamCoopTransport;
+            var table = _steamPeers as SteamPeerTable;
+            Steamworks.CSteamID sid = default;
+            if (steam == null || table == null || !table.TryGetSteamId(playerId, out sid))
                 return -1;
-            long packets = peer.GetPacketsCountInReliableQueue(0, true) + peer.GetPacketsCountInReliableQueue(0, false);
-            return packets * peer.GetMaxSinglePacketSize(DeliveryMethod.ReliableOrdered);
+            return steam.PendingReliableBytes(sid);
         }
 
         /// <summary>Bytes a second <paramref name="playerId"/>'s link sends at now (Steam), or 0 where the link sets its own pace (LAN).</summary>
         internal int ReliableSendRate(int playerId)
         {
-            SteamCoopTransport steam = _steam;
-            return IsSteamSession && steam != null && _steamPeers != null && _steamPeers.TryGetSteamId(playerId, out CSteamID sid)
-                ? steam.SendRate(sid) : 0;
+            if (!IsSteamSession)
+                return 0;
+            return ReliableSendRateSteamInner(playerId);
+        }
+
+        [MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        private int ReliableSendRateSteamInner(int playerId)
+        {
+            var steam = _steam as SteamCoopTransport;
+            var table = _steamPeers as SteamPeerTable;
+            Steamworks.CSteamID sid = default;
+            if (steam == null || table == null || !table.TryGetSteamId(playerId, out sid))
+                return 0;
+            return steam.SendRate(sid);
         }
 
         /// <summary>Send a message to all connected peers.</summary>

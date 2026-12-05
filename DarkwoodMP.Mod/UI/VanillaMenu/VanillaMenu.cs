@@ -187,6 +187,144 @@ namespace YokWare.VanillaMenu
         public static GameObject ReturnSource(MainMenu m) => FindChild(m.OptionsMenu != null ? m.OptionsMenu.transform : null, "ReturnBtn");
         public static GameObject SliderSource(MainMenu m) => m.AudioMenu != null && m.AudioMenu.soundSlider != null ? m.AudioMenu.soundSlider.gameObject : null;
 
+        private static bool _warnedMenuFallback; // process-scoped: log once per process when vanilla pieces are renamed
+
+        /// <summary>
+        /// Any vanilla text piece that can be cloned when an overhaul renames the usual one.
+        /// Prefers the usual centred entry, then the video value, then anything with a menu font.
+        /// </summary>
+        public static GameObject AnyMenuTextSource(MainMenu m)
+        {
+            GameObject src = null;
+            try { src = ItemSource(m); }
+            catch (Exception ex) { ModLog.Swallowed(ex); }
+            if (src != null)
+                return src;
+            try { src = ValueSource(m); }
+            catch (Exception ex) { ModLog.Swallowed(ex); }
+            if (src != null)
+                return src;
+            try { src = ReturnSource(m); }
+            catch (Exception ex) { ModLog.Swallowed(ex); }
+            if (src != null)
+                return src;
+            try { src = NameSource(m); }
+            catch (Exception ex) { ModLog.Swallowed(ex); }
+            if (src != null)
+                return src;
+            try
+            {
+                if (m == null)
+                    return null;
+                Button[] btns = m.GetComponentsInChildren<Button>(true);
+                for (int i = 0; i < btns.Length; i++)
+                {
+                    if (btns[i] != null && btns[i].textMesh != null)
+                        return btns[i].gameObject;
+                }
+                tk2dTextMesh[] tms = m.GetComponentsInChildren<tk2dTextMesh>(true);
+                for (int i = 0; i < tms.Length; i++)
+                {
+                    if (tms[i] != null)
+                        return tms[i].gameObject;
+                }
+                if (m.CurrentVersion != null)
+                    return m.CurrentVersion.gameObject;
+            }
+            catch (Exception ex) { ModLog.Swallowed(ex); }
+            return null;
+        }
+
+        internal static GameObject ResolveItemSource(MainMenu m)
+        {
+            GameObject src = null;
+            try { src = ItemSource(m); }
+            catch (Exception ex) { ModLog.Swallowed(ex); }
+            if (src != null)
+                return src;
+            src = AnyMenuTextSource(m);
+            if (src != null && !_warnedMenuFallback)
+            {
+                _warnedMenuFallback = true;
+                ModLog.Warn(LogCat.UI, "Menu entry look moved (overhaul renamed it) - using fallback piece so Host and Join stay clickable.");
+                DumpMenuStructure(m, "fallback");
+            }
+            if (src == null)
+            {
+                ModLog.Warn(LogCat.UI, "Menu entry source missing - Host and Join cannot build rows. See MainMenu fields.");
+                DumpMenuStructure(m, "missing");
+            }
+            return src;
+        }
+
+        internal static GameObject ResolveNameSource(MainMenu m)
+        {
+            GameObject src = null;
+            try { src = NameSource(m); }
+            catch (Exception ex) { ModLog.Swallowed(ex); }
+            if (src != null)
+                return src;
+            return AnyMenuTextSource(m);
+        }
+
+        internal static GameObject ResolveValueSource(MainMenu m)
+        {
+            GameObject src = null;
+            try { src = ValueSource(m); }
+            catch (Exception ex) { ModLog.Swallowed(ex); }
+            if (src != null)
+                return src;
+            return AnyMenuTextSource(m);
+        }
+
+        /// <summary>
+        /// One line on what the title menu actually holds, so an empty screen names its cause.
+        /// </summary>
+        internal static void DumpMenuStructure(MainMenu m, string where)
+        {
+            try
+            {
+                if (m == null)
+                {
+                    ModLog.Warn(LogCat.UI, "Menu dump (" + where + "): MainMenu null");
+                    return;
+                }
+                int btns = -1;
+                int tms = -1;
+                try { Button[] b = m.GetComponentsInChildren<Button>(true); btns = b != null ? b.Length : -1; }
+                catch (Exception ex) { ModLog.Swallowed(ex); }
+                try { tk2dTextMesh[] t = m.GetComponentsInChildren<tk2dTextMesh>(true); tms = t != null ? t.Length : -1; }
+                catch (Exception ex) { ModLog.Swallowed(ex); }
+                string videoKids = "";
+                try
+                {
+                    if (m.VideoMenu != null)
+                    {
+                        Transform vt = m.VideoMenu.transform;
+                        int n = Mathf.Min(vt.childCount, 8);
+                        for (int i = 0; i < n; i++)
+                        {
+                            Transform c = vt.GetChild(i);
+                            if (c != null)
+                                videoKids += (i > 0 ? "," : "") + c.name;
+                        }
+                        if (vt.childCount > 8)
+                            videoKids += ",...";
+                    }
+                }
+                catch (Exception ex) { ModLog.Swallowed(ex); }
+                ModLog.Warn(LogCat.UI, "Menu dump (" + where + "): Menu0=" + (m.Menu0 != null ? "ok" : "null")
+                    + " quitBtn=" + (m.quitBtn != null ? "ok" : "null")
+                    + " profilesBack=" + (m.profilesMenuBack != null ? "ok" : "null")
+                    + " Video=" + (m.VideoMenu != null ? "ok" : "null")
+                    + " Options=" + (m.OptionsMenu != null ? "ok" : "null")
+                    + " Audio=" + (m.AudioMenu != null ? "ok" : "null")
+                    + " btns=" + btns + " tms=" + tms
+                    + " videoKids=[" + videoKids + "]");
+            }
+            catch (Exception ex) { ModLog.Swallowed(ex); }
+        }
+
         private static GameObject _headerPrefab; // process-scoped: loaded asset
 
         public static GameObject HeaderSource()
@@ -373,6 +511,12 @@ namespace YokWare.VanillaMenu
             catch (Exception ex)
             {
                 Debug.LogError("[YokWare menu] " + Name + " build failed: " + ex);
+            }
+            if (Nav.Count == 0 && Build != null)
+            {
+                Debug.LogError("[YokWare menu] " + Name + " built with no clickable rows (vanilla menu pieces missing?)");
+                try { Vm.DumpMenuStructure(Vm.Menu, Name); }
+                catch (Exception ex) { ModLog.Swallowed(ex); }
             }
             SelectForGamepad();
         }
@@ -684,7 +828,12 @@ namespace YokWare.VanillaMenu
         {
             GameObject src = Vm.HeaderSource();
             if (src == null)
-                return null;
+            {
+                MainMenu m = Vm.Menu;
+                src = Vm.AnyMenuTextSource(m);
+                if (src == null)
+                    return null;
+            }
             GameObject go = Vm.Clone(src, _parent, NextName("Header"), 0f, z);
             tk2dTextMesh tm = go.GetComponent<tk2dTextMesh>();
             Vm.SetText(tm, Vm.T(english));
@@ -695,7 +844,7 @@ namespace YokWare.VanillaMenu
         public Button Item(string english, float z, Action onFire, bool enabled = true)
         {
             MainMenu m = Vm.Menu;
-            tk2dTextMesh tm = Text(m != null ? Vm.ItemSource(m) : null, "Item", 0f, z, Vm.T(english));
+            tk2dTextMesh tm = Text(m != null ? Vm.ResolveItemSource(m) : null, "Item", 0f, z, Vm.T(english));
             Button b = Wire(tm, onFire);
             if (!enabled)
                 Disable(b);
@@ -706,7 +855,7 @@ namespace YokWare.VanillaMenu
         public Button Back(Action onFire = null, float z = Vm.BackZ)
         {
             MainMenu m = Vm.Menu;
-            tk2dTextMesh tm = Text(m != null ? Vm.ItemSource(m) : null, "Back", 0f, z, Vm.Vanilla("Back"));
+            tk2dTextMesh tm = Text(m != null ? Vm.ResolveItemSource(m) : null, "Back", 0f, z, Vm.Vanilla("Back"));
             return Wire(tm, onFire ?? Vm.Back);
         }
 
@@ -714,7 +863,11 @@ namespace YokWare.VanillaMenu
         public Button Return(Action onFire = null)
         {
             MainMenu m = Vm.Menu;
-            tk2dTextMesh tm = Text(m != null ? Vm.ReturnSource(m) : null, "Return", 0f, Vm.ReturnZ, Vm.Vanilla("Return"));
+            GameObject src = null;
+            try { src = Vm.ReturnSource(m); } catch (Exception ex) { ModLog.Swallowed(ex); }
+            if (src == null)
+                src = Vm.AnyMenuTextSource(m);
+            tk2dTextMesh tm = Text(src, "Return", 0f, Vm.ReturnZ, Vm.Vanilla("Return"));
             Button b = Wire(tm, onFire ?? Vm.Back);
             CentreRow(b);
             LastReturn = b;
@@ -725,7 +878,11 @@ namespace YokWare.VanillaMenu
         public Button OptionsButton(string shown, float x, Action onFire)
         {
             MainMenu m = Vm.Menu;
-            tk2dTextMesh tm = Text(m != null ? Vm.ReturnSource(m) : null, "OptionsButton", x, Vm.ReturnZ, shown);
+            GameObject src = null;
+            try { src = Vm.ReturnSource(m); } catch (Exception ex) { ModLog.Swallowed(ex); }
+            if (src == null)
+                src = Vm.AnyMenuTextSource(m);
+            tk2dTextMesh tm = Text(src, "OptionsButton", x, Vm.ReturnZ, shown);
             return Wire(tm, onFire);
         }
 
@@ -733,14 +890,14 @@ namespace YokWare.VanillaMenu
         public tk2dTextMesh Name(string english, float z, float x = Vm.NameX)
         {
             MainMenu m = Vm.Menu;
-            return Text(m != null ? Vm.NameSource(m) : null, "Name", x, z, Vm.T(english));
+            return Text(m != null ? Vm.ResolveNameSource(m) : null, "Name", x, z, Vm.T(english));
         }
 
         /// <summary>A setting's value that does something when clicked, left-aligned at <paramref name="x"/>.</summary>
         public Button Value(string shown, float z, Action onFire, float x = Vm.ValueX, bool enabled = true)
         {
             MainMenu m = Vm.Menu;
-            tk2dTextMesh tm = Text(m != null ? Vm.ValueSource(m) : null, "Value", x, z, shown);
+            tk2dTextMesh tm = Text(m != null ? Vm.ResolveValueSource(m) : null, "Value", x, z, shown);
             Button b = Wire(tm, onFire);
             if (!enabled)
                 Disable(b);
@@ -751,7 +908,7 @@ namespace YokWare.VanillaMenu
         public tk2dTextMesh Label(string shown, float x, float z, TextAnchor anchor, Color color, int wrap = 0)
         {
             MainMenu m = Vm.Menu;
-            tk2dTextMesh tm = Text(m != null ? Vm.NameSource(m) : null, "Label", x, z, "");
+            tk2dTextMesh tm = Text(m != null ? Vm.ResolveNameSource(m) : null, "Label", x, z, "");
             if (tm == null)
                 return null;
             tm.anchor = anchor;

@@ -29,7 +29,7 @@ PLAYING
   Friends can join once you are in the world.
 - Join over Steam: MULTIPLAYER > Join > Steam friends, or accept the host's invite.
 - Join over LAN/VPN: MULTIPLAYER > Join, type the host's address (port 7788).
-  GOG copies have no Steam and join over LAN.
+  GOG and Epic copies have no Steam and join over LAN.
 - Keys: Esc pause menu (MULTIPLAYER inside), F4 spectate, Ctrl+C text chat,
   V push-to-talk.
 - Only the host saves. Your character comes back when you rejoin the same host.
@@ -42,7 +42,7 @@ REOCCURRING NIGHTMARE PLAYTEST
   The -RO suffix identifies the first YokWare build with overhaul support.
   Install Reoccurring Nightmare v1.1g separately. Open MULTIPLAYER, choose
   Enable on next launch, then restart Darkwood. Each player enables it locally.
-  All players need the same overhaul files. GOG uses Local network (LAN/VPN).
+  All players need the same overhaul files. GOG and Epic use Local network (LAN/VPN).
   Launch through Steam to use Steam invites. The host chooses the difficulty
   and unlocked modes. The overhaul has its own save folder.
   After setup, accept any pending Steam invite again.

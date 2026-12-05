@@ -67,17 +67,10 @@ namespace DWMPHorde.Sync
         {
             if (_steamName != null)
                 return _steamName;
-            try
-            {
-                if (!SteamManager.Initialized)
-                    return null;
-                _steamName = Clean(Steamworks.SteamFriends.GetPersonaName());
-            }
-            catch (System.Exception ex)
-            {
-                ModLog.Swallowed(ex);
-                _steamName = "";
-            }
+            string got = Networking.Steam.SteamBackend.TryGetPersonaName();
+            if (got == null)
+                return null;
+            _steamName = got;
             return _steamName;
         }
 

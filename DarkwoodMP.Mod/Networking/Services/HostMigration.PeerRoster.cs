@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
+using System.Runtime.CompilerServices;
 using DWMPHorde.Logging;
 using DWMPHorde.Sync;
 using DWMPHorde.Networking.Steam;
@@ -22,7 +23,7 @@ namespace DWMPHorde.Networking
                 return;
             if (!IsSteamSession && _net == null)
                 return;
-            if (IsSteamSession && (_steam == null || !_steam.IsActive))
+            if (IsSteamSession && !SteamTransportActive())
                 return;
 
             var list = BuildRosterEntries();
@@ -72,6 +73,14 @@ namespace DWMPHorde.Networking
             return list;
         }
 
+        [MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        private bool SteamTransportActive()
+        {
+            var steam = _steam as SteamCoopTransport;
+            return steam != null && steam.IsActive;
+        }
+
+        [MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
         private List<PeerRosterEntry> BuildSteamRosterEntries()
         {
             var list = new List<PeerRosterEntry>(8);

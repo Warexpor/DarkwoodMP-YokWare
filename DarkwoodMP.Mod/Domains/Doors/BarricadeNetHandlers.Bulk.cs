@@ -242,13 +242,18 @@ namespace DWMPHorde.Networking
         internal static Item ResolveEventItem(Vector3 pos, BarricadeEventMessage msg)
         {
             Item item = WorldQueryHelper.FindDestructibleItemXz(pos, ItemMatchRadius);
-            if (item != null && (string.IsNullOrEmpty(msg.ItemName) || item.name == msg.ItemName))
-                return item;
-            if (string.IsNullOrEmpty(msg.ItemName))
-                return item;
-            Item named = WorldQueryHelper.FindDestructibleItemByName(
-                msg.ItemName, pos, Sync.WorldPhysicsSyncService.ResolvedNameMaxDist);
-            return named != null ? named : item;
+            // A name on the wire names the piece: a neighbor with another name is never
+            // it (a wardrobe break once resolved to the chair standing next to it and broke
+            // the wrong furniture on every peer). Only the named piece; null when absent
+            // so the event waits for it instead of breaking something else.
+            if (!string.IsNullOrEmpty(msg.ItemName))
+            {
+                if (item != null && item.name == msg.ItemName)
+                    return item;
+                return WorldQueryHelper.FindDestructibleItemByName(
+                    msg.ItemName, pos, Sync.WorldPhysicsSyncService.ResolvedNameMaxDist);
+            }
+            return item;
         }
 
         internal void HandleItemDamageEvent(Vector3 pos, BarricadeEventMessage msg)
@@ -291,21 +296,28 @@ namespace DWMPHorde.Networking
                     ModRuntime.LegacyInfo($"[ItemDmgEvent] destroying {item.name}");
                 if (!item.destroyed)
                 {
-                    // Break where the sender's copy broke, so what it leaves lies in the same place.
-                    Vector3 own = item.transform.position;
-                    float dx = own.x - pos.x, dz = own.z - pos.z;
-                    if (dx * dx + dz * dz > 0.01f)
+                    // Break it the way the sender's blow did, not by fiat: vanilla getHit
+                    // runs the destroy sound, the debris, the death state and the onDeath
+                    // trigger exactly as on the breaking machine. Break here where this
+                    // copy stands; the wreck pose message settles it onto the sender's
+                    // rest spot after. A raw die() skipped all of that, so the wreck
+                    // appeared with no FX and no drops.
+                    Sync.WorldPhysicsSyncService.RemoveObjectFromInterpolation(item.gameObject);
+                    LanNetworkManager.ProcessingBarricadeEvent = true;
+                    try
                     {
-                        Sync.WorldPhysicsSyncService.RemoveObjectFromInterpolation(item.gameObject);
-                        Vector3 at = new Vector3(pos.x, own.y, pos.z);
-                        item.transform.position = at;
-                        Rigidbody rb = item.GetComponent<Rigidbody>();
-                        if (rb != null) rb.position = at;
+                        int dmg = msg.DamageAmount > 0 ? msg.DamageAmount : Mathf.Max(item.health, 0);
+                        item.getHit(dmg, null, true);
+                        if (!item.destroyed)
+                        {
+                            item.health = 0;
+                            item.die();
+                        }
                     }
-                    // Vanilla's getHit takes the last hit off before die(); die() itself leaves
-                    // health alone, so the wreck kept its last hit's health in the health bar.
-                    item.health = 0;
-                    item.die();
+                    finally
+                    {
+                        LanNetworkManager.ProcessingBarricadeEvent = false;
+                    }
                 }
             }
             else
@@ -319,7 +331,7 @@ namespace DWMPHorde.Networking
                         Quaternion.Euler(90f, 0f, 0f), null);
                 }
                 if (!string.IsNullOrEmpty(item.hitSound))
-                    AudioController.Play(item.hitSound, item.transform.position);
+                    DWMPHorde.Audio.WalledPositionalSound.Play(item.hitSound, item.transform.position, null);
             }
             HealthBarRefresh.IfShowing(item.gameObject);
         }

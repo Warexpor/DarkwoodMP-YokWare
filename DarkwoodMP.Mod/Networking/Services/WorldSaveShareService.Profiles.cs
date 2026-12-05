@@ -50,7 +50,7 @@ namespace DWMPHorde.Networking
                     }
                 }
 
-                CoopWorldCopyMeta coop = CoopWorldCopyMeta.TryLoad(id);
+                CoopWorldCopyMeta coop = hasFiles ? CoopWorldCopyMeta.TryLoad(id) : null;
                 info.HasSave = hasFiles || (gp != null && gp.Active && gp.day > 0);
                 info.IsEmpty = !info.HasSave;
                 // Host's own campaign (or an old meta that stamped it) is a campaign, not a copy.

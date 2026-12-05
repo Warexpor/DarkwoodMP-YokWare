@@ -129,7 +129,7 @@ namespace DWMPHorde.Networking
                 {
                     ModLog.Event(LogCat.Save,
                         "Same-world match: package fingerprint == meta on slot " + id
-                        + " (ch" + chapter + " day" + day + ")");
+                        + " (slot ch" + meta.Chapter + " day" + meta.Day + ")");
                     return id;
                 }
             }

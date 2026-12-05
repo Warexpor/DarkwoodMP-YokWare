@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
+using DWMPHorde.Logging;
 using DWMPHorde.Sync;
 using HarmonyLib;
 
@@ -155,6 +156,15 @@ namespace DWMPHorde.Patches
         {
             CosmeticRolls.DeleteStore(__instance, profileId);
             PlacedLootStore.Delete(__instance, profileId);
+            // Vanilla wipes the save files but knows nothing of our sidecars: a deleted
+            // slot would keep its co-op tag and read as another campaign instead of empty.
+            try
+            {
+                string dir = __instance != null ? __instance.baseSaveDirectory : null;
+                if (!string.IsNullOrEmpty(dir))
+                    Networking.CoopWorldCopyMeta.DeleteSidecarsForSlot(dir, profileId);
+            }
+            catch (Exception ex) { ModLog.Swallowed(ex); /* ignore */ }
         }
     }
 

@@ -86,6 +86,35 @@ namespace DWMPHorde
                 : PatchStatusText;
 
         /// <summary>
+        /// False on installs without the Steamworks wrapper (Epic): the Steam backend is
+        /// unavailable there and LAN carries on. Probed once at startup, never reset.
+        /// </summary>
+        public static bool SteamworksAvailable => _steamworksAvailable;
+        private static bool _steamworksAvailable; // process-scoped: install capability, probed once at startup
+
+        /// <summary>
+        /// The Steam transport needs the game's Steamworks wrapper; Epic installs do not
+        /// ship it. Missing it used to kill LanNetworkManager at startup with a TypeLoad.
+        /// </summary>
+        private static void ProbeSteamworks()
+        {
+            bool found = false;
+            try
+            {
+                found = System.Type.GetType("Steamworks.SteamAPI, com.rlabrecque.steamworks.net") != null;
+            }
+            catch (System.Exception ex)
+            {
+                ModLog.Swallowed(ex);
+            }
+            _steamworksAvailable = found;
+            if (found)
+                ModLog.Event(LogCat.Core, "Steam backend: Steamworks library present.");
+            else
+                ModLog.Warn(LogCat.Core, "Steam backend disabled: no Steamworks library on this install (LAN still works).");
+        }
+
+        /// <summary>
         /// Session-start gate. Returns false (with a user-facing reason) when critical
         /// patches are missing, so hosting/joining with a half-patched game is refused.
         /// </summary>
@@ -116,6 +145,7 @@ namespace DWMPHorde
 
                 ModLog.Init(Log);
                 InstalledGame.Identify();
+                ProbeSteamworks();
 #if PILOT
                 TestPilot.ApplySilentMode();
 #endif
@@ -394,6 +424,11 @@ namespace DWMPHorde
             _runtimeRoot = root;
 
             Network = root.AddComponent<LanNetworkManager>();
+            if (Network == null)
+            {
+                ModLog.Error(LogCat.Core, "LanNetworkManager failed to start (AddComponent returned null)."
+                    + " LAN and Steam are both dead. See Player.log for the TypeLoad.");
+            }
             // Entity spawner is a separate plugin: YokWare.EntitySpawner.
             root.AddComponent<CursorConfineFocusGuard>();
 
@@ -420,7 +455,8 @@ namespace DWMPHorde
         {
             if (Network != null)
                 Network.StopNetwork();
-            Networking.Steam.NightmareSteamRuntime.Shutdown();
+            if (SteamworksAvailable)
+                Networking.Steam.NightmareSteamRuntime.Shutdown();
             UiInputLock.ReleaseAll();
             ModConfig.FlushPendingSave();
             _harmony?.UnpatchSelf();

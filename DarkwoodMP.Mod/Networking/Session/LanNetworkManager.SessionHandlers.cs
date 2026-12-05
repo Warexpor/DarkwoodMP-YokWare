@@ -3,10 +3,12 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Net;
 using System.Net.Sockets;
+using System.Runtime.CompilerServices;
 using DWMPHorde;
 using DWMPHorde.Audio;
 using DWMPHorde.Config;
 using DWMPHorde.Logging;
+using DWMPHorde.Networking.Steam;
 using DWMPHorde.Patches;
 using DWMPHorde.Players;
 using DWMPHorde.Sync;
@@ -93,8 +95,8 @@ namespace DWMPHorde.Networking
                 // Rebind the provisional host slot if the host id changed (host-grant migration).
                 if (_currentReceivePeer != null)
                     _lanPeers.Set(hostId, _currentReceivePeer);
-                else if (IsSteamSession && _currentReceiveSteamId.IsValid())
-                    _steamPeers.Set(hostId, _currentReceiveSteamId);
+                else if (IsSteamSession && _currentReceiveSteamId != 0)
+                    BindSteamHostSlot(hostId, _currentReceiveSteamId);
 
                 _migrationInProgress = false;
                 _migrationRetryCount = 0;
@@ -138,19 +140,10 @@ namespace DWMPHorde.Networking
                 int playerId = _currentReceivePlayerId;
                 // Steam join: the host password is verified here, not in lobby data (which anyone who
                 // can see the lobby could read). LAN already proved it in the connection request.
-                if (IsSteamSession && HostRequiresPassword())
+                if (IsSteamSession && HostRequiresPassword()
+                    && !VerifySteamJoinPasswordInner(playerId, handshake))
                 {
-                    ulong sid = _currentReceiveSteamId.m_SteamID;
-                    if (!string.Equals(handshake.ConnectionKey ?? string.Empty,
-                            Config.ModConfig.GetConnectionKey(), StringComparison.Ordinal))
-                    {
-                        ModLog.Warn(LogCat.Network,
-                            "Steam peer " + playerId + " refused — wrong host password");
-                        RejectPeerWorld(playerId, 0, "Wrong host password. Ask the host for the password and set it in your settings.");
-                        return;
-                    }
-                    _steamPeers.MarkPasswordOk(sid);
-                    _steamPeers.ClearUnauthenticated(playerId);
+                    return;
                 }
                 // Migration reconnect: client put preferred id in Handshake.PlayerId.
                 // Chapter resume / join pipeline: the host reserved the previous id by stable key.
@@ -166,7 +159,7 @@ namespace DWMPHorde.Networking
                     int rebound = playerId;
                     if (_currentReceivePeer != null)
                         rebound = TryRebindPreferredPlayerId(playerId, preferredId, _currentReceivePeer, reservedForResume);
-                    else if (IsSteamSession && _currentReceiveSteamId.IsValid())
+                    else if (IsSteamSession && _currentReceiveSteamId != 0)
                         rebound = TryRebindPreferredSteamPlayerId(playerId, preferredId, _currentReceiveSteamId, reservedForResume);
 
                     if (rebound != playerId)
@@ -328,6 +321,15 @@ namespace DWMPHorde.Networking
 
         private float _lastWorldRequestSentAt = -999f;
         private const float WorldRequestMinIntervalSec = 12f;
+
+        [MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        private void BindSteamHostSlot(int hostId, ulong steamId)
+        {
+            var table = _steamPeers as SteamPeerTable;
+            if (table == null || steamId == 0)
+                return;
+            table.Set(hostId, new Steamworks.CSteamID(steamId));
+        }
 
         /// <summary>
         /// Client pull: ask host to push world share (Yokyy RequestWorld equivalent).

@@ -213,6 +213,22 @@ namespace DWMPHorde.Networking
                         DialogHostApplyGuard.RunHostWorldFanout(() => byId.getHit(damage, attackerT, true)));
                     return;
                 }
+                // Same piece, no save id (or its id never registered here): match by GameObject
+                // name the way the wreck pose does, or the blow fizzles while the striker
+                // keeps hitting an unbreakable phantom on their screen.
+                Item byName = WorldQueryHelper.FindDestructibleItemByObjectName(
+                    msg.Name, pos, WorldPhysicsSyncService.ResolvedNameMaxDist);
+                if (byName != null
+                    && (byName.destructible || WorldQueryHelper.HasAttackTrigger(byName)))
+                {
+                    Vector3 at = byName.transform.position;
+                    ModLog.Event(LogCat.Combat, "[MeleeWorldHit] " + msg.Name + " stands "
+                        + Mathf.RoundToInt(new Vector2(at.x - pos.x, at.z - pos.z).magnitude)
+                        + " from p" + playerId + "'s blow here: hit by name");
+                    PlayerWorldHitScope.Run(playerId, () =>
+                        DialogHostApplyGuard.RunHostWorldFanout(() => byName.getHit(damage, attackerT, true)));
+                    return;
+                }
                 ModRuntime.LegacyInfo($"[MeleeWorldHit] destructible item not found at {pos}");
             }
         }
@@ -245,7 +261,8 @@ namespace DWMPHorde.Networking
             // skip host-echoed secondaries so the stomper/remote doesn't double debris.
             if (ExplosionSpawnFlagTracker.ShouldSkipExplosionSpawnObject(pos))
             {
-                ModRuntime.LegacyInfo($"[ExplosionSpawnRecv] skip (local FX recent) {msg.PrefabName} at {pos}");
+                if (ModRuntime.VerboseLogging)
+                    ModRuntime.LegacyInfo($"[ExplosionSpawnRecv] skip (local FX recent) {msg.PrefabName} at {pos}");
                 return;
             }
             // SpawnObject often arrives before ExplosionTrigger (same-frame host onActivate).
@@ -261,7 +278,8 @@ namespace DWMPHorde.Networking
             }
             if (localExpl != null && localExpl.spawnObject != null)
             {
-                ModRuntime.LegacyInfo($"[ExplosionSpawnRecv] skip (local Explodes owns secondaries) {msg.PrefabName} at {pos}");
+                if (ModRuntime.VerboseLogging)
+                    ModRuntime.LegacyInfo($"[ExplosionSpawnRecv] skip (local Explodes owns secondaries) {msg.PrefabName} at {pos}");
                 return;
             }
             Quaternion rot = Quaternion.Euler(msg.RotX, msg.RotY, msg.RotZ);
@@ -291,7 +309,8 @@ namespace DWMPHorde.Networking
                 if (prefabGo != null && prefabGo.GetComponent<Liquid>() != null
                     && Sync.WorldPhysicsSyncService.HasFlammableLiquidAt(pos, msg.PrefabName, SameLiquidRadius))
                 {
-                    ModRuntime.LegacyInfo($"[ExplosionSpawnRecv] skip {msg.PrefabName} at {pos}: same puddle already here");
+                    if (ModRuntime.VerboseLogging)
+                        ModRuntime.LegacyInfo($"[ExplosionSpawnRecv] skip {msg.PrefabName} at {pos}: same puddle already here");
                     return;
                 }
                 if (prefab != null)
