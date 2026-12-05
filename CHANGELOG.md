@@ -3,8 +3,12 @@
 ## Versioning
 
 The current product line is `0.9.x`. The product version is
-**0.9.26-RO**. The current Horde wire protocol is **90**. Every install in a session
+**0.9.27-RO**. The current Horde wire protocol is **90**. Every install in a session
 needs the same DLL; the protocol is checked on join.
+
+## 0.9.27-RO — Kill blood keeps its red on every peer
+
+- **White bursts on kills:** the tinted blood relay only covered splats the spawn hook saw. Pooled splats, the getHit fallback and the firearm pre-send all went out prefab-default white, and the white send won the forward dedupe over the tinted one. Every blood send now reads the tint off the actual instance, the fallback finds the fresh pooled splat first, and the pre-send leaves blood to the tinted paths. White stays only as a last resort when no instance exists to read. Nothing on the wire changed.
 
 ## 0.9.26-RO — Epic LAN, clickable menus, the join-slot saga, honest durability, quiet vsync
 
