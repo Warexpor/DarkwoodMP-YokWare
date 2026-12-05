@@ -204,14 +204,19 @@ namespace DWMPHorde.Patches
                 _hostHome != null ? homes.IndexOf(_hostHome) : -1);
             Location visited = pick >= 0 ? homes[pick] : null;
 
+            // Vanilla already put the visitor at the host's hideout. When he belongs to a
+            // fuller one he walks over instead of doubling: a second copy would trade,
+            // raid and pay out twice.
+            bool relocate = visited != null && _hostHome != null && visited != _hostHome
+                && (wolf ? _hostHome.wolf != null : _hostHome.trader != null);
             for (int i = 0; i < homes.Count; i++)
             {
                 if (homes[i] == _hostHome)
                     continue;
-                RunOn(ctrl, homes[i], homes[i] == visited, wolf);
+                RunOn(ctrl, homes[i], homes[i] == visited && !relocate, wolf);
                 _extra.Add(homes[i]);
             }
-            if (_hostHome != null && visited != null && visited != _hostHome)
+            if (relocate)
                 MoveVisitor(_hostHome, visited);
             if (visited != null && visited.trader != null)
                 _trader = visited.trader.GetComponent<NPC>();

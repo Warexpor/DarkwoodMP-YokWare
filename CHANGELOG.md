@@ -3,8 +3,12 @@
 ## Versioning
 
 The current product line is `0.9.x`. The product version is
-**0.9.24-RO**. The current Horde wire protocol is **90**. Every install in a session
+**0.9.25-RO**. The current Horde wire protocol is **90**. Every install in a session
 needs the same DLL; the protocol is checked on join.
+
+## 0.9.25-RO — One morning visitor for a split party
+
+- **The trader visits the fuller hideout alone:** when the party greeted the dawn split and the host's hideout held the minority, vanilla's visitor stayed home while the fuller hideout raised a second copy, so two traders traded, two Wolfmen raided, and both paid out. The visitor now walks over to the majority hideout instead of doubling, matching the hideout the rewards already named. Solo nights and majority-at-host mornings behave exactly as before. Nothing on the wire changed, so old saves and sessions carry over.
 
 ## 0.9.24-RO — Gore keeps its tint across the wire
 
