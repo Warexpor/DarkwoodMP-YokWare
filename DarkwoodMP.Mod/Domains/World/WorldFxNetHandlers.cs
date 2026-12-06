@@ -407,6 +407,12 @@ namespace DWMPHorde.Networking
             bool spatialTool = fromPlayer && LocalAudioService.IsRemotePlayerSpatialToolSound(msg.SoundId);
             bool step = fromPlayer && LocalAudioService.IsPlayerStepSound(msg.SoundId);
 
+            // Dead remote player: drop slot-swap / equip / tool / step sounds at their corpse.
+            if (fromPlayer && proxy != null
+                && (proxy.CachedCharBase?.alive == false || DeathStateTracker.IsRemoteNightDead(playerId))
+                && (spatialTool || step || LocalAudioService.IsEquipGetHideSound(msg.SoundId)))
+                return;
+
             // Every sound of the sender's own goes on the sender's stand-in, as the game plays a
             // sound on a body: parented to it, so AudioController gives it the indoor reverb
             // (CharBase.isInside) and the wall muffle toward this listener. Vanilla plays many of

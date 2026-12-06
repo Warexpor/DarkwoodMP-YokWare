@@ -54,6 +54,8 @@ namespace DWMPHorde.Networking
                 var anim = diedProxy.GetComponent<Players.SecondPlayerAnimController>();
                 if (anim != null)
                     anim.PlayDeathClip("Death1");
+
+                ClearProxyHeldLightsAndBurn(diedProxy, playerId);
             }
 
             if (_net.Role == NetworkRole.Host)
@@ -378,9 +380,48 @@ namespace DWMPHorde.Networking
                     }
                 }
                 _net.GetOrCreateState(playerId).IsDeadInDream = true;
+                ClearProxyHeldLightsAndBurn(diedProxy, playerId);
             }
 
             Sync.FinalDreamsceneManager.OnRemoteDeathInDream(playerId);
+        }
+
+        /// <summary>
+        /// Extinguish held torch emitters/particles, flare/item lights, flashlight cone, lantern
+        /// ambient, and active burn on a dead remote proxy so flames never float in mid-air.
+        /// </summary>
+        private void ClearProxyHeldLightsAndBurn(RemotePlayerProxy proxy, int playerId)
+        {
+            if (proxy == null)
+                return;
+            try
+            {
+                PlayerLightFxAmbientNetHandlers.RemoveAllItemEmitters(proxy.transform);
+                PlayerLightFxAmbientNetHandlers.ApplyRemoteLanternAmbient(proxy, playerId, false, default);
+                _net.DestroyRemoteItemLight(playerId);
+                _net.DestroyRemoteFlareLight(playerId);
+
+                Transform flashT = proxy.transform.Find("Flashlight");
+                if (flashT != null && flashT.gameObject.activeSelf)
+                    flashT.gameObject.SetActive(false);
+
+                Burn burn = proxy.GetComponent<Burn>();
+                if (burn != null)
+                    burn.stop();
+
+                var state = _net.GetOrCreateState(playerId);
+                state.AppliedLightOn = false;
+                state.AppliedFlash = false;
+                state.AppliedEmitter = false;
+                state.AppliedItemLight = false;
+                state.AppliedAmbient = false;
+                state.AppliedLightItemType = "";
+                state.AppliedLightRadius = 0f;
+            }
+            catch (System.Exception ex)
+            {
+                ModLog.Swallowed(ex);
+            }
         }
     }
 }

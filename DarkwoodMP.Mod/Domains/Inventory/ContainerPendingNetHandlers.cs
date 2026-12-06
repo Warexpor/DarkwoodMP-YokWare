@@ -454,9 +454,12 @@ namespace DWMPHorde.Networking
                 }
             }
             // Hot path: client just opened this container — avoid FindInventoryByPos scan.
+            // Never match the workbench crafting-recipe inventory (it shares world pos with normalInventory).
             if (inv == null && Player.Instance != null)
             {
                 Inventory opened = Player.Instance.openedItemInventory2 ?? Player.Instance.openedItemInventory;
+                if (opened != null && opened.isWorkbench)
+                    opened = null;
                 if (opened != null && msg.SaveId > 0 && WorldQueryHelper.ContainerSaveId(opened) == msg.SaveId)
                     inv = opened;
                 else if (opened != null)
@@ -536,39 +539,18 @@ namespace DWMPHorde.Networking
                 }
             }
 
-            // Host entries by slot for the pending-place check below.
-            var hostBySlot = new Dictionary<int, bool>();
-            if (msg.Slots != null)
-            {
-                for (int h = 0; h < msg.Slots.Length; h++)
-                {
-                    var he = msg.Slots[h];
-                    if (he.SlotIndex >= 0 && he.SlotIndex < inv.slots.Count && !string.IsNullOrEmpty(he.ItemType))
-                        hostBySlot[he.SlotIndex] = true;
-                }
-            }
-
-            // Clear all slots except optimistic places the host has not seen yet
-            // (host empty for that slot while we hold a just-placed stack). Those are
-            // kept so an older snapshot arriving before the host processes the place
-            // does not wipe the stack and make swaps bounce.
-            foreach (var slot in inv.slots)
-            {
-                if (InvItemClass.isNull(slot.invItem))
-                    continue;
-                int idx = inv.slots.IndexOf(slot);
-                if (pendingPlaceSlots != null && pendingPlaceSlots.Contains(idx) && !hostBySlot.ContainsKey(idx))
-                    continue;
-                slot.removeItem();
-            }
-
+            bool capacityChanged = false;
             if (msg.HasCapacity)
             {
                 int targetCap = msg.Capacity < 0 ? 0 : (msg.Capacity > 128 ? 128 : msg.Capacity);
-                while (inv.slots.Count > targetCap)
-                    inv.removeSlot();
-                while (inv.slots.Count < targetCap)
-                    inv.addSlot();
+                if (inv.slots.Count != targetCap)
+                {
+                    capacityChanged = true;
+                    while (inv.slots.Count > targetCap)
+                        inv.removeSlot();
+                    while (inv.slots.Count < targetCap)
+                        inv.addSlot();
+                }
                 if (InstalledGame.IsNightmare && inv.TryGetComponent(out Item inspected))
                 {
                     inspected.searched = msg.Searched;
@@ -577,8 +559,37 @@ namespace DWMPHorde.Networking
                 }
             }
 
-            // Recreate slots from host data, skipping slots with pending removes
+            // Host entries by slot for the pending-place and diff checks below.
+            var hostBySlot = new Dictionary<int, SlotStateEntry>();
             int slotCount = msg.Slots != null ? System.Math.Min(msg.SlotCount, msg.Slots.Length) : 0;
+            if (msg.Slots != null)
+            {
+                for (int h = 0; h < slotCount; h++)
+                {
+                    var he = msg.Slots[h];
+                    if (he.SlotIndex >= 0 && he.SlotIndex < inv.slots.Count && !string.IsNullOrEmpty(he.ItemType))
+                        hostBySlot[he.SlotIndex] = he;
+                }
+            }
+
+            // Clear slots that differ from host state, keeping optimistic places the host has
+            // not seen yet and leaving identical slots untouched so opening a workbench/container
+            // does not tear down and rebuild live UI icons unnecessarily.
+            for (int idx = 0; idx < inv.slots.Count; idx++)
+            {
+                var slot = inv.slots[idx];
+                if (InvItemClass.isNull(slot.invItem))
+                    continue;
+                if (pendingPlaceSlots != null && pendingPlaceSlots.Contains(idx) && !hostBySlot.ContainsKey(idx))
+                    continue;
+                if (hostBySlot.TryGetValue(idx, out SlotStateEntry desired)
+                    && (pendingSlots == null || !pendingSlots.Contains(idx))
+                    && SlotMatchesEntry(slot.invItem, desired))
+                    continue;
+                slot.removeItem();
+            }
+
+            // Recreate missing or changed slots from host data, skipping slots with pending removes
             for (int i = 0; i < slotCount; i++)
             {
                 var entry = msg.Slots[i];
@@ -593,6 +604,10 @@ namespace DWMPHorde.Networking
                     continue;
                 }
 
+                // Already identical and untouched above: keep the live slot and UI icon intact.
+                if (SlotMatchesEntry(inv.slots[entry.SlotIndex].invItem, entry))
+                    continue;
+
                 // Durability on the wire is absolute (vanilla InvItemClass.durability).
                 // createItem's float arg is a 0..1 multiplier — always pass 1f then assign.
                 InvItemClass created = inv.slots[entry.SlotIndex].createItem(
@@ -606,6 +621,15 @@ namespace DWMPHorde.Networking
                     InvItemTransferApply.ApplyMountedLightCharge(created, entry.MountedLightCharge);
                     InvItemTransferApply.ApplyExtras(created, entry.NightmareExtras);
                 }
+            }
+
+            // If capacity grew while the container UI is already open, newly added slots have no
+            // UIInvSlot until the UI rebuilds.
+            if (capacityChanged && inv.open)
+            {
+                string label = Player.Instance != null && Player.Instance.openedItemInventory2 == inv ? "Storage" : "";
+                inv.hide();
+                inv.show(label);
             }
 
             // Clean up pending tracking for this container. The items we skipped
@@ -662,6 +686,24 @@ namespace DWMPHorde.Networking
 
             // Do not play open_drawer here. Local Item.openInventory already
             // played it, and state sync is silent.
+        }
+
+        private static bool SlotMatchesEntry(InvItemClass item, SlotStateEntry entry)
+        {
+            if (InvItemClass.isNull(item))
+                return false;
+            if (!Patches.ContainerSyncHelpers.ItemTypeMatchesWire(item, entry.ItemType, entry.IsRecipe))
+                return false;
+            if (item.amount != entry.Amount || item.ammo != entry.Ammo || item.shouldBeActive != entry.ShouldBeActive)
+                return false;
+            if (Mathf.Abs(item.durability - entry.Durability) > 0.01f)
+                return false;
+            if (!InvItemTransferApply.IdentityMatches(item, entry.NightmareExtras, entry.Upgrades))
+                return false;
+            if (entry.MountedLightCharge >= 0f
+                && Mathf.Abs(InvItemTransferApply.MountedLightCharge(item) - entry.MountedLightCharge) > 0.01f)
+                return false;
+            return true;
         }
     }
 }

@@ -173,7 +173,7 @@ namespace DWMPHorde
                 || baseScaleX <= 0.001f || currentScaleX <= 0f)
                 return 1f;
             float ratio = currentScaleX / baseScaleX;
-            if (ratio < 0.5f) return 0.5f;
+            if (ratio < 0.25f) return 0.25f;
             if (ratio > 2f) return 2f;
             return ratio;
         }

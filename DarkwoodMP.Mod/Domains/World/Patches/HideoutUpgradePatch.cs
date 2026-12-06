@@ -318,4 +318,84 @@ namespace DWMPHorde.Patches
                 HideoutOvenSync.Send(__instance);
         }
     }
+
+    /// <summary>
+    /// Keeps the oven (LevelingMenu) inventory layout identical on the 2nd, 3rd, and subsequent
+    /// entries: captures the initial InventoryBackground localScale before RN's positionInventory()
+    /// mutates it, restores it before each open and on close (disableGO), and re-applies
+    /// PositionMe.init() one frame later after Start()/ScaleToResolution settle.
+    /// </summary>
+    internal static class LevelingMenuLayoutStabilizer
+    {
+        private static bool _capturedBgScale; // process-scoped: prefab default captured once
+        private static Vector3 _initialBgScale = Vector3.one; // process-scoped: prefab default captured once
+
+        internal static void BeforePositionInventory(LevelingMenu menu)
+        {
+            if (menu == null || menu.InventoryBackground == null)
+                return;
+            if (!_capturedBgScale)
+            {
+                _initialBgScale = menu.InventoryBackground.localScale;
+                _capturedBgScale = true;
+            }
+            else
+            {
+                menu.InventoryBackground.localScale = _initialBgScale;
+            }
+        }
+
+        internal static void AfterPositionInventory(LevelingMenu menu)
+        {
+            if (menu == null)
+                return;
+            Controller ctrl = Singleton<Controller>.Instance;
+            if (ctrl == null)
+                return;
+            ctrl.waitFramesAndRun(() =>
+            {
+                if (menu == null || !menu.gameObject.activeInHierarchy)
+                    return;
+                Player p = Player.Instance;
+                if (p == null || !p.inLevelingMenu)
+                    return;
+                ReapplyPositionMe(p.Hotbar?.thisUI);
+                ReapplyPositionMe(p.Inventory?.thisUI);
+                if (menu.InventoryBackground != null)
+                    ReapplyPositionMe(menu.InventoryBackground.gameObject);
+            }, 1);
+        }
+
+        internal static void OnDisableGo(LevelingMenu menu)
+        {
+            if (menu != null && menu.InventoryBackground != null && _capturedBgScale)
+                menu.InventoryBackground.localScale = _initialBgScale;
+        }
+
+        private static void ReapplyPositionMe(GameObject go)
+        {
+            if (go == null)
+                return;
+            PositionMe pm = go.GetComponent<PositionMe>();
+            if (pm != null)
+                pm.init();
+        }
+    }
+
+    [HarmonyPatch(typeof(LevelingMenu), "positionInventory")]
+    public static class LevelingMenuPositionInventoryPatch
+    {
+        private static void Prefix(LevelingMenu __instance)
+            => LevelingMenuLayoutStabilizer.BeforePositionInventory(__instance);
+
+        private static void Postfix(LevelingMenu __instance)
+            => LevelingMenuLayoutStabilizer.AfterPositionInventory(__instance);
+    }
+
+    [HarmonyPatch(typeof(LevelingMenu), "disableGO")]
+    public static class LevelingMenuDisableGoLayoutPatch
+    {
+        private static void Postfix(LevelingMenu __instance)
+            => LevelingMenuLayoutStabilizer.OnDisableGo(__instance);
+    }
 }

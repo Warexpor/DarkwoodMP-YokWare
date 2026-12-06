@@ -53,7 +53,8 @@ namespace DWMPHorde.Patches
             // Filter out pure cosmetic FX
             if (path.StartsWith("FX/", StringComparison.Ordinal))
             {
-                if (path.StartsWith("FX/Bloodsplats/", StringComparison.Ordinal) ||
+                if (path.StartsWith("FX/Bloodsplats/", StringComparison.OrdinalIgnoreCase) ||
+                    path.StartsWith("FX/splats/", StringComparison.OrdinalIgnoreCase) ||
                     path.StartsWith("FX/particles/", StringComparison.Ordinal) ||
                     path.StartsWith("FX/skills/", StringComparison.Ordinal) ||
                     path.StartsWith("FX/Muzzle/", StringComparison.Ordinal) ||

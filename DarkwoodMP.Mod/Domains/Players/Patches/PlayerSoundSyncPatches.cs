@@ -25,6 +25,14 @@ namespace DWMPHorde.Patches
             // Non-player one-shots during dream: leave to EntitySound / host DreamAudio.
             if (!fromPlayer && !allowObjectLoop && Dreams.Instance != null && Dreams.Instance.dreaming)
                 return; // checked first: it only drops, and the id lookups below cost more
+            // Dead or spectating local player: suppress hotbar slot-swap / equip / tool / step sounds
+            // so living peers never hear a corpse shuffling slots.
+            if (fromPlayer && IsLocalDeadOrSpectating()
+                && (LocalAudioService.IsEquipGetHideSound(audioID)
+                    || LocalAudioService.IsRemotePlayerSpatialToolSound(audioID)
+                    || LocalAudioService.IsPlayerStepSound(audioID)))
+                return;
+
             // A step from the player's torso clip (window-jump landing, dodge) goes out: the
             // stand-in replays only its legs' steps, and its legs are hidden through those clips.
             bool torsoStep = fromPlayer && PlayerTorsoFrameTriggerScope.Active
@@ -50,6 +58,16 @@ namespace DWMPHorde.Patches
                 PosZ = position.z,
                 StickToSender = fromPlayer
             });
+        }
+
+        private static bool IsLocalDeadOrSpectating()
+        {
+            var spec = DWMPHorde.Spectator.SpectatorModeController.Instance;
+            if ((spec != null && spec.IsSpectating) || DeathStateTracker.LocalNightDeath
+                || FinalDreamsceneManager.IsLocalDead)
+                return true;
+            Player p = Player.Instance;
+            return p != null && (!p.alive || p.dying);
         }
 
         /// <summary>
