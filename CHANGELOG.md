@@ -6,8 +6,9 @@ The current product line is `0.9.x`. The product version is
 **0.9.28-RO**. The current Horde wire protocol is **90**. Every install in a session
 needs the same DLL; the protocol is checked on join.
 
-## 0.9.28-RO — Post-sprint review: host home guard, client life sync, 3-player redirects, slot cleanup
+## 0.9.28-RO — Village black-screen soft-lock fix + post-sprint review
 
+- **Village / outside-location black-screen soft-lock fixed:** when a saved outside location (such as the village `outside_village_ch1_01`) loaded without its `PlayerSpawn` child, entering it threw a null reference inside `transportToLocation` while the screen was faded black and inputs were locked, and the entrance trigger kept re-firing every couple of seconds in an infinite black-screen loop. `OutsideLocationSpawnRepairPatch` now reconstructs a missing `PlayerSpawn` at the location's exact vanilla-authored local coordinates (covering all 13 outside scenes, with a nested/origin fallback for custom locations) and registers it for saving, recovering already-affected saves as well as solo loads.
 - **Host day respawns respect a guarded hideout:** a client dying during the day already stood down the hideout clear while another living player held it, but the host's own day respawn still ran vanilla's clear and wiped a living client's fight and traps. Host day respawns now stand down the same way when a living peer holds the hideout; morning releases still clear as before.
 - **Client life hearts stay locked to the shared pool:** the per-frame pool reconcile only ran on the host, so a client's local life counter could drift below the pool after vanilla's death coroutine or a late-join restore. Clients now reconcile their local lives to the shared pool every frame too.
 - **No spectator flash on a client's last-life wipe:** the 45-frame fast spectator callback only checked the host's wipe flag, so a client dying on the party's final shared life could briefly enter spectator mode and clear the black screen right before the permadeath video started. Fast spectator now stands down while the party-wipe outcome is running.
