@@ -21,13 +21,31 @@ namespace DWMPHorde.Patches
                     DeathStateTracker.LocalNightDeath,
                     DeathStateTracker.AllDeadAtNight))
             {
+                if (Player.Instance == null)
+                    return true;
                 // A client respawning home: the teleport only. Vanilla's world half (enemies
                 // back to spawn, home area cleared) runs on the host's shared world when it
                 // hears of the death (HostClearHomeForRespawn); here it only split the worlds.
-                if (ModRuntime.Network.Role != NetworkRole.Client || Player.Instance == null)
-                    return true;
-                DeathStateTracker.TeleportClientHome(Player.Instance);
-                return false;
+                if (ModRuntime.Network.Role == NetworkRole.Client)
+                {
+                    DeathStateTracker.TeleportClientHome(Player.Instance);
+                    return false;
+                }
+                // Host live day respawn: when a living peer guards the host's hideout, stand
+                // down vanilla's home clear the same way HostClearHomeForRespawn does for clients.
+                if (ModRuntime.Network.Role == NetworkRole.Host
+                    && !DeathStateTracker.HostMorningReleaseTransport)
+                {
+                    Location home = DeathStateTracker.HomeLocation(Player.Instance);
+                    if (home != null && DeathStateTracker.HomeGuardedByOther(home, exceptPlayerId: 0, excludeHost: true))
+                    {
+                        Logging.ModLog.Event(Logging.LogCat.Death,
+                            "Host respawned home — " + home.name + " held by a living player, clear stood down");
+                        DeathStateTracker.TeleportClientHome(Player.Instance);
+                        return false;
+                    }
+                }
+                return true;
             }
 
             ModRuntime.LegacyInfo("[Death] Partial night death — suppressing transportToHome");

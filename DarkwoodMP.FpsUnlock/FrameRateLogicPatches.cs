@@ -29,6 +29,8 @@ namespace YokWare.FpsUnlock
 
         internal static float FallbackTurnStep()
         {
+            if (!FpsLogicGate.Enabled())
+                return 5f;
             return 300f * Time.unscaledDeltaTime;
         }
     }

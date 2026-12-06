@@ -65,6 +65,7 @@ namespace DWMPHorde.Sync
             if (hostFirst && (!net.IsPeerReadyForGameplay(playerId)
                 || !Application.CanStreamedLevelBeLoaded(msg.LocationName)))
                 return;
+            Patches.OutsideLocationSpawnRepairPatch.TryPurgeHollowedLocation(ol, msg.LocationName);
             OutsidePadSlotLogic.Entry e = AllocateAuthoritative(ol, msg.LocationName, out bool isNew);
             if (hostFirst && e != null && !IsAlive(ol, msg.LocationName))
             {

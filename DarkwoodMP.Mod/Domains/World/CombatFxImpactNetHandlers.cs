@@ -195,7 +195,7 @@ namespace DWMPHorde.Networking
                 // match on XZ only, at the item's own spot (25 m used to hit the nearest other crate).
                 bool hit = false;
                 PlayerWorldHitScope.Run(playerId, () =>
-                    hit = TryHitDestructibleItemAt(pos, BarricadeNetHandlers.ItemMatchRadius, damage, attackerT));
+                    hit = TryHitDestructibleItemAt(pos, BarricadeNetHandlers.ItemMatchRadius, damage, attackerT, msg.Name));
                 if (hit)
                     return;
                 // Nothing at the striker's spot: this machine's copy of that piece stands elsewhere
@@ -233,11 +233,16 @@ namespace DWMPHorde.Networking
             }
         }
 
-        internal static bool TryHitDestructibleItemAt(Vector3 pos, float radius, int damage, Transform attackerT)
+        internal static bool TryHitDestructibleItemAt(
+            Vector3 pos, float radius, int damage, Transform attackerT, string expectedName = null)
         {
             Item best = WorldQueryHelper.FindDestructibleItemXz(pos, radius)
                 ?? WorldQueryHelper.FindStruckStoryItemXz(pos, radius);
             if (best == null) return false;
+            if (!string.IsNullOrEmpty(expectedName)
+                && best.gameObject.name != expectedName
+                && best.name != expectedName)
+                return false;
             DialogHostApplyGuard.RunHostWorldFanout(() =>
                 best.getHit(damage, attackerT, true));
             return true;

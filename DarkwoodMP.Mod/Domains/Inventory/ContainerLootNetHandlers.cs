@@ -378,7 +378,8 @@ namespace DWMPHorde.Networking
                         });
                         Vector3 denyPos = new Vector3(msg.PosX, msg.PosY, msg.PosZ);
                         _pending.ClearPendingContainerPlace(denyPos, msg.SlotIndex, msg.SaveId);
-                        SendContainerStateSnapshotTo(_net.CurrentReceivePlayerId, inv, denyPos);
+                        _net.SuppressRelay();
+                        BroadcastContainerStateSnapshot(inv, denyPos);
                         WorkbenchUiRefresh.RefreshIfWorkbenchOpen(inv);
                         return;
                     }

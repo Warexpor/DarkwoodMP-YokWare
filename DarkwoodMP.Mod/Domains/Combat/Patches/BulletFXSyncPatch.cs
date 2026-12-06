@@ -99,8 +99,9 @@ namespace DWMPHorde.Patches
                 if (!InstalledGame.IsNightmare)
                     return;
                 var renderer = go.GetComponent<Renderer>();
-                if (renderer != null)
-                    matTint = renderer.material.color;
+                var sharedMat = renderer != null ? renderer.sharedMaterial : null;
+                if (sharedMat != null && sharedMat.HasProperty("_Color"))
+                    matTint = sharedMat.color;
             }
             catch (System.Exception ex)
             {

@@ -197,6 +197,7 @@ namespace DWMPHorde
             _localDeathBagPending = false;
             _localDeathBagPendingUntil = 0f;
             _localDeathBagReadyFrame = 0;
+            HostMorningReleaseTransport = false;
         }
 
         /// <summary>
