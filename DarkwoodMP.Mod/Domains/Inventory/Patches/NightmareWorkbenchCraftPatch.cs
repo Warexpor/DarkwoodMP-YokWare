@@ -21,16 +21,19 @@ namespace DWMPHorde.Patches
         }
 
         private static Craft _pending; // reset-in: Reset
+        private static float _pendingSince; // reset-in: Reset
         private static Craft _replaying; // process-scoped: restored after receipt replay
         private static int _nextId; // process-scoped: monotonic across reconnect
         private static readonly Dictionary<int, WorkbenchCraftMessage> Receipts = new();
 
         private static bool Prepare() => InstalledGame.NightmareCoopEnabled;
         internal static bool WaitingForReceipt => _pending != null;
+        internal static bool IsReplaying => _replaying != null;
 
         internal static void Reset()
         {
             _pending = null;
+            _pendingSince = 0f;
             Receipts.Clear();
         }
 
@@ -57,7 +60,11 @@ namespace DWMPHorde.Patches
             if (!BonusEligible(def, level) && !RefundEligible(def, level))
                 return true;
             if (_pending != null)
-                return false;
+            {
+                if (Time.unscaledTime - _pendingSince < 5f)
+                    return false;
+                _pending = null;
+            }
 
             int recipeIndex = __instance.recipes.IndexOf(recipe);
             if (recipeIndex < 0 || recipe.requirements.Count > byte.MaxValue)
@@ -86,6 +93,7 @@ namespace DWMPHorde.Patches
                 remainingPersonal[key] = available - debit;
             }
             _pending = new Craft { Recipe = recipe, Recipes = __instance, Request = request };
+            _pendingSince = Time.unscaledTime;
             PeerItemPresence.SendFullLocalInventory();
             net.Send(NetMessageType.WorkbenchCraft, request.Serialize, DeliveryMethod.ReliableOrdered);
             return false;
@@ -138,6 +146,10 @@ namespace DWMPHorde.Patches
                 if (recipes != null)
                     break;
             }
+            // Personal/basic recipes (e.g. torch) are not listed inside bench.levels, even though
+            // RN's bench0 perk makes them bonus-eligible when crafted with the workbench open.
+            if (recipes == null && def != null)
+                recipes = def.GetComponent<CraftingRecipes>();
             if (recipes == null || msg.RecipeIndex < 0 || msg.RecipeIndex >= recipes.recipes.Count)
                 return reply;
             var recipe = recipes.recipes[msg.RecipeIndex];
