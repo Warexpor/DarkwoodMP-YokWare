@@ -3,8 +3,12 @@
 ## Versioning
 
 The current product line is `0.9.x`. The product version is
-**0.9.28-RO**. The current Horde wire protocol is **90**. Every install in a session
+**0.9.29-RO**. The current Horde wire protocol is **90**. Every install in a session
 needs the same DLL; the protocol is checked on join.
+
+## 0.9.29-RO — Underground scripted sounds stay in their location
+
+- **Underground / location scripted 2D sounds stay inside their location:** untargeted `GameEvent.Type.sound` and `playSound_NIEUZYWAJ` steps (such as the bunker door roar and gravel/earthquake rumble `FX_underground_roar_01` and `earthquake_underground_ch1` in `reachedDoor_outside_bunker_underground_02`) play as 2D audio with no world position, so distance culling let them bleed from a remote player inside an underground/interior location to players above ground (in both host and client directions). `GameEventPersonalActorPatch.IsScenePresentation` now gates untargeted `sound`/`playSound_NIEUZYWAJ` plays and global sound stops to players in the same location, while targeted 3D event sounds keep using spatial distance culling and open-world events still play for everyone. Nothing on the wire changed.
 
 ## 0.9.28-RO — Village black-screen soft-lock fix + post-sprint review
 

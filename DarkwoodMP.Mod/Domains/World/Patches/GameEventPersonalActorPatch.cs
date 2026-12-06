@@ -103,6 +103,15 @@ namespace DWMPHorde.Patches
                 case GameEvent.Type.switchCantChangeForbidInputs:
                 case GameEvent.Type.switchVisibleUI:
                     return true;
+                case GameEvent.Type.sound:
+                    // Untargeted 2D sound play or global stop (e.g. bunker roar/earthquake in
+                    // reachedDoor_outside_bunker_underground_02) has no world position for
+                    // AudioSuppressionPatch to distance-cull, so it bled to peers in other locations.
+                    // Targeted 3D sounds already carry a transform and distance-cull normally.
+                    return ge.soundModifyType == GameEvent.SoundModify.stop
+                        || !HasSpatialSoundTargets(ge);
+                case GameEvent.Type.playSound_NIEUZYWAJ:
+                    return !HasSpatialSoundTargets(ge);
                 case GameEvent.Type.timeScale:
                     // Slow motion: on the host it slowed the whole simulation for everyone.
                     return true;
@@ -116,6 +125,12 @@ namespace DWMPHorde.Patches
                     return false;
             }
         }
+
+        private static bool HasSpatialSoundTargets(GameEvent ge)
+            => ge.getTargetGameObjectsFromParent
+               || (ge.targetGameObjects != null && ge.targetGameObjects.Count > 0)
+               || (ge.targetUniqueObjects != null && ge.targetUniqueObjects.Count > 0)
+               || (ge.locationObjects != null && ge.locationObjects.Count > 0);
 
         private static bool LocalPlayerInSameLocation(GameObject geObject)
         {
