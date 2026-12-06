@@ -35,7 +35,10 @@ namespace DWMPHorde.Sync
             var id = go.GetComponent<DeathBagNetworkId>();
             if (id != null && !string.IsNullOrEmpty(id.BagId))
                 return id.BagId;
-            string bagId = System.Guid.NewGuid().ToString("N");
+            // Deterministic from quantized XZ position so a bag loaded from save or surviving
+            // host migration gets the same id on every machine instead of minting duplicates.
+            Vector3 p = go.transform.position;
+            string bagId = "bag_" + Mathf.RoundToInt(p.x * 2f) + "_" + Mathf.RoundToInt(p.z * 2f);
             Ensure(go, bagId, inWater);
             return bagId;
         }

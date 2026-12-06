@@ -79,6 +79,7 @@ namespace DWMPHorde.Networking.Steam
                         _owner.OnSteamSessionFailed(steamId, closedByPeer: false);
                     }
                     TrackConn(cb.m_hConn, steamId.m_SteamID);
+                    _knownLobbyPeers.Add(steamId.m_SteamID);
                     ModLog.Event(LogCat.Network,
                         "Steam SNS peer connected " + steamId.m_SteamID + " — awaiting packets");
                     break;
@@ -142,8 +143,9 @@ namespace DWMPHorde.Networking.Steam
         {
             if (!steamId.IsValid())
                 return false;
-            // Host-grant survivors reconnect by Steam ID before (re)joining the lobby.
-            if (MigrationAllows(steamId))
+            // Host-grant survivors or peers already admitted to this session reconnect before
+            // Steam's lobby member list catches up.
+            if (MigrationAllows(steamId) || _knownLobbyPeers.Contains(steamId.m_SteamID))
                 return true;
             if (!_lobbyId.IsValid())
                 return false;

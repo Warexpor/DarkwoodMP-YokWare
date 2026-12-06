@@ -18,7 +18,21 @@ namespace DWMPHorde.Sync
         /// <summary>The draw layer a broken destructible's body drops to (vanilla PosType.low2).</summary>
         private const float WreckLayerY = -50f;
 
-        private static void ScanPhysicsAround(Vector3 center, LanNetworkManager net)
+        private static bool IsLocallyTouchedByPlayer(Collider col)
+        {
+            Player p = Player.Instance;
+            if (p == null || p.touchingColliders == null || col == null)
+                return false;
+            for (int i = 0; i < p.touchingColliders.Count; i++)
+            {
+                if (p.touchingColliders[i] == col)
+                    return true;
+            }
+            return false;
+        }
+
+        private static void ScanPhysicsAround(Vector3 center, LanNetworkManager net,
+            float scanRadius = -1f, bool fromLocalDrag = false)
         {
             if (_objects.Count >= 256)
                 return;
@@ -28,7 +42,8 @@ namespace DWMPHorde.Sync
             // the player never reached it. The host's wreck slid on its own and the client's stayed
             // where it broke. A column down to that layer covers every free body under the player.
             Vector3 low = new Vector3(center.x, Mathf.Min(center.y, WreckLayerY), center.z);
-            int hitCount = Physics.OverlapCapsuleNonAlloc(center, low, _scanRadius, _overlap3D);
+            float effectiveRadius = scanRadius > 0f ? scanRadius : _scanRadius;
+            int hitCount = Physics.OverlapCapsuleNonAlloc(center, low, effectiveRadius, _overlap3D);
             float now = Time.time;
             bool fullResync = (now - _s.FullResyncTimer) >= FullResyncInterval;
 
@@ -56,6 +71,24 @@ namespace DWMPHorde.Sync
                 int rootId = rootGo.GetInstanceID();
                 if (!_s.ScannedObjectIds.Add(rootId))
                     continue; // already processed from another scan center
+
+                // When locally dragging a body into a neighbour whose previous remote push has
+                // already settled, release any stale sync-lock so vanilla PhysX can shove it
+                // instead of hitting a frozen kinematic wall.
+                if (fromLocalDrag && IsSyncLocked(rb))
+                {
+                    bool remoteDragged = net != null && (net.PlayerInteractHandlers.RemoteDragItemIds.Contains(rootId)
+                        || net.PlayerInteractHandlers.DragClaims.ContainsKey(rootGo.name)
+                        || net.PlayerInteractHandlers.RemoteDragItemNames.Contains(rootGo.name));
+                    bool activeRemoteLerp = _s.ObjectInterp.TryGetValue(rootId, out ObjectInterpState activeDrive)
+                        && activeDrive.Target != null && now < activeDrive.TargetTime;
+                    if (!remoteDragged && !activeRemoteLerp)
+                    {
+                        ReleaseKinematic(rb);
+                        _s.ObjectInterp.Remove(rootId);
+                        _s.ClientKinematic.Remove(rootId);
+                    }
+                }
 
                 // Check for motion before touching components; idle free bodies
                 // are common in hideouts. Key by InstanceID (no name+id string alloc).
@@ -91,6 +124,17 @@ namespace DWMPHorde.Sync
                 // after its last pose lands.
                 if (_s.ObjectInterp.TryGetValue(trackingKey, out ObjectInterpState drive)
                     && drive.Target != null && now <= drive.TargetTime + InterpFixedDuration)
+                {
+                    _s.LastPos[trackingKey] = pos;
+                    _s.LastRot[trackingKey] = rotNow;
+                    continue;
+                }
+
+                // An observer's kinematic remote-drag copy can bump an adjacent free body before
+                // the dragger's PhysicsState arrives. Do not echo that local bump back as our own
+                // push, or the dragger will kinematic-lock the neighbour and snap it.
+                if (reallyMoved && !fromLocalDrag && RemoteDragTimeline.IsNearRemoteDrag(pos, 50f)
+                    && !IsLocallyTouchedByPlayer(col))
                 {
                     _s.LastPos[trackingKey] = pos;
                     _s.LastRot[trackingKey] = rotNow;
@@ -195,10 +239,14 @@ namespace DWMPHorde.Sync
                 // Only for motion of its own: a quiet resend (every few seconds, every body
                 // in range) claimed bodies the client never touched and dropped the host's
                 // pushes of them.
-                if (reallyMoved && (net == null || net.Role == NetworkRole.Host))
+                if (reallyMoved)
                     _s.RecentMovers[rootId] = rootGo.transform;
                 if (reallyMoved && net != null && net.Role == NetworkRole.Client && !string.IsNullOrEmpty(rootName))
+                {
                     ItemMovingSoundHelper.NoteClientPhysicsSent(rootName);
+                    if (fromLocalDrag)
+                        ItemMovingSoundHelper.NoteLocalPushAuthority(rootName);
+                }
             }
         }
 
@@ -323,10 +371,21 @@ namespace DWMPHorde.Sync
                 ScriptedSpin.AddScanCenters(_s.ScanCenters);
                 AddMovingCreatureCenters(net);
                 DoorSwing.AddScanCenters(_s.ScanCenters);
-                AddRecentMoverCenters();
             }
+            AddRecentMoverCenters();
 
             _s.ScannedObjectIds.Clear();
+            // Scan around a locally dragged body first so neighbours shoved by its far end are
+            // captured with local drag-push authority and stale kinematic locks are cleared.
+            if ((local.dragging || local.startingDragging) && local.itemBeingDragged != null)
+            {
+                Collider dragCol = local.itemBeingDragged.GetComponent<Collider>();
+                Vector3 dragCenter = dragCol != null ? dragCol.bounds.center : local.itemBeingDragged.transform.position;
+                float dragExtent = dragCol != null
+                    ? Mathf.Clamp(Mathf.Max(dragCol.bounds.extents.x, dragCol.bounds.extents.z), 0f, 120f)
+                    : 40f;
+                ScanPhysicsAround(dragCenter, net, _scanRadius + dragExtent, fromLocalDrag: true);
+            }
             for (int cIdx = 0; cIdx < _s.ScanCenters.Count; cIdx++)
                 ScanPhysicsAround(_s.ScanCenters[cIdx], net);
 

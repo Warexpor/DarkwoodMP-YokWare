@@ -278,6 +278,12 @@ namespace DWMPHorde.Networking
                 return;
             if (Time.unscaledTime < _migrationRetryAt)
                 return;
+            // Do not burn retry attempts while the local Steam client is momentarily offline.
+            if (steamTarget && !Steam.SteamCoopTransport.IsSteamReady(out _))
+            {
+                _migrationRetryAt = Time.unscaledTime + 1.5f;
+                return;
+            }
             if (_migrationRetryCount >= MigrationTriesPerElect && _migrationTotalTries < MigrationMaxRetries)
             {
                 // That player never took the host. Every survivor gives up on it at the same

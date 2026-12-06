@@ -14,6 +14,10 @@ namespace DWMPHorde.Networking
         public int PartyMultiplier;
         /// <summary>The home dream is played alone by every player.</summary>
         public bool SoloHomeDream;
+        /// <summary>Trader reputation is shared across all traders and all players.</summary>
+        public bool SharedTraderReputation;
+        /// <summary>Hard/Nightmare runs share one party life pool.</summary>
+        public bool SharedLivesEnabled;
         internal NightmareProfileOptions NightmareOptions;
         internal string NightmareCampaignId;
         internal int NightmareChapter;
@@ -25,6 +29,8 @@ namespace DWMPHorde.Networking
             w.Put(DoubleItemsEnabled);
             w.Put(PartyMultiplier);
             w.Put(SoloHomeDream);
+            w.Put(SharedTraderReputation);
+            w.Put(SharedLivesEnabled);
             NightmareOptions.Write(w);
             if (NightmareOptions.Present)
             {
@@ -42,6 +48,8 @@ namespace DWMPHorde.Networking
                 DoubleItemsEnabled = r.GetBool(),
                 PartyMultiplier = r.GetInt(),
                 SoloHomeDream = r.GetBool(),
+                SharedTraderReputation = r.GetBool(),
+                SharedLivesEnabled = r.GetBool(),
                 NightmareOptions = NightmareProfileOptions.Read(r)
             };
             if (msg.NightmareOptions.Present)

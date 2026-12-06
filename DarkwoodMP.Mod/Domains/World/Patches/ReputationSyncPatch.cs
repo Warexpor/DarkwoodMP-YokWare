@@ -60,6 +60,7 @@ namespace DWMPHorde.Patches
                 return true;
 
             ModRuntime.LegacyInfo($"[RepSync] broadcasting shared rep '{npcName}': {value}");
+            ReputationSyncUtil.MirrorSharedTraderReputation(npcName, value);
 
             var msg = new ReputationSyncMessage
             {
@@ -153,6 +154,7 @@ namespace DWMPHorde.Patches
             if (st == null || st.reputation == before) return;
 
             // Include attackedID/dead so a reputation-only update cannot wipe those marks.
+            ReputationSyncUtil.MirrorSharedTraderReputation(npcName, st.reputation);
             NpcAttackedIdSync.BroadcastFromHost(
                 npcName, st.reputation, st.attackedID,
                 hasDead: true, dead: st.dead, deadId: st.deadID);
@@ -164,17 +166,71 @@ namespace DWMPHorde.Patches
     /// <summary>Shared helpers for model-C reputation filtering.</summary>
     internal static class ReputationSyncUtil
     {
+        /// <summary>Known trader NPC names whose standing is pooled when <see cref="SessionSettings.SharedTraderReputation"/> is on.</summary>
+        private static readonly string[] SharedTraderNpcNames =
+        {
+            "nightTrader", "theThree", "wolf", "piotrek", "doctor", "musician", "chickenLady", "trader_underground"
+        };
+
         /// <summary>
-        /// True for the morning traders, whose standing stays per-player
-        /// (<see cref="DialogApplyPolicy.IsPerPlayerReputationNpcName"/>). By name, not by
-        /// <see cref="Character.isNightTrader"/>: vanilla sets that on the underground soldier
-        /// too, a story trader the party shares.
+        /// True for the morning traders when <see cref="SessionSettings.SharedTraderReputation"/> is off
+        /// (<see cref="DialogApplyPolicy.IsPerPlayerReputationNpcName"/>). When shared trader reputation
+        /// is on (default), every trader's standing is shared across the party and across all traders.
         /// </summary>
         public static bool IsPerPlayerReputationNpc(NPC npc)
-            => npc != null && DialogApplyPolicy.IsPerPlayerReputationNpcName(npc.name);
+            => npc != null && IsPerPlayerReputationNpcName(npc.name);
 
         public static bool IsPerPlayerReputationNpcName(string npcName)
-            => DialogApplyPolicy.IsPerPlayerReputationNpcName(npcName);
+            => !SessionSettings.SharedTraderReputation && DialogApplyPolicy.IsPerPlayerReputationNpcName(npcName);
+
+        internal static bool IsTraderNpcName(string npcName)
+        {
+            if (string.IsNullOrEmpty(npcName))
+                return false;
+            for (int i = 0; i < SharedTraderNpcNames.Length; i++)
+            {
+                if (string.Equals(npcName, SharedTraderNpcNames[i], System.StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+            return npcName.IndexOf("trader", System.StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        /// <summary>
+        /// When <see cref="SessionSettings.SharedTraderReputation"/> is on, mirrors a trader's
+        /// reputation across all known trader NPC states so every trader shares one party standing.
+        /// </summary>
+        internal static void MirrorSharedTraderReputation(string sourceNpcName, int reputation)
+        {
+            if (!SessionSettings.SharedTraderReputation || !IsTraderNpcName(sourceNpcName))
+                return;
+            Flags flags = Singleton<Flags>.Instance;
+            if (flags == null || flags.npcStates == null)
+                return;
+            for (int i = 0; i < flags.npcStates.Count; i++)
+            {
+                Flags.NPCState st = flags.npcStates[i];
+                if (st != null && IsTraderNpcName(st.name))
+                    st.reputation = reputation;
+            }
+            for (int i = 0; i < SharedTraderNpcNames.Length; i++)
+            {
+                string name = SharedTraderNpcNames[i];
+                if (flags.getNPCState(name) == null)
+                    flags.npcStates.Add(new Flags.NPCState { name = name, reputation = reputation, wantsToTalk = true });
+            }
+            RefreshAnyOpenTrade();
+        }
+
+        internal static void RefreshAnyOpenTrade()
+        {
+            var ui = Singleton<UI>.Instance;
+            DialogueWindow dw = ui != null ? ui.dialogueWindow : null;
+            if (dw == null || !dw.opened || dw.npc == null
+                || !TradeInventorySync.TradeOpenOn(dw.npc) || dw.npc.inventory == null)
+                return;
+            try { dw.npc.inventory.refreshReputation(); }
+            catch (System.Exception ex) { ModLog.Swallowed(ex); /* the window is closing */ }
+        }
 
         /// <summary>
         /// A trader's standing changed from outside (another player's trade, a refused one): the

@@ -79,13 +79,15 @@ namespace DWMPHorde.Networking.Steam
         private ulong _pendingLaunchLobby;
 
         private static readonly TimeSpan ClientConnectTimeout = TimeSpan.FromSeconds(20);
-        private static readonly TimeSpan HostLobbyGrace = TimeSpan.FromSeconds(4);
+        private static readonly TimeSpan HostLobbyGrace = TimeSpan.FromSeconds(12);
 
         // Connections the host has not yet accepted because the peer was not (yet)
         // visible in the lobby member list; member-list replication can lag after
         // JoinLobby. Re-checked in Poll(); rejected if still absent after the grace window.
         private struct PendingHostConnect { public HSteamNetConnection Conn; public DateTime Since; }
         private readonly Dictionary<ulong, PendingHostConnect> _pendingHostConnects = new Dictionary<ulong, PendingHostConnect>();
+        /// <summary>Steam IDs already seen in this host session's lobby (fast-accepts phase-3/link-loss reconnects).</summary>
+        private readonly HashSet<ulong> _knownLobbyPeers = new HashSet<ulong>();
 
         /// <summary>
         /// Steam IDs allowed to ConnectP2P during host-grant (roster survivors).
@@ -472,6 +474,7 @@ namespace DWMPHorde.Networking.Steam
             _reliableOutbox.Clear();
             _stalledSteamIds.Clear();
             _pendingHostConnects.Clear();
+            _knownLobbyPeers.Clear();
         }
     }
 }

@@ -22,7 +22,9 @@ namespace DWMPHorde.Networking
                 DoubleItemsEnabled = ModConfig.DoubleItemsEnabled == null || ModConfig.DoubleItemsEnabled.Value,
                 LootShare = (byte)ModConfig.GetLootShareMode(),
                 PartyMultiplier = CoopBalance.GetPartySize(this),
-                SoloHomeDream = ModConfig.SoloHomeDream == null || ModConfig.SoloHomeDream.Value
+                SoloHomeDream = ModConfig.SoloHomeDream == null || ModConfig.SoloHomeDream.Value,
+                SharedTraderReputation = ModConfig.SharedTraderReputation == null || ModConfig.SharedTraderReputation.Value,
+                SharedLivesEnabled = ModConfig.SharedLivesEnabled == null || ModConfig.SharedLivesEnabled.Value
             };
         }
 
@@ -82,7 +84,9 @@ namespace DWMPHorde.Networking
                 && cur.LootShare == last.LootShare
                 && cur.DoubleItemsEnabled == last.DoubleItemsEnabled
                 && cur.PartyMultiplier == last.PartyMultiplier
-                && cur.SoloHomeDream == last.SoloHomeDream)
+                && cur.SoloHomeDream == last.SoloHomeDream
+                && cur.SharedTraderReputation == last.SharedTraderReputation
+                && cur.SharedLivesEnabled == last.SharedLivesEnabled)
                 return;
             BroadcastSessionSettings();
         }
@@ -101,7 +105,8 @@ namespace DWMPHorde.Networking
                 return;
             }
             SessionSettings.ApplyFromHost(msg.FriendlyFireEnabled, (LootShareMode)msg.LootShare,
-                msg.DoubleItemsEnabled, msg.PartyMultiplier, msg.SoloHomeDream);
+                msg.DoubleItemsEnabled, msg.PartyMultiplier, msg.SoloHomeDream,
+                msg.SharedTraderReputation, msg.SharedLivesEnabled);
             GameProfile profile = Core.currentProfile;
             if (InstalledGame.IsNightmare && !GameScreen.AtTitle && !Core.loadingGame
                 && profile?.chapter == msg.NightmareChapter && msg.NightmareOptions.IsValid

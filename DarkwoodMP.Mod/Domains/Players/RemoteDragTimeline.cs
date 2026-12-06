@@ -33,6 +33,7 @@ namespace DWMPHorde.Networking
             public Item Item;
             public Transform Tf;
             public Rigidbody Rb;
+            public Collider Col;
             public string Name;
             public int Sender;
             public readonly Sample[] S = new Sample[Capacity];
@@ -154,6 +155,7 @@ namespace DWMPHorde.Networking
                     Item = item,
                     Tf = item.transform,
                     Rb = item.GetComponent<Rigidbody>(),
+                    Col = item.GetComponent<Collider>(),
                     Name = item.gameObject.name,
                     Sender = msg.ClaimedByPlayerId,
                     StartedLocal = local
@@ -526,6 +528,40 @@ namespace DWMPHorde.Networking
             ModRuntime.LegacyInfo(
                 $"[DragTimeline] end {tr.Name} p{tr.Sender} samples={tr.Samples} late={tr.Late}"
                 + $" {(LocalNow() - tr.StartedLocal):F1}s{(localHold ? " (local hold)" : "")}");
+        }
+
+        /// <summary>
+        /// True when <paramref name="pos"/> is within <paramref name="pad"/> game units (XZ) of any
+        /// remote-dragged body's collider bounds. Used to avoid echoing local kinematic-bump motion
+        /// back to the dragger while the dragger's own PhysicsState stream owns pushed neighbours.
+        /// </summary>
+        internal static bool IsNearRemoteDrag(Vector3 pos, float pad)
+        {
+            if (_tracks.Count == 0)
+                return false;
+            foreach (Track tr in _tracks.Values)
+            {
+                if (tr.Tf == null)
+                    continue;
+                Vector3 center;
+                float radius;
+                if (tr.Col != null)
+                {
+                    Bounds b = tr.Col.bounds;
+                    center = b.center;
+                    radius = Mathf.Max(b.extents.x, b.extents.z) + pad;
+                }
+                else
+                {
+                    center = tr.Tf.position;
+                    radius = 45f + pad;
+                }
+                float dx = pos.x - center.x;
+                float dz = pos.z - center.z;
+                if (dx * dx + dz * dz <= radius * radius)
+                    return true;
+            }
+            return false;
         }
 
         private static bool OtherTrackNamed(Track tr)

@@ -205,8 +205,8 @@ namespace DWMPHorde.Sync
             {
                 if (n == null || string.IsNullOrEmpty(n.name))
                     continue;
-                // The morning traders keep a standing per player (ReputationSyncUtil); their death is shared.
-                bool own = DialogApplyPolicy.IsPerPlayerReputationNpcName(n.name);
+                // The morning traders keep a standing per player when SharedTraderReputation is off; their death is shared.
+                bool own = Patches.ReputationSyncUtil.IsPerPlayerReputationNpcName(n.name);
                 // A state is made when its NPC first loads on that machine; an untouched one (alive,
                 // no standing) reads the same as none, as with flags. Only the host had been to
                 // the village: "chickenLady: host=dead=0|rep=0 client=<none>".

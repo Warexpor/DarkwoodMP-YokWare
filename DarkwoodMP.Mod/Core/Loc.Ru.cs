@@ -114,6 +114,8 @@ namespace DWMPHorde
             { "Other players' steps", "Шаги других игроков" },
             { "Friendly fire", "Огонь по своим" },
             { "Extra loot", "Больше добычи" },
+            { "Shared reputation", "Общая репутация" },
+            { "Shared lives", "Общие жизни" },
             { "Night monsters", "Ночные твари" },
             { "Scale night by party", "Ночные твари от группы" },
             { "Night monsters per player", "Ночные твари на игрока" },

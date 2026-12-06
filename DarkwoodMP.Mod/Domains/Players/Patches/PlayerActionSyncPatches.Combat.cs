@@ -186,6 +186,17 @@ namespace DWMPHorde.Patches
                     if (ModRuntime.VerboseLogging)
                         ModRuntime.LegacyInfo($"[ThrowableSync] wore {capture.ItemType} on throw: {capture.PreDurability:F0} → {recDurability:F0} (throw skipped its drain)");
                 }
+                // Non-repairable thrown weapons (such as knives) break when wear reaches 0:
+                // do not mark them recoverable or leave a zero-durability copy in the slot.
+                InvItemClass postDrain = thrownInv.slots[0].invItem;
+                if (!thrownItem.baseClass.repairable && (InvItemClass.isNull(postDrain) || recDurability <= 0f))
+                {
+                    recoverable = false;
+                    recDurability = 0f;
+                    recUpgrades = null;
+                    if (!InvItemClass.isNull(postDrain))
+                        postDrain.removeAmount(1);
+                }
             }
             uint throwId = NightmareThrowableLandingPatch.TrackNew(capture.HeldItem, ModRuntime.Network.LocalPlayerId,
                 ModRuntime.Network.Role == NetworkRole.Client, recoverable);

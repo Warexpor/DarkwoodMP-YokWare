@@ -238,6 +238,7 @@ namespace DWMPHorde.Patches
             if (standing != null && (authoritativeRepDelta != 0 || authoritativeRepDelta != msg.RepDelta))
             {
                 standing.reputation += authoritativeRepDelta;
+                ReputationSyncUtil.MirrorSharedTraderReputation(msg.NpcName, standing.reputation);
                 // Everyone, the trading client too: its own number was a guess from its copy.
                 NpcAttackedIdSync.BroadcastFromHost(msg.NpcName, standing.reputation, standing.attackedID,
                     hasDead: true, dead: standing.dead, deadId: standing.deadID);

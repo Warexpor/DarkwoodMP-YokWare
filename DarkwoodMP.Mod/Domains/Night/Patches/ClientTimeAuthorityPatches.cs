@@ -187,14 +187,17 @@ namespace DWMPHorde.Patches
                 __instance.refreshTime();
             }
             var net = ModRuntime.Network;
-            // A morning held all day by a player who never walks out ends before the dusk:
-            // the trader and the morning look must not reach into the night.
+            // End the morning once every living player has left the hideout (catches cases where
+            // the last player outside never fired AfterNightEndRequest), and before dusk either way.
             if (net != null && net.Role == NetworkRole.Host && __instance.isAfterNight
-                && MorningHideoutHold.ClockReleased && __instance.CurrentTime >= __instance.nightTime - 60f)
+                && MorningHideoutHold.ClockReleased)
             {
-                MorningHideoutHold.Reset();
-                __instance.endAfterNight();
-                net.SendTimeSyncTo(-1);
+                if (!MorningHideoutHold.SomeoneStillInside() || __instance.CurrentTime >= __instance.nightTime - 60f)
+                {
+                    MorningHideoutHold.Reset();
+                    __instance.endAfterNight();
+                    net.SendTimeSyncTo(-1);
+                }
             }
             if (net != null && net.Role == NetworkRole.Host)
                 DeathStateTracker.HostCheckClockLeftNight(__instance);

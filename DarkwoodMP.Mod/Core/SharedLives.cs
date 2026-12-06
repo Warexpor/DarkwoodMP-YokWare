@@ -31,7 +31,7 @@ namespace DWMPHorde
         {
             get
             {
-                if (!_hasPool)
+                if (!_hasPool || !SessionSettings.SharedLivesEnabled)
                     return false;
                 var net = ModRuntime.Network;
                 return net != null && net.IsConnected;
@@ -69,12 +69,23 @@ namespace DWMPHorde
                 return;
             if (net.Role == NetworkRole.Client)
             {
-                if (_hasPool)
+                if (_hasPool && SessionSettings.SharedLivesEnabled)
                     MirrorLocal();
                 return;
             }
             if (net.Role != NetworkRole.Host)
                 return;
+            if (!SessionSettings.SharedLivesEnabled)
+            {
+                if (_hasPool)
+                {
+                    _hasPool = false;
+                    net.Broadcast(NetMessageType.SharedLivesState,
+                        w => new SharedLivesStateMessage { Pool = _pool, Active = false, BaseLives = _baseLives, ScaledPartyCount = _scaledPartyCount }.Serialize(w),
+                        DeliveryMethod.ReliableOrdered);
+                }
+                return;
+            }
             if (!_hasPool)
             {
                 Player player = Player.Instance;
@@ -91,6 +102,9 @@ namespace DWMPHorde
                 Broadcast();
                 return;
             }
+            // If promoted to host mid-session, ensure scale state is loaded before scaling.
+            if (_baseLives <= 0 || _scaledPartyCount <= 0)
+                LoadScaleState();
             int currentParty = Mathf.Max(1, CoopBalance.GetPartySize(net));
             if (currentParty > _scaledPartyCount && TryScaleForParty(currentParty))
             {
@@ -102,30 +116,48 @@ namespace DWMPHorde
             MirrorLocal();
         }
 
+        private static int ExpectedStartingLivesForDifficulty()
+        {
+            GameProfile profile = Core.currentProfile;
+            if (profile == null)
+                return 0;
+            int difficulty = (int)profile.difficulty;
+            if (difficulty == PermadeathPolicy.Nightmare)
+                return 1;
+            if (difficulty == PermadeathPolicy.Hard)
+                return InstalledGame.IsNightmare ? 5 : 4;
+            return InstalledGame.IsNightmare && difficulty > PermadeathPolicy.Hard ? 1 : 0;
+        }
+
         private static void LoadScaleState()
         {
+            int expectedBase = ExpectedStartingLivesForDifficulty();
             GameProfile profile = Core.currentProfile;
             if (profile == null || profile.id < 1 || profile.id > 5)
             {
-                _baseLives = Mathf.Max(1, _pool);
-                _scaledPartyCount = 1;
+                _baseLives = expectedBase > 0 ? Mathf.Min(Mathf.Max(1, _pool), expectedBase) : Mathf.Max(1, _pool);
+                _scaledPartyCount = _baseLives > 0 ? Mathf.Max(1, Mathf.CeilToInt((float)_pool / _baseLives)) : 1;
                 return;
             }
             CoopWorldCopyMeta meta = CoopWorldCopyMeta.TryLoad(profile.id);
             if (meta != null && meta.SharedLivesPartyCount > 0)
             {
-                _baseLives = meta.SharedLivesBase > 0 ? meta.SharedLivesBase : Mathf.Max(1, _pool / meta.SharedLivesPartyCount);
+                int metaBase = meta.SharedLivesBase > 0 ? meta.SharedLivesBase : Mathf.Max(1, _pool / meta.SharedLivesPartyCount);
+                _baseLives = expectedBase > 0 ? Mathf.Min(metaBase, expectedBase) : metaBase;
                 _scaledPartyCount = meta.SharedLivesPartyCount;
                 return;
             }
             if (meta != null && meta.SharedLivesDoubled)
             {
-                _baseLives = Mathf.Max(1, _pool / 2);
+                int inferredBase = Mathf.Max(1, _pool / 2);
+                _baseLives = expectedBase > 0 ? Mathf.Min(inferredBase, expectedBase) : inferredBase;
                 _scaledPartyCount = 2;
                 return;
             }
-            _baseLives = Mathf.Max(1, _pool);
-            _scaledPartyCount = 1;
+            // No sidecar metadata (e.g. copied save or post-migration): cap the inferred 1-player
+            // base to the difficulty's starting lives so an already-scaled pool never re-multiplies.
+            _baseLives = expectedBase > 0 ? Mathf.Min(Mathf.Max(1, _pool), expectedBase) : Mathf.Max(1, _pool);
+            _scaledPartyCount = _baseLives > 0 ? Mathf.Max(1, Mathf.CeilToInt((float)_pool / _baseLives)) : 1;
             SaveScaleState(profile.id);
         }
 
@@ -209,7 +241,15 @@ namespace DWMPHorde
             if (net.CurrentReceivePlayerId != hostId)
                 return;
             _pool = Mathf.Max(0, msg.Pool);
-            _hasPool = msg.Active;
+            _hasPool = msg.Active && SessionSettings.SharedLivesEnabled;
+            if (msg.BaseLives > 0 && msg.ScaledPartyCount > 0)
+            {
+                _baseLives = msg.BaseLives;
+                _scaledPartyCount = msg.ScaledPartyCount;
+                GameProfile profile = Core.currentProfile;
+                if (profile != null && profile.id >= 1 && profile.id <= 5)
+                    SaveScaleState(profile.id);
+            }
             if (_hasPool)
                 MirrorLocal();
         }
@@ -237,20 +277,32 @@ namespace DWMPHorde
         internal static void SendTo(int playerId)
         {
             var net = ModRuntime.Network;
-            if (net == null || net.Role != NetworkRole.Host || !HasPool)
+            if (net == null || net.Role != NetworkRole.Host || !HasPool || !SessionSettings.SharedLivesEnabled)
                 return;
             net.SendToPlayer(playerId, NetMessageType.SharedLivesState,
-                w => new SharedLivesStateMessage { Pool = _pool, Active = true }.Serialize(w),
+                w => new SharedLivesStateMessage
+                {
+                    Pool = _pool,
+                    Active = true,
+                    BaseLives = _baseLives,
+                    ScaledPartyCount = _scaledPartyCount
+                }.Serialize(w),
                 DeliveryMethod.ReliableOrdered);
         }
 
         private static void Broadcast()
         {
             var net = ModRuntime.Network;
-            if (net == null || net.Role != NetworkRole.Host || !HasPool)
+            if (net == null || net.Role != NetworkRole.Host || !HasPool || !SessionSettings.SharedLivesEnabled)
                 return;
             net.Broadcast(NetMessageType.SharedLivesState,
-                w => new SharedLivesStateMessage { Pool = _pool, Active = true }.Serialize(w),
+                w => new SharedLivesStateMessage
+                {
+                    Pool = _pool,
+                    Active = true,
+                    BaseLives = _baseLives,
+                    ScaledPartyCount = _scaledPartyCount
+                }.Serialize(w),
                 DeliveryMethod.ReliableOrdered);
         }
     }

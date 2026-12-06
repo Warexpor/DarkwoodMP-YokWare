@@ -46,6 +46,10 @@ namespace DWMPHorde.Config
         public static ModSetting<string> NamedNpcAllowlist { get; private set; }
         /// <summary>Host: every player plays the home dream alone (see <see cref="Sync.SeparateDream"/>).</summary>
         public static ModSetting<bool> SoloHomeDream { get; private set; }
+        /// <summary>Host: share trader reputation across all traders and players (including morning survival/death).</summary>
+        public static ModSetting<bool> SharedTraderReputation { get; private set; }
+        /// <summary>Host: share one party life pool on Hard/Nightmare (off = per-player lives).</summary>
+        public static ModSetting<bool> SharedLivesEnabled { get; private set; }
         public static ModSetting<bool> VerboseLogging { get; private set; }
         /// <summary>Transition-only light sync logs (flare/flash on/off, join bulk). Not 30 Hz spam.</summary>
         public static ModSetting<bool> VerboseLightSync { get; private set; }
@@ -320,6 +324,10 @@ namespace DWMPHorde.Config
                 "Comma-separated character short names scaled in dreams only (not night hideout trash).");
             SoloHomeDream = config.Bind("Gameplay", "SoloHomeDream", true,
                 "Host: the home dream (the flat, dream_home) is played alone. Everyone goes in together and wakes by their own way out, but each player has their own copy of the flat and does not see the others there. Off: the party plays it together like the other dreams.");
+            SharedTraderReputation = config.Bind("Gameplay", "SharedTraderReputation", true,
+                "Host: trader reputation is shared across all traders and all players. Surviving the night adds each surviving player's morning batch to the shared pool (in any hideout), and night deaths deduct from it too. Off: morning traders keep per-player standing. Also in Host settings.");
+            SharedLivesEnabled = config.Bind("Gameplay", "SharedLivesEnabled", true,
+                "Host: Hard and Nightmare runs use one shared party life pool scaled by party size. Off: each player keeps their own personal batch of lives. Also in Host settings.");
             MaxPeerDamage = config.Bind("Gameplay", "MaxPeerDamage", 200,
                 "Host clamps peer-reported attack/FF damage to this max per hit (anti-grief). A per-peer budget (250 hits/s, burst 500; 4500 damage/s, burst 9000) caps sustained spam while a flamethrower on a pack or shotgun pellets still apply in full.");
             NightMonsterMultiplier = config.Bind("Gameplay", "NightMonsterMultiplier", 1f,
@@ -349,9 +357,9 @@ namespace DWMPHorde.Config
             VoiceGain = config.Bind("Voice", "VoiceGain", 1.4f,
                 "Gain applied to received voice.");
             // Game units, like every other range here (a body is about 40 across).
-            VoiceFullVolumeDistance = config.Bind("Voice", "VoiceFullVolumeDistance", 300f,
+            VoiceFullVolumeDistance = config.Bind("Voice", "VoiceFullVolumeDistance", 450f,
                 "Distance (game units) within which a shout is at full volume (quieter speech a shorter way).");
-            VoiceMaxDistance = config.Bind("Voice", "VoiceMaxDistance", 1300f,
+            VoiceMaxDistance = config.Bind("Voice", "VoiceMaxDistance", 2000f,
                 "Distance (game units) a shout carries before it is silent. Normal speech carries about three quarters of it, a whisper about a third, muffled through walls.");
             // The voice range was doubled: a file still holding the old defaults takes the new
             // ones, once (an exact 650 set by hand afterwards stays).
@@ -360,10 +368,20 @@ namespace DWMPHorde.Config
             if (!voiceRangeDoubled.Value)
             {
                 if (VoiceFullVolumeDistance.Value == 150f)
-                    VoiceFullVolumeDistance.Value = 300f;
+                    VoiceFullVolumeDistance.Value = 450f;
                 if (VoiceMaxDistance.Value == 650f)
-                    VoiceMaxDistance.Value = 1300f;
+                    VoiceMaxDistance.Value = 2000f;
                 voiceRangeDoubled.Value = true;
+            }
+            var voiceRangeExtended = config.Bind("Voice", "VoiceRangeExtended", false,
+                "Set by the mod once old voice range defaults (300 / 1300) were moved to the extended ones (450 / 2000). Leave as is.");
+            if (!voiceRangeExtended.Value)
+            {
+                if (VoiceFullVolumeDistance.Value == 150f || VoiceFullVolumeDistance.Value == 300f)
+                    VoiceFullVolumeDistance.Value = 450f;
+                if (VoiceMaxDistance.Value == 650f || VoiceMaxDistance.Value == 1300f)
+                    VoiceMaxDistance.Value = 2000f;
+                voiceRangeExtended.Value = true;
             }
             WalkieItemName = config.Bind("Voice", "WalkieItemName", "walkie_talkie",
                 "InvItem type for walkie radio (hold + VoiceRadioTalkKey to TX; switched on and charged, it receives anywhere it is carried).");

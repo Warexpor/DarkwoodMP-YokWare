@@ -13,6 +13,8 @@ namespace DWMPHorde.Networking
         private float _physicsSendTimer;
         internal int PhysicsRecvLogCounter;
         private const float PhysicsSendInterval = 0.1f;
+        /// <summary>Faster free-body stream while dragging so bodies shoved by the dragged item stay smooth.</summary>
+        private const float DragPhysicsSendInterval = 0.05f;
 
         private float _timeSyncTimer;
         /// <summary>
