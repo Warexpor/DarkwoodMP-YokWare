@@ -20,6 +20,8 @@ namespace DWMPHorde
     {
         private static int _pool; // reset-in: Reset
         private static bool _hasPool; // reset-in: Reset
+        private static int _scaledPartyCount; // reset-in: Reset
+        private static int _baseLives; // reset-in: Reset
 
         internal static int Pool => _pool;
         internal static bool HasPool => _hasPool;
@@ -41,6 +43,8 @@ namespace DWMPHorde
         {
             _pool = 0;
             _hasPool = false;
+            _scaledPartyCount = 0;
+            _baseLives = 0;
             _lifeUseAt.Clear();
         }
 
@@ -76,36 +80,80 @@ namespace DWMPHorde
                 Player player = Player.Instance;
                 if (player == null || Core.loadingGame || !Core.worldGenFinished() || !PoolAppliesHere())
                     return;
-                int baseLives = Mathf.Max(0, player.lifes);
-                bool doubled = TryDoubleOnceForCampaign(ref baseLives);
-                _pool = baseLives;
+                _pool = Mathf.Max(0, player.lifes);
                 _hasPool = true;
+                LoadScaleState();
+                int party = Mathf.Max(1, CoopBalance.GetPartySize(net));
+                bool scaled = TryScaleForParty(party);
                 MirrorLocal();
-                ModLog.Event(LogCat.Death, "Shared lives pool starts at " + _pool + (doubled ? " (doubled for co-op)" : ""));
+                ModLog.Event(LogCat.Death, "Shared lives pool starts at " + _pool
+                    + (scaled ? " (scaled for " + _scaledPartyCount + " players)" : ""));
+                Broadcast();
+                return;
+            }
+            int currentParty = Mathf.Max(1, CoopBalance.GetPartySize(net));
+            if (currentParty > _scaledPartyCount && TryScaleForParty(currentParty))
+            {
+                MirrorLocal();
+                ModLog.Event(LogCat.Death, "Shared lives pool scaled to " + _pool + " for " + _scaledPartyCount + " players");
                 Broadcast();
                 return;
             }
             MirrorLocal();
         }
 
-        /// <summary>
-        /// Limited-lives campaigns double their starting pool once for co-op, persisted on the
-        /// campaign's sidecar meta so reloading never doubles it a second time.
-        /// </summary>
-        private static bool TryDoubleOnceForCampaign(ref int lives)
+        private static void LoadScaleState()
         {
             GameProfile profile = Core.currentProfile;
-            if (profile == null || profile.id < 1 || profile.id > 5 || lives <= 0)
-                return false;
+            if (profile == null || profile.id < 1 || profile.id > 5)
+            {
+                _baseLives = Mathf.Max(1, _pool);
+                _scaledPartyCount = 1;
+                return;
+            }
             CoopWorldCopyMeta meta = CoopWorldCopyMeta.TryLoad(profile.id);
+            if (meta != null && meta.SharedLivesPartyCount > 0)
+            {
+                _baseLives = meta.SharedLivesBase > 0 ? meta.SharedLivesBase : Mathf.Max(1, _pool / meta.SharedLivesPartyCount);
+                _scaledPartyCount = meta.SharedLivesPartyCount;
+                return;
+            }
             if (meta != null && meta.SharedLivesDoubled)
+            {
+                _baseLives = Mathf.Max(1, _pool / 2);
+                _scaledPartyCount = 2;
+                return;
+            }
+            _baseLives = Mathf.Max(1, _pool);
+            _scaledPartyCount = 1;
+            SaveScaleState(profile.id);
+        }
+
+        /// <summary>
+        /// Grants each newly reached party member their share of starting lives (2p = 2x, 3p = 3x, ...),
+        /// persisted on the campaign sidecar so reconnects and reloads never grant extra lives.
+        /// </summary>
+        private static bool TryScaleForParty(int partySize)
+        {
+            if (partySize <= _scaledPartyCount || _baseLives <= 0 || _pool <= 0)
                 return false;
-            lives *= 2;
-            if (meta == null)
-                meta = new CoopWorldCopyMeta { IsCoopCopy = false, OwnCampaign = true };
-            meta.SharedLivesDoubled = true;
-            CoopWorldCopyMeta.Write(profile.id, meta);
+            int extraPlayers = partySize - _scaledPartyCount;
+            _pool += extraPlayers * _baseLives;
+            _scaledPartyCount = partySize;
+            GameProfile profile = Core.currentProfile;
+            if (profile != null && profile.id >= 1 && profile.id <= 5)
+                SaveScaleState(profile.id);
             return true;
+        }
+
+        private static void SaveScaleState(int profileId)
+        {
+            CoopWorldCopyMeta meta = CoopWorldCopyMeta.TryLoad(profileId)
+                ?? new CoopWorldCopyMeta { IsCoopCopy = false, OwnCampaign = true };
+            meta.SharedLivesBase = _baseLives;
+            meta.SharedLivesPartyCount = _scaledPartyCount;
+            meta.SharedLivesDoubled = _scaledPartyCount >= 2;
+            CoopWorldCopyMeta.Write(profileId, meta);
         }
 
         /// <summary>Host: set the pool outright (new campaign, test pilot). Broadcasts.</summary>
