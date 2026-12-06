@@ -620,6 +620,7 @@ namespace DWMPHorde.Networking
                     Sync.InvItemUpgradeWire.Apply(created, entry.Upgrades);
                     InvItemTransferApply.ApplyMountedLightCharge(created, entry.MountedLightCharge);
                     InvItemTransferApply.ApplyExtras(created, entry.NightmareExtras);
+                    created.refresh();
                 }
             }
 
