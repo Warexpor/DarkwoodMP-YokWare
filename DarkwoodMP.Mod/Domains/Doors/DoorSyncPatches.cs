@@ -259,7 +259,8 @@ namespace DWMPHorde.Sync
                 IsOn = true,
                 Fuel = __instance.fuel,
                 LowPower = __instance.lowPower,
-                ItemType = itemType
+                ItemType = itemType,
+                Switched = ItemSwitchMeScopePatch.Active
             });
             ModRuntime.LegacyInfo($"[GeneratorSync] send turnOn at {key} type={itemType}");
         }
@@ -293,7 +294,8 @@ namespace DWMPHorde.Sync
                 IsOn = false,
                 Fuel = __instance.fuel,
                 LowPower = false,
-                ItemType = itemType
+                ItemType = itemType,
+                Switched = ItemSwitchMeScopePatch.Active
             });
             ModRuntime.LegacyInfo($"[GeneratorSync] send turnOff at {key} type={itemType}");
         }

@@ -3,8 +3,12 @@
 ## Versioning
 
 The current product line is `0.9.x`. The product version is
-**0.9.34-RO**. The current Horde wire protocol is **91**. Every install in a session
+**0.9.35-RO**. The current Horde wire protocol is **92**. Every install in a session
 needs the same DLL; the protocol is checked on join.
+
+## 0.9.35-RO — Generator switch click SFX sync
+
+- **Synced generator switch click sound (`light_switch`) to remote peers:** `ItemSounds.playSwitch()` is replay-owned so it is not forwarded by the generic audio stream, and `LightStateMessage` already carried a `Switched` flag for lamps, but `GeneratorState` did not — so remote players only heard the generator motor start/stop and missed the hand-toggle click. Added `Switched` to `GeneratorState` (protocol 92), stamped from `ItemSwitchMeScopePatch.Active` on manual `Generator.turnOn`/`turnOff` (not on fuel-empty `powerDown`, late-join bulk, or pending flushes), and replayed `ItemSounds.playSwitch()` in `ApplyGeneratorState` when the generator's state actually changes.
 
 ## 0.9.34-RO — Oven UI scaling & concurrent level-ups, Red Chomper corpse UI & faster silent-link reconnect
 

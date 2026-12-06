@@ -189,6 +189,8 @@ namespace DWMPHorde.Sync
         /// (turnOn/off, late-join, host pour). Always on the wire (same-DLL dual deploy).
         /// </summary>
         public float FuelDelta;
+        /// <summary>Toggled by hand (Item.switchMe): vanilla played the switch click first.</summary>
+        public bool Switched;
 
         /// <summary>Serializes this generator state into a network writer.</summary>
         /// <param name="w">The network writer.</param>
@@ -197,6 +199,7 @@ namespace DWMPHorde.Sync
             w.Put(PosX); w.Put(PosY); w.Put(PosZ); w.Put(IsOn); w.Put(Fuel);
             w.Put(LowPower); w.Put(ItemType ?? "");
             w.Put(FuelDelta);
+            w.Put(Switched);
         }
         /// <summary>Deserializes a generator state from a network reader.</summary>
         /// <param name="r">The network reader.</param>
@@ -209,7 +212,8 @@ namespace DWMPHorde.Sync
             Fuel = r.GetFloat(),
             LowPower = r.GetBool(),
             ItemType = r.GetString(),
-            FuelDelta = r.GetFloat()
+            FuelDelta = r.GetFloat(),
+            Switched = r.GetBool()
         };
     }
 

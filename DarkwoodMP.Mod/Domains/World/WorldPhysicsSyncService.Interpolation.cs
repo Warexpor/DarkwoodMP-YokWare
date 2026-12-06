@@ -204,7 +204,7 @@ namespace DWMPHorde.Sync
         /// Uses Item.turnOn/turnOff when present so ItemSounds (start + loop / stop)
         /// match the local player path. Generator.turnOn alone does not start audio.
         /// </summary>
-        private static void ApplyGeneratorState(Generator gen, bool isOn, float fuel, bool lowPower = false)
+        private static void ApplyGeneratorState(Generator gen, bool isOn, float fuel, bool lowPower = false, bool switched = false)
         {
             // Fuel first: Generator.turnOn no-ops when fuel <= 0.
             gen.fuel = fuel;
@@ -214,6 +214,8 @@ namespace DWMPHorde.Sync
             {
                 Item item = gen.GetComponent<Item>();
                 ItemSounds snd = item != null ? item.GetComponent<ItemSounds>() : null;
+                if (switched && snd != null)
+                    snd.playSwitch();
                 // Item.turnOn / turnOff play the start + loop / stop sounds themselves when they
                 // go through. Playing them again here started a second loop: ItemSounds keeps
                 // only the newest, so turnOff stopped that one and the first ran on with the
