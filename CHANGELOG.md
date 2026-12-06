@@ -3,8 +3,17 @@
 ## Versioning
 
 The current product line is `0.9.x`. The product version is
-**0.9.32-RO**. The current Horde wire protocol is **91**. Every install in a session
+**0.9.33-RO**. The current Horde wire protocol is **91**. Every install in a session
 needs the same DLL; the protocol is checked on join.
+
+## 0.9.33-RO — Auto-reconnect on silent Steam links, stuck container UI & phantom proxy damage
+
+- **Auto-reconnect in-world when a Steam link goes silent:** `SteamRelay` previously configured SteamNetworkingSockets with a 90 s connected timeout, so a dead/blackholed SDR route froze the client on `"Host silent for 8s"` indefinitely until the player manually exited to the title screen and rejoined from scratch. Lowered `TimeoutConnected` to 25 s, added real-time SNS link diagnostics (`state/ping/qLoc/qRem/pendRel/pendUnrel`) to the 8 s stall log, and made `LinkLossReconnect.TickHostStallNotice` proactively start an in-world soft reconnect after 15 s of total silence so the client re-establishes the link without leaving the world.
+- **Fixed stuck container inventory panel in the middle of the screen:** when `HandleContainerStateSync` rebuilt an already-open container whose slot capacity grew, vanilla `Inventory.hide()` cleared `Player.openedItemInventory`/`openedItemInventory2` (and could schedule `Destroy` on an empty `removeWhenEmpty` bag) before `Inventory.show()` recreated the detached UI panel, leaving the panel orphaned in the middle of the screen so `Tab`/`Esc` could never close it. `HandleContainerStateSync` now preserves and restores the player's open-inventory references (and workbench/saw flags) around the rebuild and skips rebuilding empty removable bags; `ClientDespawn` also closes any open corpse `Inventory` before destroying the corpse `GameObject`.
+- **Blocked phantom damage to absent or cross-pad proxies:** `HostDamageAroundMePatch`, `HostShooterShootPatch`, `HostMeleeSensorPatch`, and `ProxyDamagePatch` now skip proxies that are absent (`!SpectatorModeController.IsPresent`) or on a different world/location pad (`NightmareWorldPad.ScopeOf`) before applying XZ-only distance checks or forwarding `DamagePlayer`, and `HostDamageAroundMePatch` skips dead/inactive/night-hidden creatures. `ProxyDamagePatch` now also logs attacker/flame source in `[ProxyDmg]`.
+- **Hardened "I'm stuck" recovery:** `StuckRecovery.GoHome` now also clears `immobilised`, `performingAction`, `jumping`, `weaponIsStuck`, `inBearTrap`, `Rigidbody.constraints`, and `UiInputLock` in addition to teleporting home, so a player frozen in place can always unstick themselves from the pause menu.
+- **Fixed workbench missing newly added items on first open for clients:** when a client sprinted up to the workbench and pressed interact before its remote proxy caught up on the host, `PrepareRemoteStorage`'s reach check returned `false` and `HandleContainerStateRequest` silently dropped the entire `ContainerStateSync` reply, leaving items missing until the client closed and re-entered the workbench. `HandleContainerStateRequest` now always replies with the read-only storage snapshot, `NightmareWorkbenchStorageOpenPatch` now requests storage sync in vanilla Darkwood as well as RN, and newly created synced items call `refresh()` immediately.
+- **Further stabilized oven (`LevelingMenu`) UI placement:** `LevelingMenuLayoutStabilizer` now captures `InventoryBackground`'s default scale in a `LevelingMenu.show` Prefix (before `OnEnable` / `PositionMe` mutates it), closes any already-open player inventory before opening the oven, and restores the captured scale before re-applying `PositionMe.init()` on the settle frame.
 
 ## 0.9.32-RO — Shared reputation & lives options, MelonLoader Manual Saves fix, VOIP & stability
 

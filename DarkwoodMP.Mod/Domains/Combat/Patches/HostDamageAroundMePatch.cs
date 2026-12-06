@@ -31,17 +31,21 @@ namespace DWMPHorde.Patches
                 return true;
             if (__instance == null || !__instance.damagesAroundMe)
                 return true;
+            if (!__instance.alive || !__instance.gameObject.activeInHierarchy || Sync.NightVillage.IsHidden(__instance.gameObject))
+                return false;
 
             float range = __instance.aroundMeDamageRange;
             if (range <= 0f)
                 return false;
 
             Transform attacker = __instance.transform;
+            string attackerScope = NightmareWorldPad.ScopeOf(attacker);
             int aroundDmg = __instance.aroundMeDamage;
 
             // Host body — same formula and shake/noise as vanilla.
             Player host = Player.Instance;
-            if (host != null && host.alive && host._transform != null)
+            if (host != null && host.alive && host._transform != null
+                && NightmareWorldPad.ScopeOf(host._transform) == attackerScope)
             {
                 float hostDist = Core.trueDistance(host._transform.position, attacker.position);
                 if (hostDist <= range)
@@ -70,7 +74,9 @@ namespace DWMPHorde.Patches
 
             foreach (var proxy in net.GetAllProxies())
             {
-                if (proxy == null)
+                if (proxy == null || !Spectator.SpectatorModeController.IsPresent(proxy))
+                    continue;
+                if (NightmareWorldPad.ScopeOf(proxy.transform) != attackerScope)
                     continue;
                 CharBase cb = proxy.CachedCharBase;
                 if (cb == null || !cb.alive)

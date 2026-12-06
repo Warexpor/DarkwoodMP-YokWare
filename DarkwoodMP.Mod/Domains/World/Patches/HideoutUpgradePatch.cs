@@ -330,6 +330,25 @@ namespace DWMPHorde.Patches
         private static bool _capturedBgScale; // process-scoped: prefab default captured once
         private static Vector3 _initialBgScale = Vector3.one; // process-scoped: prefab default captured once
 
+        internal static void BeforeShow(LevelingMenu menu)
+        {
+            if (menu != null && menu.InventoryBackground != null)
+            {
+                if (!_capturedBgScale)
+                {
+                    _initialBgScale = menu.InventoryBackground.localScale;
+                    _capturedBgScale = true;
+                }
+                else
+                {
+                    menu.InventoryBackground.localScale = _initialBgScale;
+                }
+            }
+            Player p = Player.Instance;
+            if (p != null && p.Inventory != null && p.Inventory.open)
+                p.closeInventory();
+        }
+
         internal static void BeforePositionInventory(LevelingMenu menu)
         {
             if (menu == null || menu.InventoryBackground == null)
@@ -362,7 +381,11 @@ namespace DWMPHorde.Patches
                 ReapplyPositionMe(p.Hotbar?.thisUI);
                 ReapplyPositionMe(p.Inventory?.thisUI);
                 if (menu.InventoryBackground != null)
+                {
+                    if (_capturedBgScale)
+                        menu.InventoryBackground.localScale = _initialBgScale;
                     ReapplyPositionMe(menu.InventoryBackground.gameObject);
+                }
             }, 1);
         }
 
@@ -380,6 +403,13 @@ namespace DWMPHorde.Patches
             if (pm != null)
                 pm.init();
         }
+    }
+
+    [HarmonyPatch(typeof(LevelingMenu), "show")]
+    public static class LevelingMenuShowLayoutPatch
+    {
+        private static void Prefix(LevelingMenu __instance)
+            => LevelingMenuLayoutStabilizer.BeforeShow(__instance);
     }
 
     [HarmonyPatch(typeof(LevelingMenu), "positionInventory")]

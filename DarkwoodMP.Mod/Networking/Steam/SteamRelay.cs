@@ -19,16 +19,15 @@ namespace DWMPHorde.Networking.Steam
             try
             {
                 SteamNetworkingUtils.InitRelayNetworkAccess();
-                // Friend DLL: send buffer 4MB, rate 256KB–4MB/s, timeout 90s. SNS has no bandwidth
-                // estimate: every connection sends at SendRateMin, the max only caps an estimate that
-                // never comes. SteamCoopTransport.SendRate moves each connection's rate from there.
+                // Send buffer 4MB, rate 256KB-4MB/s, connected timeout 25s (long enough for host
+                // save hitches, short enough that dead SDR routes do not hang for 90s).
                 SetGlobalInt((ESteamNetworkingConfigValue)9, 4194304);
                 SetGlobalInt((ESteamNetworkingConfigValue)10, 262144);
                 SetGlobalInt((ESteamNetworkingConfigValue)11, 4194304);
-                SetGlobalInt((ESteamNetworkingConfigValue)25, 90000);
+                SetGlobalInt((ESteamNetworkingConfigValue)25, 25000);
                 _warmed = true;
                 ModLog.Event(LogCat.Network,
-                    "Steam SNS relay warmed (send buf 4MB, rate 256KB-4MB/s, timeout 90s)");
+                    "Steam SNS relay warmed (send buf 4MB, rate 256KB-4MB/s, timeout 25s)");
             }
             catch (Exception ex)
             {

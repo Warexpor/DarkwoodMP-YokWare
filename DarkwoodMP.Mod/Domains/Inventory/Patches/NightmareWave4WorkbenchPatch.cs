@@ -136,8 +136,6 @@ namespace DWMPHorde.Patches
     [HarmonyPatch(typeof(Workbench), nameof(Workbench.open))]
     internal static class NightmareWorkbenchStorageOpenPatch
     {
-        private static bool Prepare() => InstalledGame.NightmareCoopEnabled;
-
         private static void Postfix(Workbench __instance)
         {
             Inventory inv = __instance.normalInventory;
@@ -148,7 +146,8 @@ namespace DWMPHorde.Patches
             var request = new ContainerStateRequestMessage
             {
                 PosX = pos.x, PosY = pos.y, PosZ = pos.z,
-                SaveId = WorldQueryHelper.ContainerSaveId(inv), WorkbenchStorage = true
+                SaveId = WorldQueryHelper.ContainerSaveId(inv),
+                WorkbenchStorage = InstalledGame.IsNightmare
             };
             net.Send(NetMessageType.ContainerStateRequest, request.Serialize, LiteNetLib.DeliveryMethod.ReliableOrdered);
         }

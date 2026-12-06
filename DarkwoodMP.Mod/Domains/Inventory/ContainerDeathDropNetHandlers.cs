@@ -109,8 +109,11 @@ namespace DWMPHorde.Networking
                 DenyFirstOpen(requester, msg.FirstOpenId);
                 return;
             }
-            if (msg.WorkbenchStorage && !NightmareWorkbenchSyncPatch.PrepareRemoteStorage(_net, requester, inv))
-                return;
+            // Run one-time RN workbench seeding/capacity expansion when the requester is in reach,
+            // but never drop the read-only ContainerStateSync snapshot if the proxy lagged a step
+            // behind on sprint-and-open (dropping it left newly added items missing until re-entry).
+            if (msg.WorkbenchStorage)
+                NightmareWorkbenchSyncPatch.PrepareRemoteStorage(_net, requester, inv);
             if (inv.invType == Inventory.InvType.itemInv || inv.invType == Inventory.InvType.deathDrop)
                 ContainerLootNetHandlers.FireRemoteContainerStoryTrigger(
                     _net, inv, EventTrigger.Type.onOpenContainer, "", false);

@@ -26,6 +26,8 @@ namespace DWMPHorde.Networking
         /// <summary>A dial still in flight when the window ends gets this long to finish (Steam's connect timeout is 20 s).</summary>
         private const float LinkLossDialGraceSec = 25f;
         private const float HostStallNoticeSec = 8f;
+        /// <summary>Client in-world silence past this triggers an automatic soft reconnect instead of hanging on a dead route.</summary>
+        private const float HostSilentReconnectSec = 15f;
 
         /// <summary>When the window ends (unscaled time); 0 = no reconnect running.</summary>
         private float _linkLossUntil;
@@ -340,7 +342,9 @@ namespace DWMPHorde.Networking
             if (!_hostStallShown && silent >= HostStallNoticeSec)
             {
                 _hostStallShown = true;
-                ModLog.Event(LogCat.Network, "Host silent for " + (int)silent + "s");
+                string diag = DescribeSteamClientStatus();
+                ModLog.Event(LogCat.Network, "Host silent for " + (int)silent + "s"
+                    + (string.IsNullOrEmpty(diag) ? "" : " (" + diag + ")"));
                 ShowLinkNotice("The host is not responding — waiting…");
             }
             else if (_hostStallShown && silent < 1f)
@@ -349,7 +353,24 @@ namespace DWMPHorde.Networking
                 ModLog.Event(LogCat.Network, "Host answering again");
                 ShowLinkNotice("Connection to the host is back");
             }
+            else if (_hostStallShown && silent >= HostSilentReconnectSec)
+            {
+                // Dead route / blackholed Steam SDR link: proactively soft-reconnect in-world
+                // rather than leaving the player frozen until the transport's full timeout.
+                TryBeginLinkLossReconnect("host silent " + (int)silent + "s", IsSteamSession ? null : _net?.FirstPeer);
+            }
         }
+
+        private string DescribeSteamClientStatus()
+        {
+            if (!IsSteamSession || _steam == null)
+                return null;
+            return DescribeSteamClientStatusInner();
+        }
+
+        [MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        private string DescribeSteamClientStatusInner()
+            => (_steam as SteamCoopTransport)?.DescribeClientLinkStatus();
 
         private static void ShowLinkNotice(string text)
         {
