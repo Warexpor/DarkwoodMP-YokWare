@@ -713,8 +713,8 @@ namespace DWMPHorde
         private static void BuildHostSettings(VmBuilder b)
         {
             b.Header("Host settings", 178f + 100f);
-            float z = 100f + 80f;
-            const float step = Vm.RowStep;
+            float z = 186f;
+            const float step = 34f;
             bool offline = Role == NetworkRole.Offline;
 
             b.Choice("Friendly fire", z, YesNo, () => ModConfig.FriendlyFireEnabled == null || ModConfig.FriendlyFireEnabled.Value ? 1 : 0,
@@ -725,7 +725,7 @@ namespace DWMPHorde
             b.Choice("Night monsters", z, NightMonsterChoices, NightMonsterIndex,
                 i => { if (ModConfig.NightMonsterMultiplier != null) ModConfig.NightMonsterMultiplier.Value = NightMonsterValues[i]; });
             z -= step;
-            b.Choice("Night monsters per player", z, YesNo, () => ModConfig.NightMonstersPerPlayer != null && ModConfig.NightMonstersPerPlayer.Value ? 1 : 0,
+            b.Choice("Scale night by party", z, YesNo, () => ModConfig.NightMonstersPerPlayer != null && ModConfig.NightMonstersPerPlayer.Value ? 1 : 0,
                 i => { if (ModConfig.NightMonstersPerPlayer != null) ModConfig.NightMonstersPerPlayer.Value = i == 1; });
             z -= step;
             b.Choice("Creatures hear voices", z, YesNo, () => ModConfig.VoiceAlertsEnemies == null || ModConfig.VoiceAlertsEnemies.Value ? 1 : 0,

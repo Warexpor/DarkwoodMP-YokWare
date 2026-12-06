@@ -490,6 +490,45 @@ namespace DWMPHorde.Patches
     }
 
     /// <summary>
+    /// Seeds UnityEngine.Random deterministically from the item's quantized world position
+    /// during Item.die() so host and client roll the exact same random break drops (e.g. a
+    /// chair/wardrobe dropping a table_leg) and offsets instead of diverging and denying claims.
+    /// </summary>
+    [HarmonyPatch(typeof(Item), "die")]
+    public static class ItemDieDeterministicRngPatch
+    {
+        private struct RngScope
+        {
+            public bool Saved;
+            public UnityEngine.Random.State Prev;
+        }
+
+        private static void Prefix(Item __instance, out RngScope __state)
+        {
+            __state = default;
+            if (__instance == null || !__instance.destructible)
+                return;
+            if (ModRuntime.Network == null || !ModRuntime.Network.IsConnected)
+                return;
+            Vector3 p = __instance.transform.position;
+            int qx = Mathf.RoundToInt(p.x / 5f);
+            int qz = Mathf.RoundToInt(p.z / 5f);
+            unchecked
+            {
+                int seed = (qx * 73856093) ^ (qz * 19349663) ^ 0x51A7F3;
+                __state = new RngScope { Saved = true, Prev = UnityEngine.Random.state };
+                UnityEngine.Random.InitState(seed);
+            }
+        }
+
+        private static void Finalizer(RngScope __state)
+        {
+            if (__state.Saved)
+                UnityEngine.Random.state = __state.Prev;
+        }
+    }
+
+    /// <summary>
     /// Host-authoritative sync for Reoccurring Nightmare's ChomperBride metal-door destruction
     /// in med_cottageTrailer_01, which calls bare Object.Destroy on Type.metal doors instead of
     /// destroyDoor(). Broadcasts BarricadeEvent(Destroyed) + WorldObjectRemoved so live peers

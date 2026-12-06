@@ -27,7 +27,7 @@ namespace DWMPHorde.Patches
         internal static void PrefixSnapshot(ref ContainerSnapshotState state)
         {
             state = default;
-            if (LanNetworkManager.IsApplyingRemoteState) return;
+            if (LanNetworkManager.IsApplyingRemoteState || NightmareWorkbenchCraftPatch.IsReplaying) return;
             if (ModRuntime.Network == null || !ModRuntime.Network.IsConnected) return;
 
             Player player = Player.Instance;

@@ -27,12 +27,33 @@ namespace DWMPHorde.Spectator
         private int _spectateTargetIndex = -1;
         private float _nextGridRefreshAt; // reset-in: spectate enter/exit (throttles instant WorldGrid refresh while following)
         private Vector3 _lastGridRefreshPos;
+        private string _lastGridRefreshName;
+        private string _spectatedOutsideLoc;
+        private string _spectatedPadSpawnRequested;
 
         public static SpectatorModeController Instance { get; private set; }
         public bool IsSpectating => _spectateTargetIndex >= 0;
         /// <summary>Position of the spectated target, used by Harmony culling patch.</summary>
         public Vector3? FollowTargetPosition => _followTarget != null ? (Vector3?)_followTarget.position : null;
         internal Transform FollowTarget => _followTarget;
+
+        /// <summary>WorldGrid name that the spectated target currently occupies ("World" or an outside location name).</summary>
+        internal string FollowTargetGridName
+        {
+            get
+            {
+                if (_followTarget == null)
+                    return "World";
+                var proxy = _followTarget.GetComponent<RemotePlayerProxy>();
+                if (proxy != null && ModRuntime.Network is LanNetworkManager net
+                    && net.RemoteOutsideLocation.TryGetValue(proxy.PlayerId, out string locName)
+                    && !string.IsNullOrEmpty(locName))
+                {
+                    return Core.getTrueLocationName(locName);
+                }
+                return "World";
+            }
+        }
 
         /// <summary>
         /// While spectating, the body is made invisible here only so this machine's game leaves it
@@ -285,32 +306,146 @@ namespace DWMPHorde.Spectator
         }
 
         /// <summary>
-        /// Keep WorldGrid loaded around the followed player while spectating. Vanilla already
-        /// refreshes every half second around the local body, redirected to the target by
-        /// SpectatorCullingPatch, but that pass is gradual: when the target covers ground fast
-        /// the camera outruns it. This forces an instant refresh, at most every 2 s and only
-        /// after the target moved a few hundred units, so following costs nothing standing still.
-        /// Outside locations (bunker, village) are a different grid the local player never
-        /// entered: those still need a transport, which this deliberately does not do.
+        /// Keep WorldGrid and outside-location pads loaded around the followed player while
+        /// spectating, including when the target is far across the map or in another grid
+        /// (outside location vs overworld).
         /// </summary>
         private void RefreshGridAtTarget()
         {
             if (_followTarget == null || Time.unscaledTime < _nextGridRefreshAt)
                 return;
             Vector3 at = _followTarget.position;
+            string targetGrid = FollowTargetGridName;
+            bool gridChanged = !string.Equals(targetGrid, _lastGridRefreshName, System.StringComparison.OrdinalIgnoreCase);
             Vector3 d = at - _lastGridRefreshPos;
-            if (d.x * d.x + d.z * d.z < 400f * 400f && _lastGridRefreshPos != Vector3.zero)
+            if (!gridChanged && d.x * d.x + d.z * d.z < 200f * 200f && _lastGridRefreshPos != Vector3.zero)
             {
-                _nextGridRefreshAt = Time.unscaledTime + 2f;
+                _nextGridRefreshAt = Time.unscaledTime + 0.5f;
                 return;
             }
-            _nextGridRefreshAt = Time.unscaledTime + 2f;
+            _nextGridRefreshAt = Time.unscaledTime + 0.5f;
             _lastGridRefreshPos = at;
+            _lastGridRefreshName = targetGrid;
+            EnsureTargetGridLoaded(at, targetGrid);
+        }
+
+        internal void EnsureTargetGridLoaded(Vector3 at, string targetGridName)
+        {
             try
             {
+                var ol = Singleton<OutsideLocations>.Instance;
                 var wg = Singleton<WorldGrid>.Instance;
-                if (wg != null)
+                if (wg == null)
+                    return;
+
+                bool isOutside = !string.IsNullOrEmpty(targetGridName)
+                    && !string.Equals(targetGridName, "World", System.StringComparison.OrdinalIgnoreCase);
+
+                if (isOutside && ol != null)
+                {
+                    Location loc = FindSpawnedLocation(ol, targetGridName);
+                    if (loc == null)
+                    {
+                        if (!ol.loading && !string.Equals(_spectatedPadSpawnRequested, targetGridName, System.StringComparison.OrdinalIgnoreCase))
+                        {
+                            _spectatedPadSpawnRequested = targetGridName;
+                            RemotePadSpawn.Spawn(ol, targetGridName);
+                        }
+                        return;
+                    }
+                    if (!string.Equals(_spectatedOutsideLoc, targetGridName, System.StringComparison.OrdinalIgnoreCase))
+                    {
+                        ReleaseSpectatedOutsideLocation();
+                        _spectatedOutsideLoc = targetGridName;
+                    }
+                    if (!loc.gameObject.activeSelf)
+                        loc.gameObject.SetActive(true);
+                }
+                else
+                {
+                    ReleaseSpectatedOutsideLocation();
+                }
+
+                WorldGrid.Grid grid = wg.getGrid(targetGridName);
+                if (grid == null || ReferenceEquals(grid, wg.currentGrid))
+                {
                     wg.refreshPosition(at, instant: true, force: true);
+                }
+                else
+                {
+                    RefreshSpecificGrid(grid, at, force: true);
+                }
+            }
+            catch (System.Exception ex) { ModLog.Swallowed(ex); }
+        }
+
+        internal static void RefreshSpecificGrid(WorldGrid.Grid grid, Vector3 pos, bool force)
+        {
+            if (grid == null || grid.nodes == null)
+                return;
+            float zoom = Singleton<Controller>.Instance != null ? Singleton<Controller>.Instance.cameraZoom : 1f;
+            if (zoom <= 0.01f) zoom = 1f;
+            float distX = (Screen.width + 500f * Core.ResolutionWidthModifier) / zoom;
+            float distY = (Screen.height + 500f * Core.ResolutionHeightModifier) / zoom;
+            var nodes = grid.nodes;
+            for (int i = 0; i < nodes.Count; i++)
+            {
+                var node = nodes[i];
+                if (node == null) continue;
+                Vector2 np = node.position;
+                if (Mathf.Abs(pos.x - np.x) <= distX && Mathf.Abs(pos.z - np.y) <= distY)
+                    node.enter(force);
+                else if (!DWMPHorde.Patches.SpectatorCullingPatch.KeepsNode(node))
+                    node.leave(force);
+            }
+        }
+
+        private static Location FindSpawnedLocation(OutsideLocations ol, string name)
+        {
+            if (ol == null || ol.spawnedLocations == null || string.IsNullOrEmpty(name))
+                return null;
+            if (ol.spawnedLocations.TryGetValue(name, out Location direct) && direct != null)
+                return direct;
+            string trueName = Core.getTrueLocationName(name);
+            foreach (var kv in ol.spawnedLocations)
+            {
+                if (kv.Value != null && string.Equals(Core.getTrueLocationName(kv.Key), trueName, System.StringComparison.OrdinalIgnoreCase))
+                    return kv.Value;
+            }
+            return null;
+        }
+
+        private void ReleaseSpectatedOutsideLocation()
+        {
+            if (string.IsNullOrEmpty(_spectatedOutsideLoc))
+                return;
+            string oldLoc = _spectatedOutsideLoc;
+            _spectatedOutsideLoc = null;
+            _spectatedPadSpawnRequested = null;
+            try
+            {
+                var ol = Singleton<OutsideLocations>.Instance;
+                bool localInOld = ol != null && ol.playerInOutsideLocation
+                    && string.Equals(Core.getTrueLocationName(ol.currentLocationName), Core.getTrueLocationName(oldLoc), System.StringComparison.OrdinalIgnoreCase);
+                if (localInOld)
+                    return;
+                // On host, keep the pad active if any remote player is still inside it.
+                if (ModRuntime.Network is LanNetworkManager net && net.Role == NetworkRole.Host)
+                {
+                    foreach (var kv in net.RemoteOutsideLocation)
+                    {
+                        if (!string.IsNullOrEmpty(kv.Value)
+                            && string.Equals(Core.getTrueLocationName(kv.Value), Core.getTrueLocationName(oldLoc), System.StringComparison.OrdinalIgnoreCase))
+                            return;
+                    }
+                }
+                var wg = Singleton<WorldGrid>.Instance;
+                var grid = wg != null ? wg.getGrid(oldLoc) : null;
+                if (grid != null && !ReferenceEquals(grid, wg.currentGrid))
+                    grid.leave();
+                Location loc = FindSpawnedLocation(ol, oldLoc);
+                if (loc != null && loc.gameObject.activeSelf)
+                    loc.gameObject.SetActive(false);
             }
             catch (System.Exception ex) { ModLog.Swallowed(ex); }
         }

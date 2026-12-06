@@ -24,15 +24,84 @@ namespace DWMPHorde.Audio
         /// <summary>The sounds a radio picks up around its talker (played through a radio's narrow band only).</summary>
         public const int WorldBitrate = 24000;
 
+        /// <summary>Input loudness tiers mapped from RMS dBFS (-45..-10 → 0..1).</summary>
+        public enum LoudnessTier
+        {
+            Silent = 0,
+            Whisper = 1,
+            Normal = 2,
+            Shout = 3
+        }
+
+        /// <summary>Above silence (~-43 dBFS): whispering starts here.</summary>
+        public const float WhisperMinLevel = 0.05f;
+        /// <summary>Above whisper (~-30 dBFS): normal speech starts here (and enemies begin to hear).</summary>
+        public const float NormalMinLevel = 0.42f;
+        /// <summary>Above normal (~-18 dBFS): shouting starts here.</summary>
+        public const float ShoutMinLevel = 0.78f;
+
         /// <summary>
-        /// 0 for silence, about 0.15 for a whisper, 0.65 for normal speech, 1 for shouting: the RMS
-        /// of the samples in dBFS, from -45 to -10.
+        /// 0 for silence, ~0.05..0.42 for a whisper, ~0.42..0.78 for normal speech, 0.78..1 for shouting:
+        /// the RMS of the samples in dBFS, from -45 to -10.
         /// </summary>
         public static float LevelOf(float[] samples, int count)
         {
             float db = DbOf(samples, count);
             float t = (db + 45f) / 35f;
             return t < 0f ? 0f : t > 1f ? 1f : t;
+        }
+
+        public static LoudnessTier ClassifyLoudness(float level)
+        {
+            if (level < WhisperMinLevel)
+                return LoudnessTier.Silent;
+            if (level < NormalMinLevel)
+                return LoudnessTier.Whisper;
+            if (level < ShoutMinLevel)
+                return LoudnessTier.Normal;
+            return LoudnessTier.Shout;
+        }
+
+        /// <summary>
+        /// Share of <c>VoiceMaxDistance</c> that a voice at <paramref name="level"/> (0..1) carries:
+        /// whisper stays tight (0.15..0.28), normal fills a clearing/hideout (0.28..0.68), shout carries full range (0.68..1.0).
+        /// </summary>
+        public static float RangeShareFor(float level)
+        {
+            if (level <= 0f)
+                return 0.15f;
+            if (level < NormalMinLevel)
+            {
+                float u = level / NormalMinLevel;
+                return 0.15f + (0.28f - 0.15f) * u;
+            }
+            if (level < ShoutMinLevel)
+            {
+                float u = (level - NormalMinLevel) / (ShoutMinLevel - NormalMinLevel);
+                return 0.28f + (0.68f - 0.28f) * u;
+            }
+            float s = (level - ShoutMinLevel) / (1f - ShoutMinLevel);
+            if (s > 1f) s = 1f;
+            return 0.68f + (1f - 0.68f) * s;
+        }
+
+        /// <summary>
+        /// Creature alert radius for a voice at <paramref name="level"/>: 0 for whispers, moderate for
+        /// normal speech, full <paramref name="shoutRange"/> for shouting.
+        /// </summary>
+        public static float EnemyAlertRangeFor(float level, float nearRange, float shoutRange)
+        {
+            if (level < NormalMinLevel)
+                return 0f;
+            float midRange = nearRange + (shoutRange - nearRange) * 0.45f;
+            if (level < ShoutMinLevel)
+            {
+                float u = (level - NormalMinLevel) / (ShoutMinLevel - NormalMinLevel);
+                return nearRange + (midRange - nearRange) * u;
+            }
+            float s = (level - ShoutMinLevel) / (1f - ShoutMinLevel);
+            if (s > 1f) s = 1f;
+            return midRange + (shoutRange - midRange) * s;
         }
 
         public static float DbOf(float[] samples, int count)

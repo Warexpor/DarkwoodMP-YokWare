@@ -25,6 +25,9 @@ namespace DWMPHorde.Networking
         {
             if (string.IsNullOrEmpty(msg.PrefabPath))
                 return;
+            // Host-only RN meat-scent marker: never spawn visible blood splatters on clients (even from older hosts).
+            if (msg.PrefabPath.IndexOf("meatmarker", System.StringComparison.OrdinalIgnoreCase) >= 0)
+                return;
             if (_net.Role == NetworkRole.Host && msg.PrefabPath == Patches.NightmareDailySpawnPatch.MushroomPath)
                 return;
             // On the title (connected, the world not downloaded yet) a spawn built the prefab into

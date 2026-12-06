@@ -572,7 +572,8 @@ namespace DWMPHorde.Networking
                 }
             }
 
-            Vector3 rot = c.transform.eulerAngles;
+            float yaw = ReadYaw2D(c.transform);
+            Vector3 rot = new Vector3(90f, yaw, 0f);
             byte healthPct = (byte)Mathf.Clamp((c.Health / Mathf.Max(c.maxHealth, 1f)) * 100f, 0, 100);
             // A still-positive pre-death pool can round to 0%. Keep 1% so the
             // client does not turn a downed enemy into a finished corpse.
@@ -781,6 +782,24 @@ namespace DWMPHorde.Networking
             _scanStart = 0;
             _cullCache.Clear();
             _nonNpcCache.Clear();
+        }
+
+        /// <summary>
+        /// Gimbal-lock-free 2D yaw for Darkwood's top-down characters (which sit at X=90 with
+        /// transform.up pointing along their XZ heading). Reading transform.eulerAngles.y at X=90
+        /// suffers Euler gimbal lock and can jump or flip.
+        /// </summary>
+        internal static float ReadYaw2D(Transform t)
+        {
+            if (t == null)
+                return 0f;
+            Vector3 up = t.up;
+            if (up.x * up.x + up.z * up.z > 0.0001f)
+            {
+                float deg = Mathf.Atan2(up.x, up.z) * Mathf.Rad2Deg;
+                return deg < 0f ? deg + 360f : deg;
+            }
+            return t.eulerAngles.y;
         }
 
         private static bool HasChanged(EntitySnapshotNet last, EntitySnapshotNet current)

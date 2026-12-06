@@ -38,7 +38,7 @@ namespace DWMPHorde.Networking
             for (int i = 0; i < feeders.Length; i++)
             {
                 Feeder f = feeders[i];
-                if (f == null || f.transform == null) continue;
+                if (f == null || f.transform == null || !f.isEnabled || !f.Active) continue;
                 if (!IsUnderOrNearLocation(f.transform, root, anchor, maxDistSqr))
                     continue;
                 Vector3 p = f.transform.position;
@@ -47,7 +47,7 @@ namespace DWMPHorde.Networking
                     PosX = p.x,
                     PosY = p.y,
                     PosZ = p.z,
-                    Active = f.Active
+                    Active = true
                 };
                 _net.SendBulkOrAll(NetMessageType.FeederState, w => msg.Serialize(w), targetPlayerId);
                 sent++;

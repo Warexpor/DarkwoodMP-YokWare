@@ -105,9 +105,7 @@ namespace DWMPHorde.Players
                 if (gap > 0f && gap < MaxIntervalSample)
                     _interval += (gap - _interval) * IntervalGain;
                 float beat = _s[_count - 1].T + _interval * step;
-                if (arrival <= beat)
-                    t = arrival;
-                else if (arrival - beat > ResyncLateness)
+                if (arrival - beat > ResyncLateness)
                 {
                     // A long silence (the sender paused, a stall): a new stream from here.
                     t = arrival;
@@ -116,10 +114,18 @@ namespace DWMPHorde.Players
                     _delay = -1f;
                 }
                 else
+                {
+                    // Gentle beat tracking in both directions: burst-delivered packets arriving in
+                    // the same poll frame keep their sender-cadence spacing instead of being
+                    // crushed 0.1 ms apart (which caused a lurch followed by a coast/hold stall).
                     t = beat + (arrival - beat) * DriftGain;
+                    float minT = _s[_count - 1].T + _interval * step * 0.5f;
+                    if (t < minT)
+                        t = minT;
+                }
                 if (_count > 0 && t <= _s[_count - 1].T)
                     t = _s[_count - 1].T + 1e-4f;
-                _jitter.Add(arrival - t);
+                _jitter.Add(Math.Max(0f, arrival - t));
             }
             _hasBeat = true;
             _lastSeq = seq;

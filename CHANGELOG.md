@@ -3,8 +3,22 @@
 ## Versioning
 
 The current product line is `0.9.x`. The product version is
-**0.9.29-RO**. The current Horde wire protocol is **90**. Every install in a session
+**0.9.30-RO**. The current Horde wire protocol is **90**. Every install in a session
 needs the same DLL; the protocol is checked on join.
+
+## 0.9.30-RO — Co-op balance, sync smoothness, spectator loading & VOIP tiers
+
+- **Hideout well is personal again:** drinking from a hideout healing well (`Feeder.activate`) previously broadcast `Active=false` to every peer and drained everyone's well at once, and late-join / pad resyncs pushed `Active=false` to drain joiners. Drinking is now per-player (repairs via `Constructible` and morning refills stay shared; Reoccurring Nightmare well ambushes still roll on the host without draining other players' wells).
+- **Limited lives scale with party size:** Hard / Nightmare / RN limited-lives campaigns now scale their shared lives pool with party size (2 players = 2x, 3 players = 3x, 4 players = 4x, and so on), granting each new player's share once per campaign (`SharedLivesBase` / `SharedLivesPartyCount` in `CoopWorldCopyMeta`) so reconnects and reloads never re-grant lives.
+- **Gentler night-monster party scaling + Host settings layout:** `NightMonstersPerPlayer` now keeps 1-2 players at 1x and adds +0.5x per extra player beyond 2 (3p = 1.5x, 4p = 2x), and `ScaledNightAmount` floors instead of ceiling so 1.5x keeps single spawns at 1 and turns a spawn of 2 into 3. Host settings rows were tightened and the toggle renamed to "Scale night by party" so all 12 rows fit cleanly above the Return bar.
+- **No more player-sync burst throttling:** when Steam SNS delivered 2-3 `PlayerState` packets in the same poll frame, `RemotePoseTimeline` crushed their beat timestamps 0.1 ms apart, causing a lurch followed by a coast/hold stall. Burst arrivals now keep sender cadence spacing and gentle symmetric drift tracking.
+- **Fixed wacky enemy turning on clients:** top-down characters sit at `euler.x = 90`, so reading and rewriting `transform.eulerAngles` hit Euler gimbal lock and injected non-zero roll (`euler.z`), causing sudden flips and double turns. Host yaw reads now use `Atan2(up.x, up.z)` and client pose writes construct `Quaternion.Euler(90f, rotY, 0f)` directly, with angular blend smoothing across late-packet holds.
+- **Spectating far players loads their location:** spectating across the map or across grids (overworld ↔ outside location) now refreshes more responsively, spawns/activates the target's outside-location pad if needed, refreshes the target's actual `WorldGrid.Grid` instead of only `currentGrid`, and cleans up cleanly on exit.
+- **VOIP whisper / normal / shout tiers:** input loudness now drives distinct whisper (tight carry, unheard by creatures), normal (hideout/clearing carry, moderate creature hearing), and shout (full carry, wide creature alert) curves with a faster envelope release (0.65 s), and the Voice settings meter shows the live tier (`whisper` / `normal` / `shout`).
+- **Chair / furniture break-drop pickup claims stay in sync:** `Item.die()` now seeds `UnityEngine.Random` deterministically from quantized world position while connected so host and client roll the same break drops (such as `table_leg`), and pickup destruction adds a 32-unit same-name fallback pass when physics nudges a dropped item past 2 units.
+- **Clients can craft torches at the workbench + cleaner workbench pile sync:** in Reoccurring Nightmare, `torch` is eligible for the workbench bonus perk (`bench0`), so client torch crafts went through `NightmareWorkbenchCraftPatch`, where the host only searched `bench.levels` (which does not list personal/basic recipes like `torch`) and silently rejected the craft. The host now falls back to `def.GetComponent<CraftingRecipes>()`, pending crafts time out after 5 s so a lost reply cannot wedge crafting, and `WorkbenchSharedPileSync` skips re-diffing the pile during receipt replay (the host already drained and broadcast the pile).
+- **No ghost blood splatters from host's meat-marker trail:** Reoccurring Nightmare spawns `FX/Bloodsplats/Shotsplat_meatmarker` as an invisible host-only scent marker, which `ScriptedSpawnSync` previously mirrored onto clients as visible blood splatters on the ground. Both host scripted-spawn sending and client entity-spawn receiving now skip `meatmarker` prefabs.
+- **Bloodsplat explosion-spawn fallback:** added `FX/Bloodsplats/` to `ExplosionSpawnRecv` lookup prefixes and skipped missing prefabs instead of calling `Core.AddPrefab` with a null object. Nothing on the wire changed.
 
 ## 0.9.29-RO — Underground scripted sounds stay in their location
 

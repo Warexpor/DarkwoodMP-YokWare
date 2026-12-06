@@ -21,8 +21,8 @@ namespace DWMPHorde.Audio
     internal static class VoiceHearing
     {
         private const float WindowSec = 0.5f;
-        /// <summary>Below this loudness (0..1) talk is a murmur nothing hears.</summary>
-        private const float Murmur = 0.45f;
+        /// <summary>Below this loudness (0..1) talk is a whisper nothing hears.</summary>
+        private const float Murmur = VoiceCodec.NormalMinLevel;
         private const float NearRange = 80f;
         private const float ShoutRange = 450f;
         /// <summary>A walkie playing a transmission: anything above silence, heard this far around it.</summary>
@@ -101,8 +101,9 @@ namespace DWMPHorde.Audio
                 float level = _peak[id];
                 if (TryPosition(net, id, out Vector3 pos))
                 {
-                    float range = Mathf.Lerp(NearRange, ShoutRange, Mathf.InverseLerp(Murmur, 1f, level));
-                    Character.alertInArea(pos, range, dangerousSound: false, 1f);
+                    float range = VoiceCodec.EnemyAlertRangeFor(level, NearRange, ShoutRange);
+                    if (range > 0f)
+                        Character.alertInArea(pos, range, dangerousSound: false, 1f);
                 }
             }
             _peak.Clear();

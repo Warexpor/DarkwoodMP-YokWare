@@ -52,6 +52,12 @@ namespace DWMPHorde.Networking
         public int[] NightmarePreferences;
         /// <summary>Which keys existed on the host. Older copies omitted this information.</summary>
         public ushort? NightmarePreferencePresence;
+        /// <summary>Legacy flag: true if an older build doubled limited lives for 2 players.</summary>
+        public bool SharedLivesDoubled;
+        /// <summary>Vanilla/RN single-player starting lives for this campaign (basis for party scaling).</summary>
+        public int SharedLivesBase;
+        /// <summary>Highest party size already granted its share of starting lives (prevents re-granting on reload/reconnect).</summary>
+        public int SharedLivesPartyCount;
 
         /// <summary>
         /// A world received from a host (join pipeline). Older builds also stamped IsCoopCopy on the

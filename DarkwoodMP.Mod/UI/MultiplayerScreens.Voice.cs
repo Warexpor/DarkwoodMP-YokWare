@@ -232,7 +232,18 @@ namespace DWMPHorde
                 }
             }
             if (_meterTalking != null)
-                Vm.SetText(_meterTalking, shown && talking ? Loc.T("talking") : "");
+                Vm.SetText(_meterTalking, shown && talking ? Loc.T(TierLabel(VoiceCodec.ClassifyLoudness(VoiceMic.Level))) : "");
+        }
+
+        private static string TierLabel(VoiceCodec.LoudnessTier tier)
+        {
+            switch (tier)
+            {
+                case VoiceCodec.LoudnessTier.Whisper: return "whisper";
+                case VoiceCodec.LoudnessTier.Normal: return "normal";
+                case VoiceCodec.LoudnessTier.Shout: return "shout";
+                default: return "talking";
+            }
         }
 
         // process-scoped: what the meter text was made from (state 0 off, 1 no mic, 2 starting, 3 level)
@@ -287,7 +298,7 @@ namespace DWMPHorde
                 for (int i = 0; i < MeterSlots; i++)
                     sb.Append(i < n ? '|' : '.');
                 if (on)
-                    sb.Append("  ").Append(Loc.T("talking"));
+                    sb.Append("  ").Append(Loc.T(TierLabel(VoiceCodec.ClassifyLoudness(VoiceMic.Level))));
                 shown = sb.ToString();
             }
             if (shown == _meterShown)

@@ -325,7 +325,7 @@ namespace DWMPHorde.Config
             NightMonsterMultiplier = config.Bind("Gameplay", "NightMonsterMultiplier", 1f,
                 "Host: how many night monsters come to each hideout compared with vanilla (1 = vanilla, up to 10). Raises how many of each kind may be out at once and how fast they come. Also in Host settings, mid-game too.");
             NightMonstersPerPlayer = config.Bind("Gameplay", "NightMonstersPerPlayer", true,
-                "Host: a hideout's night monsters also grow with the living players home in it: two players at home get twice as many, three three times, on top of NightMonsterMultiplier (together up to 10). Off: one player's share per hideout. Also in Host settings, mid-game too.");
+                "Host: a hideout's night monsters grow gently past two living players home in it: 1-2 players stay at 1x, 3 players get 1.5x (a spawn of 2 gives 3), 4 get 2x (+0.5x per extra player), on top of NightMonsterMultiplier (together up to 10). Off: one player's share per hideout. Also in Host settings, mid-game too.");
             PeerMovementVolume = config.Bind("Gameplay", "PeerMovementVolume", 0.85f,
                 "Volume of other players' movement here (footsteps, clothes, dodge and landing steps), 0..1. Their other sounds (shots, hits, tools) stay at full volume.");
             SharedDrag = config.Bind("Gameplay", "SharedDrag", true,

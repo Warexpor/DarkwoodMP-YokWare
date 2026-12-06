@@ -17,6 +17,8 @@ namespace DWMPHorde.Sync
     {
         /// <summary>Max XZ distance between the reported pose and this peer's copy.</summary>
         private const float DestroyMatchRadius = 2f;
+        /// <summary>Fallback XZ radius for break-dropped pickups (e.g. chair/wardrobe table_leg) when physics nudges the drop a few units.</summary>
+        private const float DestroyFallbackRadius = 32f;
 
         /// <summary>
         /// Finds a world object (mushroom, exp item, shiny stone, trap, etc.) at the reported
@@ -128,6 +130,24 @@ namespace DWMPHorde.Sync
                     if (!ShouldDestroyWorldPickup(go, needle)) continue;
                     bestDistSq = dSq;
                     best = go;
+                }
+                // 3) Fallback pass for break-dropped or nudged pickups (e.g. table_leg) within
+                // half a furniture width when the exact 2-unit match missed.
+                if (best == null && !NeedleLooksLikeTrap(needle))
+                {
+                    float fallbackSq = DestroyFallbackRadius * DestroyFallbackRadius;
+                    for (int i = 0; i < items.Length; i++)
+                    {
+                        Item it = items[i];
+                        if (it == null) continue;
+                        GameObject go = it.gameObject;
+                        if (go == null || !go.scene.IsValid()) continue;
+                        float dSq = XzDistSq(go.transform.position, pos);
+                        if (dSq > fallbackSq || dSq >= bestDistSq) continue;
+                        if (!ShouldDestroyWorldPickup(go, needle)) continue;
+                        bestDistSq = dSq;
+                        best = go;
+                    }
                 }
             }
 
