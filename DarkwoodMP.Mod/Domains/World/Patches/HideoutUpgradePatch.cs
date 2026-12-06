@@ -320,48 +320,37 @@ namespace DWMPHorde.Patches
     }
 
     /// <summary>
-    /// Keeps the oven (LevelingMenu) inventory layout identical on the 2nd, 3rd, and subsequent
-    /// entries: captures the initial InventoryBackground localScale before RN's positionInventory()
-    /// mutates it, restores it before each open and on close (disableGO), and re-applies
-    /// PositionMe.init() one frame later after Start()/ScaleToResolution settle.
+    /// Keeps the oven (LevelingMenu) inventory layout aligned across repeated opens without
+    /// clobbering ScaleToResolution on non-1080p screens, blocks oven opens during dream entry,
+    /// and cleanly tears down LevelingMenu + SkillsMenu when another player starts a level dream.
     /// </summary>
     internal static class LevelingMenuLayoutStabilizer
     {
-        private static bool _capturedBgScale; // process-scoped: prefab default captured once
-        private static Vector3 _initialBgScale = Vector3.one; // process-scoped: prefab default captured once
+        private static readonly System.Reflection.FieldInfo BgTopField =
+            AccessTools.Field(typeof(LevelingMenu), "backgroundTop");
+        private static readonly System.Reflection.FieldInfo BgBottomField =
+            AccessTools.Field(typeof(LevelingMenu), "backgroundBottom");
+        private static readonly System.Reflection.FieldInfo SyringeField =
+            AccessTools.Field(typeof(LevelingMenu), "syringe");
+        private static readonly System.Reflection.FieldInfo CookingAoField =
+            AccessTools.Field(typeof(LevelingMenu), "cookingAO");
 
-        internal static void BeforeShow(LevelingMenu menu)
+        internal static bool BeforeShow(LevelingMenu menu)
         {
-            if (menu != null && menu.InventoryBackground != null)
-            {
-                if (!_capturedBgScale)
-                {
-                    _initialBgScale = menu.InventoryBackground.localScale;
-                    _capturedBgScale = true;
-                }
-                else
-                {
-                    menu.InventoryBackground.localScale = _initialBgScale;
-                }
-            }
+            if (Core.EnteringDream || Sync.DreamSyncManager.IsDreamActive)
+                return false;
             Player p = Player.Instance;
             if (p != null && p.Inventory != null && p.Inventory.open)
                 p.closeInventory();
+            return true;
         }
 
-        internal static void BeforePositionInventory(LevelingMenu menu)
+        internal static bool AllowTweenedOpen()
         {
-            if (menu == null || menu.InventoryBackground == null)
-                return;
-            if (!_capturedBgScale)
-            {
-                _initialBgScale = menu.InventoryBackground.localScale;
-                _capturedBgScale = true;
-            }
-            else
-            {
-                menu.InventoryBackground.localScale = _initialBgScale;
-            }
+            if (Core.EnteringDream || Sync.DreamSyncManager.IsDreamActive)
+                return false;
+            Player p = Player.Instance;
+            return p != null && p.inLevelingMenu;
         }
 
         internal static void AfterPositionInventory(LevelingMenu menu)
@@ -381,18 +370,95 @@ namespace DWMPHorde.Patches
                 ReapplyPositionMe(p.Hotbar?.thisUI);
                 ReapplyPositionMe(p.Inventory?.thisUI);
                 if (menu.InventoryBackground != null)
-                {
-                    if (_capturedBgScale)
-                        menu.InventoryBackground.localScale = _initialBgScale;
                     ReapplyPositionMe(menu.InventoryBackground.gameObject);
-                }
             }, 1);
         }
 
-        internal static void OnDisableGo(LevelingMenu menu)
+        /// <summary>
+        /// Immediately closes an open SkillsMenu and/or LevelingMenu when a peer starts a dream.
+        /// Rolls back an unconfirmed skill-tier open (currentLevel / SkillPoints) so the player
+        /// keeps their pending upgrade after the dream, and restores Hotbar + CamMain immediately
+        /// instead of leaving delayed disableGO/onTweenedBlackScreenTop callbacks racing the dream.
+        /// </summary>
+        internal static void ForceCloseForDreamEntry()
         {
-            if (menu != null && menu.InventoryBackground != null && _capturedBgScale)
-                menu.InventoryBackground.localScale = _initialBgScale;
+            Player p = Player.Instance;
+            UI ui = Singleton<UI>.Instance;
+            if (p == null || ui == null)
+                return;
+
+            SkillsMenu sm = Singleton<SkillsMenu>.Instance;
+            if (sm != null && sm.opened)
+            {
+                sm.opened = false;
+                if (p.currentLevel > 0)
+                    p.currentLevel--;
+                if (p.skills != null && p.skills.SkillPoints > 0)
+                    p.skills.SkillPoints--;
+                try { sm.skillPopup?.close(); }
+                catch (System.Exception ex) { ModLog.Swallowed(ex); }
+                if (sm.thisUI != null)
+                    sm.thisUI.SetActive(false);
+                ModLog.Event(LogCat.World, "[Leveling] closed SkillsMenu for peer dream entry (pending upgrade preserved)");
+            }
+
+            LevelingMenu lm = ui.LevelingMenu;
+            if (lm != null && (lm.gameObject.activeInHierarchy || p.inLevelingMenu))
+            {
+                lm.StopAllCoroutines();
+                lm.wantToLevel = false;
+                lm.openedAndTweened = false;
+                lm.tweening = false;
+                p.inLevelingMenu = false;
+
+                DestroyFieldGo(BgTopField, lm);
+                DestroyFieldGo(BgBottomField, lm);
+                DestroyFieldGo(SyringeField, lm);
+                if (CookingAoField != null)
+                {
+                    var ao = CookingAoField.GetValue(lm) as AudioObject;
+                    if (ao != null)
+                    {
+                        try { ao.Stop(); }
+                        catch (System.Exception ex) { ModLog.Swallowed(ex); }
+                        CookingAoField.SetValue(lm, null);
+                    }
+                }
+
+                if (lm.InventoryBackground != null)
+                    lm.InventoryBackground.gameObject.SetActive(false);
+                if (Singleton<CamMain>.Instance != null)
+                    Singleton<CamMain>.Instance.gameObject.SetActive(true);
+                if (p.Inventory != null && p.Inventory.open)
+                    p.Inventory.hide();
+                if (p.Hotbar != null && p.Hotbar.thisUI != null)
+                {
+                    Transform ht = p.Hotbar.thisUI.transform;
+                    ht.localPosition = new Vector3(ht.localPosition.x, 0f, ht.localPosition.z);
+                    PositionMe pm = p.Hotbar.thisUI.GetComponent<PositionMe>();
+                    if (pm != null)
+                    {
+                        pm.offset = new Vector2(p.Hotbar.position.x, p.Hotbar.position.z);
+                        pm.init();
+                    }
+                    p.Hotbar.refresh();
+                }
+                lm.gameObject.SetActive(false);
+                PauseSuppression.ReleaseLevelingHold();
+                ModLog.Event(LogCat.World, "[Leveling] closed LevelingMenu for peer dream entry");
+            }
+        }
+
+        private static void DestroyFieldGo(System.Reflection.FieldInfo field, LevelingMenu lm)
+        {
+            if (field == null)
+                return;
+            var go = field.GetValue(lm) as GameObject;
+            if (go != null)
+            {
+                UnityEngine.Object.Destroy(go);
+                field.SetValue(lm, null);
+            }
         }
 
         private static void ReapplyPositionMe(GameObject go)
@@ -408,24 +474,21 @@ namespace DWMPHorde.Patches
     [HarmonyPatch(typeof(LevelingMenu), "show")]
     public static class LevelingMenuShowLayoutPatch
     {
-        private static void Prefix(LevelingMenu __instance)
+        private static bool Prefix(LevelingMenu __instance)
             => LevelingMenuLayoutStabilizer.BeforeShow(__instance);
+    }
+
+    [HarmonyPatch(typeof(LevelingMenu), "onTweenedBlackScreenTop")]
+    public static class LevelingMenuTweenedOpenGuardPatch
+    {
+        private static bool Prefix()
+            => LevelingMenuLayoutStabilizer.AllowTweenedOpen();
     }
 
     [HarmonyPatch(typeof(LevelingMenu), "positionInventory")]
     public static class LevelingMenuPositionInventoryPatch
     {
-        private static void Prefix(LevelingMenu __instance)
-            => LevelingMenuLayoutStabilizer.BeforePositionInventory(__instance);
-
         private static void Postfix(LevelingMenu __instance)
             => LevelingMenuLayoutStabilizer.AfterPositionInventory(__instance);
-    }
-
-    [HarmonyPatch(typeof(LevelingMenu), "disableGO")]
-    public static class LevelingMenuDisableGoLayoutPatch
-    {
-        private static void Postfix(LevelingMenu __instance)
-            => LevelingMenuLayoutStabilizer.OnDisableGo(__instance);
     }
 }

@@ -543,13 +543,19 @@ namespace DWMPHorde.Networking
             if (msg.HasCapacity)
             {
                 int targetCap = msg.Capacity < 0 ? 0 : (msg.Capacity > 128 ? 128 : msg.Capacity);
-                if (inv.slots.Count != targetCap)
+                if (inv.slots.Count < targetCap)
                 {
                     capacityChanged = true;
-                    while (inv.slots.Count > targetCap)
-                        inv.removeSlot();
                     while (inv.slots.Count < targetCap)
                         inv.addSlot();
+                }
+                else if (inv.slots.Count > targetCap && !inv.open)
+                {
+                    // Never shrink an already-open container/corpse: vanilla Inventory.show() pads
+                    // deathDrop/itemInv slots up to labelName.Length/4 (e.g. Red Chomper 2 -> 4),
+                    // and shrinking while open needlessly tears down and rebuilds the live UI.
+                    while (inv.slots.Count > targetCap)
+                        inv.removeSlot();
                 }
                 if (InstalledGame.IsNightmare && inv.TryGetComponent(out Item inspected))
                 {

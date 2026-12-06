@@ -80,6 +80,14 @@ namespace DWMPHorde.Patches
             }
             if (__instance == null || __instance.slots == null) return;
 
+            // Vanilla Inventory.show() unconditionally overwrites thisUI with a new GameObject,
+            // stranding any previous UI panel permanently on screen if show() runs while already shown.
+            if (__instance.thisUI != null)
+            {
+                Object.Destroy(__instance.thisUI);
+                __instance.thisUI = null;
+            }
+
             for (int i = 0; i < __instance.slots.Count; i++)
             {
                 InvSlot slot = __instance.slots[i];

@@ -100,6 +100,8 @@ namespace DWMPHorde.Sync
                 if (ui.journal != null && ui.journal.opened)
                     ui.journal.close(doUnpause: true);
 
+                Patches.LevelingMenuLayoutStabilizer.ForceCloseForDreamEntry();
+
                 var dw = ui.dialogueWindow;
                 if (dw != null && dw.npc != null && player.inShop && !dw.tweening)
                     dw.closeTrade();

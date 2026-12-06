@@ -45,6 +45,16 @@ namespace DWMPHorde.Patches
             LevelingHold = false;
         }
 
+        internal static void ReleaseLevelingHold()
+        {
+            if (LevelingHold)
+            {
+                LevelingHold = false;
+                if (SuppressPause > 0)
+                    SuppressPause--;
+            }
+        }
+
         internal static void BeginNoPause()
         {
             if (MultiplayerActive)
