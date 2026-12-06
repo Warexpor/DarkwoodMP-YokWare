@@ -65,6 +65,10 @@ namespace DWMPHorde.Networking
             var remoteState = _net.GetOrCreateState(playerId);
             remoteState.LastLight = msg;
 
+            // Never light a dead remote player's torch/flashlight/lantern (late equip/activate packet).
+            if (msg.LightOn && (proxy.CachedCharBase?.alive == false || DeathStateTracker.IsRemoteNightDead(playerId)))
+                return;
+
             // Normalize ambient-only type: empty ↔ "lantern" must not re-apply (TX thrash critical).
             if (msg.HasAmbientLight && string.IsNullOrEmpty(msg.ItemType)
                 && !msg.HasLightEmitter && !msg.IsFlashlight && !msg.HasItemLight)

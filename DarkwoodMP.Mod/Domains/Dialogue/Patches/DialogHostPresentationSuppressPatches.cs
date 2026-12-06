@@ -163,12 +163,14 @@ namespace DWMPHorde.Patches
         internal static bool LocalOwnsBlackScreen()
         {
             Player local = Player.Instance;
-            if (local != null && local.inLevelingMenu)
+            if (local != null && (local.inLevelingMenu || local.inShop))
                 return true;
             UI ui = Singleton<UI>.Instance;
             if (ui != null && ui.LevelingMenu != null && ui.LevelingMenu.gameObject.activeInHierarchy)
                 return true;
             if (Singleton<SkillsMenu>.Instance != null && Singleton<SkillsMenu>.Instance.opened)
+                return true;
+            if (ui != null && ui.dialogueWindow != null && ui.dialogueWindow.tweening)
                 return true;
             if (local != null && local.inDialogue && ui != null && ui.dialogueWindow != null && ui.dialogueWindow.opened)
                 return true;

@@ -106,6 +106,13 @@ namespace DWMPHorde.Networking
             // The host listens in on someone's talk: its window is that view until it leaves.
             if (DialogMirror.SpectatorActive)
                 return true;
+            // Host is mid-tween (e.g. closing dialogue/trade black-screen fade), in a shop, or in
+            // the oven leveling menu: world-only apply would deactivate DialogueWindow mid-fade
+            // and strand the host on a black screen.
+            if (dw.tweening || (dw.gameObject.activeInHierarchy && dw.opened))
+                return true;
+            if (Player.Instance != null && (Player.Instance.inShop || Player.Instance.inLevelingMenu))
+                return true;
             // The host is this NPC's speaker (it was handed the talk a peer left): what that peer
             // still had on the way would run its boards in the host's own open window.
             if (npc != null && NpcDialogueLock.GetOwner(NpcRef.Of(npc)) == _net.LocalPlayerId

@@ -343,7 +343,19 @@ namespace DWMPHorde.Patches
                     continue;
                 if ((state.Kind == NightmareLocationMutationKind.Spawn || state.Kind == NightmareLocationMutationKind.RefreshItem)
                     && row.Object != null)
+                {
+                    // Refresh live pose and SaveId so pushed/dragged furniture is matched instead of double-spawned.
+                    Transform t = row.Object.transform;
+                    Vector3 p = t.position;
+                    Vector3 r = t.eulerAngles;
+                    state.X = p.x; state.Y = p.y; state.Z = p.z;
+                    state.Rx = r.x; state.Ry = r.y; state.Rz = r.z;
+                    state.Active = row.Object.activeSelf;
+                    int liveSaveId = row.Object.GetComponent<SaveableObject>()?.uniqueId ?? 0;
+                    if (liveSaveId > 0)
+                        state.SaveId = liveSaveId;
                     CaptureItem(ref state, row.Object);
+                }
                 net.SendBulkOrAll(NetMessageType.NightmareLocationMutation, state.Serialize, playerId);
                 SendContainer(net, state, row.Object, playerId);
             }
@@ -519,7 +531,7 @@ namespace DWMPHorde.Patches
             {
                 SaveManager save = Singleton<SaveManager>.Instance;
                 if (save?.uniqueIdDict != null && save.uniqueIdDict.TryGetValue(msg.SaveId, out Transform found)
-                    && found != null && IsTarget(found.gameObject, at, msg.ObjectName))
+                    && found != null && found.gameObject.name == msg.ObjectName)
                     return found.gameObject;
             }
             if (area.objects != null)

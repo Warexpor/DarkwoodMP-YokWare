@@ -3,8 +3,17 @@
 ## Versioning
 
 The current product line is `0.9.x`. The product version is
-**0.9.30-RO**. The current Horde wire protocol is **90**. Every install in a session
+**0.9.31-RO**. The current Horde wire protocol is **90**. Every install in a session
 needs the same DLL; the protocol is checked on join.
+
+## 0.9.31-RO — Trader black screen, doubled furniture, red death explosions & dead-proxy cleanup
+
+- **Fixed host black screen when exiting the trader:** when the host listened in on a peer's trader conversation (`DialogMirror`) and opened its own trade while a deferred `DialogOutcome` was queued, `DialogOutcomeApplyNetHandlers.ApplyBusyFor` did not check `DialogueWindow.tweening` or `Player.inShop`. As the host exited trade, the deferred apply fired mid-fade and deactivated `DialogueWindow`, killing vanilla's `onTweenClose` callback and stranding the host on an uncloseable black screen. `ApplyBusyFor` and `DialogHostPresentation.LocalOwnsBlackScreen` now wait out active dialogue/trade close tweens, shops, and the oven leveling menu.
+- **Fixed doubled chairs and armchairs on clients:** `NightmareLocationMutations.SendTo` previously sent each spawned furniture piece's original spawn position instead of its live pose, and `FindObject` rejected a `SaveId` match whenever physics nudged the piece more than 2 units away, causing clients to spawn a phantom duplicate on top of the real furniture from the world save. `SendTo` now refreshes live position, rotation, active state, and `SaveId` from the live object, and `FindObject` trusts `SaveId` + name matches without rejecting moved furniture.
+- **Enemy death explosion VFX now tint dark red on clients (Reoccurring Nightmare):** RN's lethal hit explosion spawns `FX/splats/explosion_mushroom_bottom_01`, scales it by `0.4x`, and tints all child `tk2dSprite` components dark red (`Color(0.4, 0, 0, 1)`). Previously `CoreAddPrefabPhysicsSyncPatch` forwarded `FX/splats/` raw on `EntitySpawn` (white and unscaled) because `HitscanBloodPatch` and `ImpactFxPolicy` only handled `FX/Bloodsplats/` and only tinted the root sprite. `FX/splats/` now routes through the tinted splat path with child-sprite tint capture/apply and a `0.25x..2x` scale clamp.
+- **No more dead-player slot-swap audio or floating torch flames:** `CombatDeathStateNetHandlers` now extinguishes held torch emitters/particles, flare/item lights, flashlight cone, lantern ambient, and active burns on remote proxies on death (and `PlayerLightFxApplyNetHandlers` ignores late light-on packets for dead proxies). Both sender (`PlayerSoundSyncPatches`) and receiver (`WorldFxNetHandlers`) now suppress equip, slot-swap, tool, and step audio for dead or spectating players.
+- **Stabilized oven (LevelingMenu) inventory layout on repeat opens:** captures `InventoryBackground`'s initial scale before RN's `positionInventory()` mutates it, restores it before each open and on `disableGO`, and re-applies `PositionMe.init()` one frame after `Start()`/`ScaleToResolution` settle so 2nd/3rd+ oven entries match the first.
+- **No more workbench storage flicker/empty re-opens:** `HandleContainerStateSync` now excludes `isWorkbench` recipe inventories from the open-container hot path, skips tearing down and rebuilding live UI icons for slots that already match host state, and cleanly rebuilds the open UI if slot capacity changes while open. Nothing on the wire changed.
 
 ## 0.9.30-RO — Co-op balance, sync smoothness, spectator loading & VOIP tiers
 

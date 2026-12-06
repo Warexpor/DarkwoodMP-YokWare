@@ -80,6 +80,7 @@ namespace DWMPHorde
     public static class ImpactFxPolicy
     {
         private const string BloodPrefix = "FX/Bloodsplats/";
+        private const string SplatPrefix = "FX/splats/";
 
         public static bool IsAllowedBulletImpact(string pool, string prefab)
         {
@@ -90,10 +91,14 @@ namespace DWMPHorde
                 // Core.AddPooledPrefab("FX", ...) wall / projectile hit and projectile blood.
                 return pool == "FX" && (prefab == "bullet_hit_1" || prefab == "Shotsplat1");
             }
-            // Core.AddPrefab blood splats: one name directly under FX/Bloodsplats/.
-            if (!prefab.StartsWith(BloodPrefix, System.StringComparison.OrdinalIgnoreCase))
+            // Core.AddPrefab blood splats and RN death-explosion splats: one leaf under allowed prefix.
+            string leaf = null;
+            if (prefab.StartsWith(BloodPrefix, System.StringComparison.OrdinalIgnoreCase))
+                leaf = prefab.Substring(BloodPrefix.Length);
+            else if (prefab.StartsWith(SplatPrefix, System.StringComparison.OrdinalIgnoreCase))
+                leaf = prefab.Substring(SplatPrefix.Length);
+            if (leaf == null)
                 return false;
-            string leaf = prefab.Substring(BloodPrefix.Length);
             return leaf.Length > 0 && leaf.IndexOf('/') < 0 && leaf.IndexOf('\\') < 0
                 && leaf.IndexOf("..", System.StringComparison.Ordinal) < 0;
         }

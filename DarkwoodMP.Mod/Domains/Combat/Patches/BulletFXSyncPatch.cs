@@ -73,10 +73,11 @@ namespace DWMPHorde.Patches
 
         internal static readonly Color32 WhiteTint = new Color32(255, 255, 255, 255); // process-scoped: immutable value
 
-        /// <summary>True for real gore (bloodsplat prefabs), not pooled impact sparks.</summary>
+        /// <summary>True for real gore (bloodsplat and death-explosion splat prefabs), not pooled impact sparks.</summary>
         internal static bool IsBloodsplatPrefab(string prefab)
             => !string.IsNullOrEmpty(prefab)
-                && prefab.StartsWith("FX/Bloodsplats/", System.StringComparison.OrdinalIgnoreCase);
+                && (prefab.StartsWith("FX/Bloodsplats/", System.StringComparison.OrdinalIgnoreCase)
+                    || prefab.StartsWith("FX/splats/", System.StringComparison.OrdinalIgnoreCase));
 
         /// <summary>
         /// The tint the owner's game put on this gore instance (RN recolors its gore at
@@ -93,7 +94,8 @@ namespace DWMPHorde.Patches
                 return;
             try
             {
-                var sprite = go.GetComponent<tk2dBaseSprite>();
+                var sprite = go.GetComponent<tk2dBaseSprite>()
+                    ?? go.GetComponentInChildren<tk2dBaseSprite>(includeInactive: true);
                 if (sprite != null)
                     spriteTint = sprite.color;
                 if (!InstalledGame.IsNightmare)
@@ -220,6 +222,7 @@ namespace DWMPHorde.Patches
 
         private static bool IsBloodPrefab(string prefab)
             => prefab.StartsWith("FX/Bloodsplats/", System.StringComparison.OrdinalIgnoreCase)
+                || prefab.StartsWith("FX/splats/", System.StringComparison.OrdinalIgnoreCase)
                 || prefab.Equals("Shotsplat1", System.StringComparison.OrdinalIgnoreCase);
 
         private static string NormalizeBloodPrefab(string prefab)

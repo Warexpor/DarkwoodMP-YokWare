@@ -232,7 +232,8 @@ namespace DWMPHorde.Networking
                 ModRuntime.LegacyInfo($"[BulletFX] HandleBulletImpact: {msg.PrefabName} pool={msg.PoolName} pos={pos}");
 
             bool isBlood = msg.PrefabName.IndexOf("Bloodsplat", System.StringComparison.OrdinalIgnoreCase) >= 0
-                || msg.PrefabName.IndexOf("Shotsplat", System.StringComparison.OrdinalIgnoreCase) >= 0;
+                || msg.PrefabName.IndexOf("Shotsplat", System.StringComparison.OrdinalIgnoreCase) >= 0
+                || msg.PrefabName.StartsWith("FX/splats/", System.StringComparison.OrdinalIgnoreCase);
 
             // Wrap in ApplyingFromNetwork to prevent HitscanBloodPatch and similar
             // patches from re-forwarding this blood back to the sender.
@@ -251,9 +252,9 @@ namespace DWMPHorde.Networking
                     Transform pooled = Core.AddPooledPrefab(msg.PoolName, msg.PrefabName, pos, rot);
                     fx = pooled != null ? pooled.gameObject : null;
                 }
-                if (fx != null && msg.Scale > 0.25f && !float.IsNaN(msg.Scale) && !float.IsInfinity(msg.Scale)
+                if (fx != null && msg.Scale > 0.2f && !float.IsNaN(msg.Scale) && !float.IsInfinity(msg.Scale)
                     && Mathf.Abs(msg.Scale - 1f) > 0.01f)
-                    fx.transform.localScale *= Mathf.Clamp(msg.Scale, 0.5f, 2f);
+                    fx.transform.localScale *= Mathf.Clamp(msg.Scale, 0.25f, 2f);
                 if (fx != null && isBlood)
                     ApplyGoreTint(fx, msg);
             }
@@ -276,10 +277,13 @@ namespace DWMPHorde.Networking
         /// </summary>
         private static void ApplyGoreTint(GameObject fx, BulletImpactMessage msg)
         {
-            var sprite = fx.GetComponent<tk2dBaseSprite>();
             var spriteTint = new Color32(msg.TintSpriteR, msg.TintSpriteG, msg.TintSpriteB, msg.TintSpriteA);
-            if (sprite != null)
-                sprite.color = spriteTint;
+            var sprites = fx.GetComponentsInChildren<tk2dBaseSprite>(includeInactive: true);
+            for (int i = 0; i < sprites.Length; i++)
+            {
+                if (sprites[i] != null)
+                    sprites[i].color = spriteTint;
+            }
             var matTint = new Color32(msg.TintMaterialR, msg.TintMaterialG, msg.TintMaterialB, msg.TintMaterialA);
             if (matTint.Equals(new Color32(255, 255, 255, 255)))
                 return;
