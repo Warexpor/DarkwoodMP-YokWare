@@ -103,11 +103,12 @@ namespace DWMPHorde.Sync
 
         private static void RememberBreak(ItemPoseMessage msg)
         {
+            Vector3 breakPos = new Vector3(msg.BreakX, msg.BreakY, msg.BreakZ);
             for (int i = _reassert.Count - 1; i >= 0; i--)
             {
                 BrokenEntry e = _reassert[i];
                 if (msg.SaveId > 0 ? e.SaveId == msg.SaveId
-                    : e.SaveId <= 0 && e.Name == msg.Name)
+                    : e.SaveId <= 0 && e.Name == msg.Name && (e.BreakPos - breakPos).sqrMagnitude < 4f)
                     _reassert.RemoveAt(i);
             }
             if (_reassert.Count >= ReassertMaxEntries)
@@ -116,7 +117,7 @@ namespace DWMPHorde.Sync
             {
                 SaveId = msg.SaveId,
                 Name = msg.Name,
-                BreakPos = new Vector3(msg.BreakX, msg.BreakY, msg.BreakZ),
+                BreakPos = breakPos,
                 RestPos = new Vector3(msg.PosX, msg.PosY, msg.PosZ),
                 RestRot = new Vector3(msg.RotX, msg.RotY, msg.RotZ),
                 FirstSeen = Time.unscaledTime
@@ -135,7 +136,8 @@ namespace DWMPHorde.Sync
             {
                 BrokenEntry e = _reassert[i];
                 if (id > 0 ? e.SaveId == id
-                    : e.SaveId <= 0 && e.Name == name && (e.BreakPos - p).sqrMagnitude < 4f)
+                    : e.SaveId <= 0 && e.Name == name
+                        && ((e.BreakPos - p).sqrMagnitude < 4f || (e.RestPos - p).sqrMagnitude < 4f))
                     _reassert.RemoveAt(i);
             }
         }

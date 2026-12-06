@@ -3,8 +3,20 @@
 ## Versioning
 
 The current product line is `0.9.x`. The product version is
-**0.9.27-RO**. The current Horde wire protocol is **90**. Every install in a session
+**0.9.28-RO**. The current Horde wire protocol is **90**. Every install in a session
 needs the same DLL; the protocol is checked on join.
+
+## 0.9.28-RO — Post-sprint review: host home guard, client life sync, 3-player redirects, slot cleanup
+
+- **Host day respawns respect a guarded hideout:** a client dying during the day already stood down the hideout clear while another living player held it, but the host's own day respawn still ran vanilla's clear and wiped a living client's fight and traps. Host day respawns now stand down the same way when a living peer holds the hideout; morning releases still clear as before.
+- **Client life hearts stay locked to the shared pool:** the per-frame pool reconcile only ran on the host, so a client's local life counter could drift below the pool after vanilla's death coroutine or a late-join restore. Clients now reconcile their local lives to the shared pool every frame too.
+- **No spectator flash on a client's last-life wipe:** the 45-frame fast spectator callback only checked the host's wipe flag, so a client dying on the party's final shared life could briefly enter spectator mode and clear the black screen right before the permadeath video started. Fast spectator now stands down while the party-wipe outcome is running.
+- **Join-slot and new-game holds clean up on exit or failure:** the committed join slot is now cleared after the handshake consumes it so a later offline solo load and soft reconnect cannot re-pin to the old slot, a failed ENTER WORLD now resets the pending resume, and resetting the new-game slot hold stops its running coroutine instead of leaving it spinning.
+- **3-player workbench redirects keep every observer in sync:** when the host redirected a contested container place into a free slot, it only sent the snapshot to the placer and let the stale original-slot place relay to other players. The host now suppresses the stale relay and broadcasts the container snapshot so every peer sees the item in its real slot.
+- **Client melee hits on shifted furniture stay on the right piece:** melee world hits now verify the furniture name before hitting by position, so a shifted piece no longer redirects a blow onto a neighboring chair instead of falling through to its save-id or name lookup.
+- **SaveId-less furniture re-asserts stay distinct and forget repairs at rest pose:** remembering a SaveId-less break now matches position as well as name so two same-named pieces do not overwrite each other, and repairing a slid piece at its rest pose now clears the re-assert reminder.
+- **Nightmare blood tint read stops cloning materials on the sender:** reading a splat's material color now reads `sharedMaterial` instead of instantiating a material copy on every untinted splat.
+- **FPS Unlock turn-rate fix honors its toggle:** turning `FrameRateIndependentLogic` off now restores vanilla's 5 deg/frame fallback turn step instead of staying scaled to delta time. Nothing on the wire changed.
 
 ## 0.9.27-RO — Kill blood keeps its red on every peer
 

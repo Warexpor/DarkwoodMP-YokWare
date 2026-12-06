@@ -43,6 +43,12 @@ namespace DWMPHorde.Sync
             _joinSlotCampaign = campaignId;
         }
 
+        internal static void ClearJoinSlot()
+        {
+            _joinSlotId = 0;
+            _joinSlotCampaign = null;
+        }
+
         public static bool IsPending => _pending;
         public static bool WasHost => _wasHost;
         public static int Port => _port;

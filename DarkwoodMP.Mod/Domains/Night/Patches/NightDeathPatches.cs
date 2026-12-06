@@ -67,9 +67,9 @@ namespace DWMPHorde.Patches
                 ModRuntime.LegacyInfo("[Death] PreventSpectator flag set — skipping spectator entry");
                 return;
             }
-            if (DeathStateTracker.AllDeadAtNight)
+            if (DeathStateTracker.AllDeadAtNight || DeathStateTracker.PartyWipeDeclared || PartyWipeOutcome.IsRunning)
             {
-                ModRuntime.LegacyInfo("[Death] All dead — skipping spectator (morning incoming)");
+                ModRuntime.LegacyInfo("[Death] All dead or party wipe — skipping spectator");
                 return;
             }
 
@@ -134,7 +134,7 @@ namespace DWMPHorde.Patches
                 return;
             if (!DeathStateTracker.LocalNightDeath || DeathStateTracker.PreventSpectator)
                 return;
-            if (DeathStateTracker.AllDeadAtNight || DeathStateTracker.PartyWipeDeclared)
+            if (DeathStateTracker.AllDeadAtNight || DeathStateTracker.PartyWipeDeclared || PartyWipeOutcome.IsRunning)
                 return;
             Controller ctrl = Singleton<Controller>.Instance;
             if (ctrl == null)
@@ -146,7 +146,7 @@ namespace DWMPHorde.Patches
                     return;
                 if (!DeathStateTracker.LocalNightDeath || DeathStateTracker.PreventSpectator)
                     return;
-                if (DeathStateTracker.AllDeadAtNight || DeathStateTracker.PartyWipeDeclared)
+                if (DeathStateTracker.AllDeadAtNight || DeathStateTracker.PartyWipeDeclared || PartyWipeOutcome.IsRunning)
                     return;
                 var spec = SpectatorModeController.Instance;
                 if (spec != null && spec.IsSpectating)

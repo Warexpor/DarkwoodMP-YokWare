@@ -608,8 +608,17 @@ namespace DWMPHorde.Networking
         internal static void Reset()
         {
             _wantSlot = 0;
-            _finished = false;
-            _running = null;
+            _finished = true;
+            if (_running != null)
+            {
+                var net = ModRuntime.Network;
+                if (net != null)
+                {
+                    try { net.StopCoroutine(_running); }
+                    catch (Exception ex) { Logging.ModLog.Swallowed(ex); }
+                }
+                _running = null;
+            }
         }
 
         internal static void Arm()

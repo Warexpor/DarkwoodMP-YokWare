@@ -372,6 +372,7 @@ namespace DWMPHorde.Networking
             _clientReceiving = false;
             _awaitingSlotPick = false;
             _awaitingEnterWorld = false;
+            Sync.ChapterSessionResume.Reset();
             // Mid-game chapter share: tell the host so it can re-send (no-op outside a chapter share).
             Patches.ChapterTransitionHelpers.ClientChapterShareFailed(reason);
         }

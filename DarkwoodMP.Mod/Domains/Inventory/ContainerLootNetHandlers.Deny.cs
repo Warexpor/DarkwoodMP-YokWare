@@ -74,6 +74,14 @@ namespace DWMPHorde.Networking
                 w => sync.Serialize(w), LiteNetLib.DeliveryMethod.ReliableOrdered);
         }
 
+        internal void BroadcastContainerStateSnapshot(Inventory inv, Vector3 pos)
+        {
+            if (!ContainerStateFanout.TryCapture(inv, pos, out ContainerStateSyncMessage sync))
+                return;
+            _net.Broadcast(NetMessageType.ContainerStateSync,
+                w => sync.Serialize(w), LiteNetLib.DeliveryMethod.ReliableOrdered);
+        }
+
         internal void HandleContainerTakeDenied(ContainerTakeDeniedMessage msg)
         {
             if (_net.Role != NetworkRole.Client)

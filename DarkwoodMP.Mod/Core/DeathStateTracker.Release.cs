@@ -235,7 +235,11 @@ namespace DWMPHorde
                 {
                     var method = AccessTools.Method(typeof(Player), "transportToHome");
                     if (method != null)
-                        method.Invoke(player, null);
+                    {
+                        HostMorningReleaseTransport = true;
+                        try { method.Invoke(player, null); }
+                        finally { HostMorningReleaseTransport = false; }
+                    }
                 }
                 else
                 {
@@ -315,15 +319,20 @@ namespace DWMPHorde
             return home;
         }
 
+        /// <summary>True while the host's own morning release is invoking transportToHome.</summary>
+        internal static bool HostMorningReleaseTransport; // reset-in: ResetLocal
+
         /// <summary>
         /// Another living player stands in <paramref name="home"/>: they guard whoever wakes
         /// there, so the vanilla respawn clear would only wipe their fight and eat their
         /// traps. The respawning peer never counts, wherever its body lies.
         /// </summary>
-        private static bool HomeGuardedByOther(Location home, int exceptPlayerId)
+        internal static bool HomeGuardedByOther(Location home, int exceptPlayerId, bool excludeHost = false)
         {
+            if (home == null)
+                return false;
             Player host = Player.Instance;
-            if (host != null && host.alive && !LocalDown && Location.getAtPos(host._transform.position) == home)
+            if (!excludeHost && host != null && host.alive && !LocalDown && Location.getAtPos(host._transform.position) == home)
                 return true;
             var net = ModRuntime.Network as LanNetworkManager;
             if (net == null || !net.IsConnected)

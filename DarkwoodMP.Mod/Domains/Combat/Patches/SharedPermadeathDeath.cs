@@ -254,6 +254,9 @@ namespace DWMPHorde.Patches
 
         private static bool _running;
 
+        /// <summary>True while the party-wipe outcome coroutine is active on this peer.</summary>
+        internal static bool IsRunning => _running;
+
         /// <summary>Its coroutine died with the world (scene unload / quit to menu); allow a new one.</summary>
         internal static void Reset()
         {

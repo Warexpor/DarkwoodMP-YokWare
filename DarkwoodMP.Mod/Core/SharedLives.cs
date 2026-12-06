@@ -58,10 +58,18 @@ namespace DWMPHorde
             return difficulty == PermadeathPolicy.Hard || difficulty == PermadeathPolicy.Nightmare;
         }
 
-        /// <summary>Host, per frame: seed the pool from the host's lives once the world is up.</summary>
+        /// <summary>Per frame: host seeds the pool once the world is up; both host and client reconcile local lives.</summary>
         internal static void Tick()
         {
-            if (!NetGuard.Host(out LanNetworkManager net))
+            if (!NetGuard.Connected(out LanNetworkManager net))
+                return;
+            if (net.Role == NetworkRole.Client)
+            {
+                if (_hasPool)
+                    MirrorLocal();
+                return;
+            }
+            if (net.Role != NetworkRole.Host)
                 return;
             if (!_hasPool)
             {
@@ -130,8 +138,9 @@ namespace DWMPHorde
             if (net.CurrentReceivePlayerId != hostId)
                 return;
             _pool = Mathf.Max(0, msg.Pool);
-            _hasPool = true;
-            MirrorLocal();
+            _hasPool = msg.Active;
+            if (_hasPool)
+                MirrorLocal();
         }
 
         /// <summary>Host: a peer consumed a life-granting item (debounced per sender).</summary>

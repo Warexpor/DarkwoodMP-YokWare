@@ -191,6 +191,7 @@ namespace DWMPHorde.Networking
                     }
                 }
                 catch (Exception ex) { ModLog.Warn(LogCat.Session, "Handshake slot pin failed: " + ex.Message); }
+                finally { Sync.ChapterSessionResume.ClearJoinSlot(); }
             }
             // Identity of the world we actually have loaded; the host verifies AlreadyInWorld against it.
             GetLocalWorldIdentity(mint: false, out string worldCampaignId, out int worldChapterId);
