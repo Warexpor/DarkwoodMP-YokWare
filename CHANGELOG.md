@@ -3,10 +3,10 @@
 ## Versioning
 
 The current product line is `0.9.x`. The product version is
-**0.9.29-RO**. The current Horde wire protocol is **90**. Every install in a session
+**0.9.30-RO**. The current Horde wire protocol is **90**. Every install in a session
 needs the same DLL; the protocol is checked on join.
 
-## 0.9.29-RO — Co-op balance, sync smoothness, spectator loading & VOIP tiers
+## 0.9.30-RO — Co-op balance, sync smoothness, spectator loading & VOIP tiers
 
 - **Hideout well is personal again:** drinking from a hideout healing well (`Feeder.activate`) previously broadcast `Active=false` to every peer and drained everyone's well at once, and late-join / pad resyncs pushed `Active=false` to drain joiners. Drinking is now per-player (repairs via `Constructible` and morning refills stay shared; Reoccurring Nightmare well ambushes still roll on the host without draining other players' wells).
 - **Limited lives scale with party size:** Hard / Nightmare / RN limited-lives campaigns now scale their shared lives pool with party size (2 players = 2x, 3 players = 3x, 4 players = 4x, and so on), granting each new player's share once per campaign (`SharedLivesBase` / `SharedLivesPartyCount` in `CoopWorldCopyMeta`) so reconnects and reloads never re-grant lives.
@@ -18,7 +18,10 @@ needs the same DLL; the protocol is checked on join.
 - **Chair / furniture break-drop pickup claims stay in sync:** `Item.die()` now seeds `UnityEngine.Random` deterministically from quantized world position while connected so host and client roll the same break drops (such as `table_leg`), and pickup destruction adds a 32-unit same-name fallback pass when physics nudges a dropped item past 2 units.
 - **Clients can craft torches at the workbench + cleaner workbench pile sync:** in Reoccurring Nightmare, `torch` is eligible for the workbench bonus perk (`bench0`), so client torch crafts went through `NightmareWorkbenchCraftPatch`, where the host only searched `bench.levels` (which does not list personal/basic recipes like `torch`) and silently rejected the craft. The host now falls back to `def.GetComponent<CraftingRecipes>()`, pending crafts time out after 5 s so a lost reply cannot wedge crafting, and `WorkbenchSharedPileSync` skips re-diffing the pile during receipt replay (the host already drained and broadcast the pile).
 - **No ghost blood splatters from host's meat-marker trail:** Reoccurring Nightmare spawns `FX/Bloodsplats/Shotsplat_meatmarker` as an invisible host-only scent marker, which `ScriptedSpawnSync` previously mirrored onto clients as visible blood splatters on the ground. Both host scripted-spawn sending and client entity-spawn receiving now skip `meatmarker` prefabs.
-- **Bloodsplat explosion-spawn fallback:** added `FX/Bloodsplats/` to `ExplosionSpawnRecv` lookup prefixes and skipped missing prefabs instead of calling `Core.AddPrefab` with a null object.
+- **Bloodsplat explosion-spawn fallback:** added `FX/Bloodsplats/` to `ExplosionSpawnRecv` lookup prefixes and skipped missing prefabs instead of calling `Core.AddPrefab` with a null object. Nothing on the wire changed.
+
+## 0.9.29-RO — Underground scripted sounds stay in their location
+
 - **Underground / location scripted 2D sounds stay inside their location:** untargeted `GameEvent.Type.sound` and `playSound_NIEUZYWAJ` steps (such as the bunker door roar and gravel/earthquake rumble `FX_underground_roar_01` and `earthquake_underground_ch1` in `reachedDoor_outside_bunker_underground_02`) play as 2D audio with no world position, so distance culling let them bleed from a remote player inside an underground/interior location to players above ground (in both host and client directions). `GameEventPersonalActorPatch.IsScenePresentation` now gates untargeted `sound`/`playSound_NIEUZYWAJ` plays and global sound stops to players in the same location, while targeted 3D event sounds keep using spatial distance culling and open-world events still play for everyone. Nothing on the wire changed.
 
 ## 0.9.28-RO — Village black-screen soft-lock fix + post-sprint review

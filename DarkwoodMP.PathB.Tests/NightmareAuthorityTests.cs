@@ -219,11 +219,11 @@ public class NightmareAuthorityTests
     }
 
     [Fact]
-    public void FeederSyncSkipsUnrepairedWellsAndHoldsInactiveStateUntilEnabled()
+    public void FeederSyncSkipsUnrepairedWellsAndKeepsDrinksPersonal()
     {
         string source = TestPaths.Read("DarkwoodMP.Mod", "Domains", "Doors", "StationNetHandlers.cs");
         Assert.Contains("if (feeder == null || !feeder.isEnabled) return false;", source);
-        Assert.Contains("if (f == null || !f.isEnabled || PersonalPads.Contains(f.transform)) continue;", source);
+        Assert.Contains("if (f == null || !f.isEnabled || !f.Active || PersonalPads.Contains(f.transform)) continue;", source);
     }
 
     [Fact]
