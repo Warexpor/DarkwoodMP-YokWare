@@ -64,6 +64,9 @@ namespace DWMPHorde.Sync
         {
             if (prefab == null || prefab.GetComponent<Character>() != null)
                 return false;
+            // Host-only RN meat-scent marker (invisible on host, shows as a raw blood splatter if spawned on clients).
+            if (prefab.name.IndexOf("meatmarker", System.StringComparison.OrdinalIgnoreCase) >= 0)
+                return false;
             int id = prefab.GetInstanceID();
             if (_worldObjectPrefabs.TryGetValue(id, out bool known))
                 return known;
