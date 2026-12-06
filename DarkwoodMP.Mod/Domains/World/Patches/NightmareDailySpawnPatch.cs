@@ -14,6 +14,7 @@ namespace DWMPHorde.Patches
     internal static class NightmareDailySpawnPatch
     {
         internal const string MushroomPath = "biomes/objects/exp_obj/expobj_nightMushroom_01";
+        internal const string DeadlyLightPath = "test/light_deadly_01_spawn";
         internal const string SpawnTicketFlag = "yokware_rn_daily_spawn";
         internal const string NativeSpawnTicket = "xtraSpawn";
 
@@ -101,6 +102,15 @@ namespace DWMPHorde.Patches
         private static GameObject SpawnMushroom(string path, Vector3 position, Quaternion rotation, GameObject parent, bool register)
             => ClientWorldHelper.IsClient ? null : Core.AddPrefab(path, position, rotation, parent, register);
 
+        private static GameObject SpawnDeadlyLight(string path, Vector3 position, Quaternion rotation, GameObject parent, bool register)
+        {
+            if (ClientWorldHelper.IsClient)
+                return null;
+            GameObject go = Core.AddPrefab(path, position, rotation, parent, register);
+            NightmareDeadlyLightSync.AttachHost(go, position, rotation);
+            return go;
+        }
+
         private static Character SpawnTorchVillager(CharacterSpawner spawner, GameObject body, Vector3 position,
             float radius, string type, bool nocturnal, bool attackPlayer, bool relentless, bool canSpawnInside)
             => ClientWorldHelper.IsClient ? null : spawner.spawnCharacterAround(body, position, radius, type, nocturnal,
@@ -158,7 +168,7 @@ namespace DWMPHorde.Patches
             code.Insert(start + 1, new CodeInstruction(OpCodes.Ldloca, body));
             ReplaceSpawnAfterPath(code, MushroomPath, addPrefab, nameof(SpawnMushroom));
             ReplaceSpawnAfterPath(code, "villagertorch", spawn, nameof(SpawnTorchVillager));
-            ReplaceAllSpawnsAfterPath(code, "test/light_deadly_01_spawn", addPrefab, nameof(SpawnMushroom));
+            ReplaceAllSpawnsAfterPath(code, DeadlyLightPath, addPrefab, nameof(SpawnDeadlyLight));
             SuppressRandomBeforeFloat(code, 0.037f,
                 AccessTools.Method(typeof(Random), nameof(Random.Range), new[] { typeof(float), typeof(float) }),
                 nameof(ClientSuppressRandomRange));

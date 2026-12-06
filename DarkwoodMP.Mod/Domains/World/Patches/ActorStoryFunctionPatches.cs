@@ -98,6 +98,11 @@ namespace DWMPHorde.Patches
                 NightmareGeneratorExamineSync.ApplyClientStrip(msg.Method);
                 return;
             }
+            if (InstalledGame.IsNightmare && net.CurrentReceivePlayerId == net.HostPlayerId
+                && NightmareDeadlyLightSync.TryApplyClientMessage(msg.Method))
+            {
+                return;
+            }
             if (msg.Method != null && msg.Method.StartsWith(AuraShakePrefix, System.StringComparison.Ordinal))
             {
                 string[] parts = msg.Method.Substring(AuraShakePrefix.Length).Split(':');

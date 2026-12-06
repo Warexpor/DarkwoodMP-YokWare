@@ -3,8 +3,12 @@
 ## Versioning
 
 The current product line is `0.9.x`. The product version is
-**0.9.35-RO**. The current Horde wire protocol is **92**. Every install in a session
+**0.9.36-RO**. The current Horde wire protocol is **92**. Every install in a session
 needs the same DLL; the protocol is checked on join.
+
+## 0.9.36-RO — Reoccurring Nightmare wandering red glow sync
+
+- **Synced Reoccurring Nightmare's wandering deadly red light (`test/light_deadly_01_spawn`) to clients:** `NightmareDailySpawnPatch` suppressed client-side rolls in `WhereAmI.checkWhereAmI`, and `CoreAddPrefabPhysicsSyncPatch` did not forward `test/` paths, so the roaming red glow anomaly only existed on the host and clients standing right beside it saw nothing (while its `GameEventsSync` messages timed out with `none of that name here`). Added `NightmareDeadlyLightSync` to replicate the spawn to clients, stream its host-driven chase position at 10 Hz with smooth client interpolation, and clean up on despawn.
 
 ## 0.9.35-RO — Generator switch click SFX sync
 
