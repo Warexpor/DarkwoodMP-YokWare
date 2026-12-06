@@ -3,8 +3,14 @@
 ## Versioning
 
 The current product line is `0.9.x`. The product version is
-**0.9.33-RO**. The current Horde wire protocol is **91**. Every install in a session
+**0.9.34-RO**. The current Horde wire protocol is **91**. Every install in a session
 needs the same DLL; the protocol is checked on join.
+
+## 0.9.34-RO — Oven UI scaling & concurrent level-ups, Red Chomper corpse UI & faster silent-link reconnect
+
+- **Fixed oven (`LevelingMenu`) UI placement & concurrent level-up breakage:** removed the `InventoryBackground.localScale` override in `LevelingMenuLayoutStabilizer` that ran after `ScaleToResolution.Start()` and undid resolution scaling on non-1080p screens; kept the one-frame `PositionMe.init()` settle pass. When two players use the oven at the same time and one triggers a level-up dream, `DreamSyncManager.CloseOpenUiForDreamEntry` now immediately closes `SkillsMenu` (rolling back the unconfirmed `currentLevel`/`SkillPoints` increment so the interrupted player keeps their pending upgrade after the dream) and tears down `LevelingMenu` (`CamMain`, `Hotbar`, `Player.Inventory`, `PauseSuppression`), while `LevelingMenu.show` and `onTweenedBlackScreenTop` refuse to open or pop up mid-dream.
+- **Fixed stuck corpse inventory UI on Red Chompers (and other long-named containers):** vanilla `Inventory.show()` pads `deathDrop`/`itemInv` slot counts up to `labelName.Length / 4` (e.g. Red Chomper grows from 2 to 4 slots on open). `HandleContainerStateSync` now only grows capacity while an inventory is open and never shrinks label-padding slots mid-open (avoiding a needless hide/rebuild cycle and duplicate `onOpenContainer` trigger), and `InventoryShowSlotsSafe` destroys any stale `thisUI` before `Inventory.show()` creates a new one so an orphaned panel can never leak on screen.
+- **Faster silent-link auto-reconnect:** lowered `HostSilentReconnectSec` from 15 s to 12 s in `LinkLossReconnect` so a stalled Steam SDR route soft-reconnects in-world 4 s after the 8 s host-silent warning.
 
 ## 0.9.33-RO — Auto-reconnect on silent Steam links, stuck container UI & phantom proxy damage
 

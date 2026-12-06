@@ -27,7 +27,7 @@ namespace DWMPHorde.Networking
         private const float LinkLossDialGraceSec = 25f;
         private const float HostStallNoticeSec = 8f;
         /// <summary>Client in-world silence past this triggers an automatic soft reconnect instead of hanging on a dead route.</summary>
-        private const float HostSilentReconnectSec = 15f;
+        private const float HostSilentReconnectSec = 12f;
 
         /// <summary>When the window ends (unscaled time); 0 = no reconnect running.</summary>
         private float _linkLossUntil;
