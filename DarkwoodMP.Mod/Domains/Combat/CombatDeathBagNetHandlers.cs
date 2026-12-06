@@ -282,6 +282,28 @@ namespace DWMPHorde.Networking
             return drop;
         }
 
+        private static DeathDrop FindDeathBagNear(Vector3 pos, float maxDist, bool untaggedOnly = false)
+        {
+            Vector2 posXZ = new Vector2(pos.x, pos.z);
+            float bestDist = maxDist;
+            DeathDrop best = null;
+            foreach (DeathDrop dd in Players.DeathBagRegistry.Live)
+            {
+                if (dd == null)
+                    continue;
+                if (untaggedOnly && !string.IsNullOrEmpty(Sync.DeathBagNetworkId.GetBagId(dd.gameObject)))
+                    continue;
+                Vector2 ddXZ = new Vector2(dd.transform.position.x, dd.transform.position.z);
+                float d = Vector2.Distance(ddXZ, posXZ);
+                if (d < bestDist)
+                {
+                    bestDist = d;
+                    best = dd;
+                }
+            }
+            return best;
+        }
+
         internal void HandleDeathBagSpawn(DeathBagSpawnMessage msg)
         {
             Vector3 pos = new Vector3(msg.PosX, msg.PosY, msg.PosZ);
@@ -304,7 +326,18 @@ namespace DWMPHorde.Networking
             }
             else
             {
-                bagId = System.Guid.NewGuid().ToString("N");
+                bagId = "bag_" + Mathf.RoundToInt(pos.x * 2f) + "_" + Mathf.RoundToInt(pos.z * 2f);
+            }
+
+            // Dedup by position too: after save/reload or host migration a bag already loaded from
+            // disk can carry a different id; re-bind its id instead of spawning a duplicate.
+            DeathDrop nearby = FindDeathBagNear(pos, 15f);
+            if (nearby != null)
+            {
+                Sync.DeathBagNetworkId.Ensure(nearby.gameObject, bagId, msg.InWater);
+                RegisterDeathBag(bagId, nearby);
+                ModRuntime.LegacyInfo($"[Death] Re-bound existing death bag near {pos} to id={bagId}");
+                return;
             }
 
             ModRuntime.LegacyInfo($"[Death] Spawning death bag id={bagId} at {pos} water={msg.InWater}");
@@ -390,30 +423,18 @@ namespace DWMPHorde.Networking
             Vector3 pos = new Vector3(msg.PosX, msg.PosY, msg.PosZ);
             DeathDrop found = null;
 
-            // Primary: stable BagId
+            // Primary: stable BagId; fallback: nearest live bag at the same spot (handles stale ids across reload/migration).
             if (!string.IsNullOrEmpty(msg.BagId))
             {
                 if (!_lootedDeathBagIds.Add(msg.BagId))
                     return;
                 found = FindDeathBagById(msg.BagId);
+                if (found == null)
+                    found = FindDeathBagNear(pos, 15f);
             }
             else
             {
-                // Legacy packets lacked an id. Keep this fallback scoped to untagged bags.
-                Vector2 posXZ = new Vector2(pos.x, pos.z);
-                float bestDist = 2f;
-                foreach (DeathDrop dd in Players.DeathBagRegistry.Live)
-                {
-                    if (dd == null || !string.IsNullOrEmpty(Sync.DeathBagNetworkId.GetBagId(dd.gameObject)))
-                        continue;
-                    Vector2 ddXZ = new Vector2(dd.transform.position.x, dd.transform.position.z);
-                    float d = Vector2.Distance(ddXZ, posXZ);
-                    if (d < bestDist)
-                    {
-                        bestDist = d;
-                        found = dd;
-                    }
-                }
+                found = FindDeathBagNear(pos, 15f, untaggedOnly: true);
             }
 
             if (found != null)

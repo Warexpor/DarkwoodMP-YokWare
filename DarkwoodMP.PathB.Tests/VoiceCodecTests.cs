@@ -205,7 +205,8 @@ public class VoiceCodecTests
         float whisperRange = VoiceCodec.RangeShareFor(0.20f);
         float normalRange = VoiceCodec.RangeShareFor(0.60f);
         float shoutRange = VoiceCodec.RangeShareFor(0.95f);
-        Assert.True(whisperRange < 0.28f && normalRange > 0.40f && shoutRange > 0.90f,
+        Assert.True(whisperRange < 0.45f && normalRange > 0.60f && shoutRange > 0.95f
+            && whisperRange < normalRange && normalRange < shoutRange,
             $"expected distinct whisper/normal/shout shares, got {whisperRange}/{normalRange}/{shoutRange}");
 
         Assert.Equal(0f, VoiceCodec.EnemyAlertRangeFor(0.30f, 80f, 450f));

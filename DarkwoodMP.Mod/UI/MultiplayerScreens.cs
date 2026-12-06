@@ -137,6 +137,11 @@ namespace DWMPHorde
         /// </summary>
         internal static void AutoOpen()
         {
+            if (Core.loadingGame && Vm.Current != null)
+            {
+                Vm.CloseAll(restoreMenu: false);
+                return;
+            }
             if (Net?.HasSteamInviteBlockedByCompatibility == true && Role == NetworkRole.Offline
                 && Core.mainMenu && !Core.loadingGame
                 && Vm.Current?.ConfirmUp != true && VmTextField.Editing == null
@@ -155,6 +160,8 @@ namespace DWMPHorde
                 return;
             var share = Net.WorldSaveShare;
             if (share == null || !share.IsAwaitingSlotPick || share.HasTerminalShareFailure || Role == NetworkRole.Offline)
+                return;
+            if (Vm.Current?.ConfirmUp == true)
                 return;
             MainMenu menu = Vm.Menu;
             if (menu == null || !menu.gameObject.activeInHierarchy)
@@ -694,6 +701,8 @@ namespace DWMPHorde
             yield return Setting(ModConfig.FriendlyFireEnabled, ask: !offline);
             yield return Setting(ModConfig.LootShareModeSetting, ask: !offline);
             yield return Setting(ModConfig.DoubleItemsEnabled, ask: !offline);
+            yield return Setting(ModConfig.SharedTraderReputation, ask: !offline);
+            yield return Setting(ModConfig.SharedLivesEnabled, ask: !offline);
             yield return Setting(ModConfig.NightMonsterMultiplier, ask: !offline);
             yield return Setting(ModConfig.NightMonstersPerPlayer, ask: !offline);
             yield return Setting(ModConfig.VoiceAlertsEnemies, ask: !offline);
@@ -713,14 +722,20 @@ namespace DWMPHorde
         private static void BuildHostSettings(VmBuilder b)
         {
             b.Header("Host settings", 178f + 100f);
-            float z = 186f;
-            const float step = 34f;
+            float z = 196f;
+            const float step = 29f;
             bool offline = Role == NetworkRole.Offline;
 
             b.Choice("Friendly fire", z, YesNo, () => ModConfig.FriendlyFireEnabled == null || ModConfig.FriendlyFireEnabled.Value ? 1 : 0,
                 i => { if (ModConfig.FriendlyFireEnabled != null) ModConfig.FriendlyFireEnabled.Value = i == 1; });
             z -= step;
             b.Choice("Extra loot", z, LootChoices, () => ModConfig.GetLootShareMode() == LootShareMode.Off ? 0 : 1, SetLoot);
+            z -= step;
+            b.Choice("Shared reputation", z, YesNo, () => ModConfig.SharedTraderReputation == null || ModConfig.SharedTraderReputation.Value ? 1 : 0,
+                i => { if (ModConfig.SharedTraderReputation != null) ModConfig.SharedTraderReputation.Value = i == 1; });
+            z -= step;
+            b.Choice("Shared lives", z, YesNo, () => ModConfig.SharedLivesEnabled == null || ModConfig.SharedLivesEnabled.Value ? 1 : 0,
+                i => { if (ModConfig.SharedLivesEnabled != null) ModConfig.SharedLivesEnabled.Value = i == 1; });
             z -= step;
             b.Choice("Night monsters", z, NightMonsterChoices, NightMonsterIndex,
                 i => { if (ModConfig.NightMonsterMultiplier != null) ModConfig.NightMonsterMultiplier.Value = NightMonsterValues[i]; });

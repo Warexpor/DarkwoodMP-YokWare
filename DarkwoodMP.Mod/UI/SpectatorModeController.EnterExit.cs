@@ -106,8 +106,15 @@ namespace DWMPHorde.Spectator
                     player.Rigidbody.position = tpPos;
             }
 
-            // Move AudioListener to follow target so world SFX volume matches camera (5.3).
+            // Move AudioListener to follow target so world SFX volume matches camera.
             BindAudioListener(player, remoteTransform.position);
+            if (_bodyMoved)
+            {
+                // Vanilla Player.die fades all game audio out for 2.5 s until respawn; bring it
+                // back promptly when entering spectator mode so the spectated player's world is audible.
+                player.removeLowPass();
+                Singleton<Controller>.Instance?.fadeAudio(fadeOut: false, 0.6f, musicToo: true);
+            }
 
             var proxyGo = remoteTransform.gameObject;
             _proxyVision = PlayerVisionController.From(proxyGo);

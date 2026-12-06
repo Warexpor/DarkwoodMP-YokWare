@@ -596,7 +596,10 @@ namespace DWMPHorde.Networking
                 state.reputation = msg.Reputation;
             }
             if (!perPlayerRep)
+            {
+                Patches.ReputationSyncUtil.MirrorSharedTraderReputation(msg.NpcName, msg.Reputation);
                 Patches.ReputationSyncUtil.RefreshOpenTrade(msg.NpcName);
+            }
 
             if (msg.HasAttackedId)
                 Patches.NpcAttackedIdSync.ApplyAttackedId(state, msg.NpcName, msg.AttackedId);

@@ -148,7 +148,9 @@ namespace DWMPHorde.Patches
             Explodes explosion = __instance.GetComponent<Explodes>();
             bool exploded = explosion != null && !__state.WasActivated && Activated(explosion);
             Rigidbody body = __instance.GetComponent<Rigidbody>();
-            bool destroyed = flight.DestroyQueued || __instance.destroyOnLand || (exploded && explosion.destroyOnExplode);
+            bool knifeConsumed = flight.Rebound || (flight.GrantRecipient > 0 && string.IsNullOrEmpty(flight.ImpactItem));
+            bool destroyed = flight.DestroyQueued || __instance.destroyOnLand || knifeConsumed
+                || (exploded && explosion.destroyOnExplode);
             Location location = flight.Gasoline.Count > 0 ? Location.getSubAtPos(at) ?? Location.getAtPos(at) : null;
             int transientGasoline = 0;
             float transientScale = 0f;
@@ -338,7 +340,8 @@ namespace DWMPHorde.Patches
             }
             if (item == null)
                 return;
-            if (msg.Destroyed)
+            bool knifeConsumed = msg.Rebound || (msg.GrantRecipient > 0 && string.IsNullOrEmpty(msg.ImpactItem));
+            if (msg.Destroyed || knifeConsumed)
             {
                 EnemyAttackSender.Despawn(item.transform);
                 return;

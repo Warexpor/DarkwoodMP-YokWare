@@ -81,9 +81,16 @@ namespace DWMPHorde.Sync
                     InvItemClass created = slot.createItem(msg.ItemType, 1, 1f, InvItem.ModifierQuality.none, false);
                     if (!InvItemClass.isNull(created))
                     {
-                        InvItemTransferApply.ApplyMeta(created, msg.Durability, 0, false);
-                        InvItemUpgradeWire.Apply(created, msg.Upgrades);
-                        InvItemTransferApply.ApplyExtras(created, msg.RecoverableExtras);
+                        if (!created.baseClass.repairable && msg.Durability <= 0f)
+                        {
+                            created.removeAmount(1);
+                        }
+                        else
+                        {
+                            InvItemTransferApply.ApplyMeta(created, msg.Durability, 0, false);
+                            InvItemUpgradeWire.Apply(created, msg.Upgrades);
+                            InvItemTransferApply.ApplyExtras(created, msg.RecoverableExtras);
+                        }
                     }
                 }
             }

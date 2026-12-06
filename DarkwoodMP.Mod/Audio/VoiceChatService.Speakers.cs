@@ -17,7 +17,7 @@ namespace DWMPHorde.Audio
         private const float IdleReapSec = 30f;
 
         /// <summary>Seconds for the loudness envelope to fall from a shout to silence (it rises at once).</summary>
-        private const float LevelReleaseSec = 0.65f;
+        private const float LevelReleaseSec = 0.9f;
         /// <summary>Vanilla's sound-blocking layers (<c>Character.heardSound</c>: walls and solid world).</summary>
         private const int OcclusionMask = 32769;
         /// <summary>Close by, a voice is mostly in the middle; it pans fully from this far out.</summary>
@@ -187,8 +187,8 @@ namespace DWMPHorde.Audio
 
             float dt = Time.unscaledDeltaTime;
             float vol = UserVoiceVolume;
-            float rangeFull = ModConfig.VoiceFullVolumeDistance?.Value ?? 300f;
-            float rangeMax = ModConfig.VoiceMaxDistance?.Value ?? 1300f;
+            float rangeFull = ModConfig.VoiceFullVolumeDistance?.Value ?? 450f;
+            float rangeMax = ModConfig.VoiceMaxDistance?.Value ?? 2000f;
             // Heard from where this player listens (the followed player while spectating).
             Vector3 listen = LocalAudioService.GetListenPosition();
 
@@ -271,11 +271,12 @@ namespace DWMPHorde.Audio
 
                 // The louder they spoke, the farther it carries (whisper / normal / shout tiers).
                 float loud = VoiceCodec.RangeShareFor(s.LevelEnv);
-                float range = Mathf.Max(rangeMax * loud, 60f);
-                float full = Mathf.Min(rangeFull * loud, range * 0.5f);
+                float range = Mathf.Max(rangeMax * loud, 90f);
+                float full = Mathf.Min(rangeFull * Mathf.Lerp(0.55f, 1f, loud), range * 0.5f);
                 float t = Mathf.InverseLerp(range, full, dist);
-                proxVol = t * vol;
-                cutoff = Mathf.Lerp(4500f, 22000f, t);
+                float falloff = t > 0f ? Mathf.Pow(t, 0.75f) : 0f;
+                proxVol = falloff * vol;
+                cutoff = Mathf.Lerp(4500f, 22000f, falloff);
 
                 if (Time.unscaledTime >= s.NextOcclusionCheck)
                 {
@@ -493,7 +494,7 @@ namespace DWMPHorde.Audio
             if (s == null || s.Go == null)
                 return;
             UpdateSpeaker(s, 0f, UserVoiceVolume,
-                ModConfig.VoiceFullVolumeDistance?.Value ?? 300f, ModConfig.VoiceMaxDistance?.Value ?? 1300f,
+                ModConfig.VoiceFullVolumeDistance?.Value ?? 450f, ModConfig.VoiceMaxDistance?.Value ?? 2000f,
                 LocalAudioService.GetListenPosition());
         }
 

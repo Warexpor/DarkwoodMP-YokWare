@@ -79,14 +79,38 @@ namespace DWMPHorde.Patches
 
         private static void FanOut(LanNetworkManager net, Controller ctrl, int day)
         {
+            bool sharedRep = SessionSettings.SharedTraderReputation;
             // Vanilla sets isAfterNight only when the host stands in its hideout; otherwise
-            // HostAwayMorning ran it on the hideouts peers are in.
-            if (!ctrl.isAfterNight)
+            // HostAwayMorning ran it on the hideouts peers are in. When shared trader reputation
+            // is on, surviving the night always awards reputation regardless of hideout/visitor.
+            if (!ctrl.isAfterNight && !sharedRep)
                 return;
             var flags = Singleton<Flags>.Instance;
             var scenarios = Singleton<NightScenarios>.Instance;
             bool showHelp = scenarios != null && scenarios.scenarioId == 4
                 && Core.currentProfile != null && !Core.currentProfile.skippedPrologue;
+            bool treeBurnt = flags != null && flags.isFlagTrue("talkingTree_burnt");
+            string defaultTrader = Core.currentProfile != null && Core.currentProfile.chapter == 2
+                ? "theThree" : "nightTrader";
+            int fallbackRate = Core.currentProfile != null && Core.currentProfile.chapter == 2 ? 250 : 100;
+            int sharedDelta = 0;
+
+            // When shared trader reputation is on and the host survived outside the vanilla
+            // trader-reward path (e.g. away from a hideout or in a hideout with no visitor),
+            // make sure the host's own survival batch is counted too.
+            if (sharedRep && !treeBurnt)
+            {
+                bool hostFallen = DeathStateTracker.WasNightDeadAtMorning(net.LocalPlayerId, day)
+                    || DeathStateTracker.LocalNightDeath;
+                Player hostPlayer = Player.Instance;
+                bool hostAlive = hostPlayer != null && hostPlayer.alive;
+                bool hostGotVanillaTraderRep = ctrl.isAfterNight && HostAwayMorning.HostGotTraderReward;
+                if (!hostFallen && hostAlive && !hostGotVanillaTraderRep)
+                {
+                    Location hostLoc = hostPlayer.whereAmI != null ? hostPlayer.whereAmI.bigLocation : null;
+                    sharedDelta += hostLoc != null ? MorningRewardTable.ReputationFor(hostLoc) : fallbackRate;
+                }
+            }
 
             foreach (RemotePlayerProxy proxy in new List<RemotePlayerProxy>(net.GetAllProxies()))
             {
@@ -102,26 +126,29 @@ namespace DWMPHorde.Patches
                 // Standing with the morning's trader, at the rate of the hideout the player greets the
                 // morning in (he came to one hideout; the others still earned it).
                 Location loc = HostAwayMorning.PeerHome(proxy, fallen);
-                if (loc == null || !HostAwayMorning.HadMorning(loc))
+                if (!sharedRep && (loc == null || !HostAwayMorning.HadMorning(loc)))
                     continue;
 
                 NPC trader = HostAwayMorning.MorningTrader;
                 NPC wolf = HostAwayMorning.MorningWolf;
-                bool traderRep = trader != null && flags != null && !flags.isFlagTrue("talkingTree_burnt");
+                bool traderRep = (trader != null || sharedRep) && !treeBurnt;
                 bool vigilant = InstalledGame.IsNightmare && proxy.RemoteSkills.Contains("vigilant");
                 int repGain = 0;
                 string traderName = string.Empty;
                 if (traderRep)
                 {
                     if (!fallen || vigilant)
-                        repGain = MorningRewardTable.ReputationFor(loc);
-                    traderName = trader.name;
+                        repGain = loc != null ? MorningRewardTable.ReputationFor(loc) : fallbackRate;
+                    traderName = trader != null ? trader.name : defaultTrader;
                 }
                 else if (InstalledGame.IsNightmare && !fallen && wolf != null)
                 {
                     repGain = Core.currentProfile != null && (int)Core.currentProfile.difficulty > 0 ? 30 : 40;
                     traderName = wolf.name;
                 }
+                if (sharedRep && repGain != 0)
+                    sharedDelta += repGain;
+
                 var msg = new MorningRewardMessage
                 {
                     Day = day,
@@ -132,7 +159,25 @@ namespace DWMPHorde.Patches
                 };
                 net.SendToPlayer(id, NetMessageType.MorningReward, w => msg.Serialize(w),
                     DeliveryMethod.ReliableOrdered);
-                ModRuntime.LegacyInfo($"[MorningRep] p{id} at {loc.name}: {(fallen ? "settle Pittance" : $"{traderName} +{repGain}")}");
+                ModRuntime.LegacyInfo($"[MorningRep] p{id} at {(loc != null ? loc.name : "world")}: {(fallen ? "settle Pittance" : $"{traderName} +{repGain}")}");
+            }
+
+            if (sharedRep && flags != null)
+            {
+                string canonicalTrader = HostAwayMorning.MorningTrader != null
+                    ? HostAwayMorning.MorningTrader.name : defaultTrader;
+                Flags.NPCState st = flags.getNPCState(canonicalTrader);
+                if (st == null)
+                {
+                    st = new Flags.NPCState { name = canonicalTrader, wantsToTalk = true };
+                    flags.npcStates.Add(st);
+                }
+                if (sharedDelta != 0)
+                    st.reputation += sharedDelta;
+                ReputationSyncUtil.MirrorSharedTraderReputation(canonicalTrader, st.reputation);
+                NpcAttackedIdSync.BroadcastFromHost(canonicalTrader, st.reputation, st.attackedID,
+                    hasDead: true, dead: st.dead, deadId: st.deadID);
+                ModRuntime.LegacyInfo($"[MorningRep] shared party standing '{canonicalTrader}' ({sharedDelta:+0;-0;0} extra) → {st.reputation}");
             }
         }
     }
@@ -167,6 +212,9 @@ namespace DWMPHorde.Patches
 
         /// <summary>The night trader who came this morning, wherever he went.</summary>
         internal static NPC MorningTrader => _trader != null ? _trader : null;
+
+        /// <summary>True when the host stood in a hideout and the morning trader visited it (vanilla added host's reward).</summary>
+        internal static bool HostGotTraderReward => _hostHome != null && _trader != null;
 
         /// <summary>The Wolfman who came this morning, wherever he went.</summary>
         internal static NPC MorningWolf => _wolf != null ? _wolf : null;

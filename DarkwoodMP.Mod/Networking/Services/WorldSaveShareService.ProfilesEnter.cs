@@ -153,6 +153,7 @@ namespace DWMPHorde.Networking
             {
                 try
                 {
+                    YokWare.VanillaMenu.Vm.CloseAll(restoreMenu: false);
                     MainMenu menu = Singleton<MainMenu>.Instance;
                     if (menu != null)
                         menu.creatingProfile = false;
@@ -192,6 +193,7 @@ namespace DWMPHorde.Networking
             Core.doLoadChapterSave = false;
             Time.timeScale = 1f;
 
+            YokWare.VanillaMenu.Vm.CloseAll(restoreMenu: false);
             if (Singleton<MainMenu>.Instance != null)
                 Singleton<MainMenu>.Instance.close();
 

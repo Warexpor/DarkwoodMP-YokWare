@@ -312,8 +312,26 @@ namespace DWMPHorde.Networking
                         state = new Flags.NPCState { name = msg.TraderName, wantsToTalk = true };
                         flags.npcStates.Add(state);
                     }
-                    state.reputation += msg.Reputation;
-                    state.reputation += pittance;
+                    bool sharedRep = SessionSettings.SharedTraderReputation;
+                    // When shared trader reputation is on, the host already added every surviving
+                    // player's batch into the party standing and broadcast ReputationSync.
+                    if (!sharedRep)
+                        state.reputation += msg.Reputation;
+                    if (pittance != 0)
+                    {
+                        state.reputation += pittance;
+                        if (sharedRep)
+                        {
+                            Patches.ReputationSyncUtil.MirrorSharedTraderReputation(msg.TraderName, state.reputation);
+                            var repMsg = new ReputationSyncMessage
+                            {
+                                NpcName = msg.TraderName,
+                                Reputation = state.reputation
+                            };
+                            _net.Broadcast(NetMessageType.ReputationSync, w => repMsg.Serialize(w),
+                                LiteNetLib.DeliveryMethod.ReliableOrdered);
+                        }
+                    }
 
                     string traderName = msg.TraderName;
                     Controller ctrl = Singleton<Controller>.Instance;

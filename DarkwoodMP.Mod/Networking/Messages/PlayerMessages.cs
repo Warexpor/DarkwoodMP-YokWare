@@ -540,16 +540,22 @@ namespace DWMPHorde.Networking
     {
         public int Pool;
         public bool Active;
+        public int BaseLives;
+        public int ScaledPartyCount;
 
         public void Serialize(NetWriter w)
         {
             w.Put(Pool);
             w.Put(Active);
+            w.Put(BaseLives);
+            w.Put(ScaledPartyCount);
         }
         public static SharedLivesStateMessage Deserialize(NetReader r) => new SharedLivesStateMessage
         {
             Pool = r.GetInt(),
-            Active = r.GetBool()
+            Active = r.GetBool(),
+            BaseLives = r.GetInt(),
+            ScaledPartyCount = r.GetInt()
         };
     }
 

@@ -18,6 +18,8 @@ namespace DWMPHorde
         private static LootShareMode _hostLootShare;
         private static int _hostPartyMultiplier;
         private static bool _hostSoloHomeDream;
+        private static bool _hostSharedTraderReputation;
+        private static bool _hostSharedLivesEnabled;
 
         public static bool FriendlyFireEnabled
         {
@@ -61,6 +63,28 @@ namespace DWMPHorde
             }
         }
 
+        /// <summary>Trader reputation is shared across all traders and players (default true).</summary>
+        public static bool SharedTraderReputation
+        {
+            get
+            {
+                if (_hostApplied)
+                    return _hostSharedTraderReputation;
+                return ModConfig.SharedTraderReputation == null || ModConfig.SharedTraderReputation.Value;
+            }
+        }
+
+        /// <summary>Hard/Nightmare runs use one shared party life pool (default true).</summary>
+        public static bool SharedLivesEnabled
+        {
+            get
+            {
+                if (_hostApplied)
+                    return _hostSharedLivesEnabled;
+                return ModConfig.SharedLivesEnabled == null || ModConfig.SharedLivesEnabled.Value;
+            }
+        }
+
         /// <summary>
         /// Host-announced party multiplier, or 0 when none was announced (callers then derive it
         /// from the shared roster, see <see cref="CoopBalance.GetPartyMultiplier"/>).
@@ -69,9 +93,11 @@ namespace DWMPHorde
 
         /// <summary>Client: take the host's values. <paramref name="partyMultiplier"/> below 1 means "derive locally".</summary>
         public static void ApplyFromHost(bool friendlyFire, LootShareMode lootShare, bool doubleItems,
-            int partyMultiplier, bool soloHomeDream)
+            int partyMultiplier, bool soloHomeDream, bool sharedTraderReputation = true, bool sharedLivesEnabled = true)
         {
             _hostSoloHomeDream = soloHomeDream;
+            _hostSharedTraderReputation = sharedTraderReputation;
+            _hostSharedLivesEnabled = sharedLivesEnabled;
             _hostFriendlyFire = friendlyFire;
             _hostLootShare = lootShare;
             _hostDoubleItems = doubleItems;
@@ -88,6 +114,8 @@ namespace DWMPHorde
             _hostLootShare = LootShareMode.Off;
             _hostPartyMultiplier = 0;
             _hostSoloHomeDream = false;
+            _hostSharedTraderReputation = true;
+            _hostSharedLivesEnabled = true;
         }
     }
 }

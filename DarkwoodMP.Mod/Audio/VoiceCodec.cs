@@ -64,25 +64,25 @@ namespace DWMPHorde.Audio
 
         /// <summary>
         /// Share of <c>VoiceMaxDistance</c> that a voice at <paramref name="level"/> (0..1) carries:
-        /// whisper stays tight (0.15..0.28), normal fills a clearing/hideout (0.28..0.68), shout carries full range (0.68..1.0).
+        /// whisper stays local (0.28..0.45), normal fills a clearing/hideout (0.45..0.85), shout carries full range (0.85..1.0).
         /// </summary>
         public static float RangeShareFor(float level)
         {
             if (level <= 0f)
-                return 0.15f;
+                return 0.28f;
             if (level < NormalMinLevel)
             {
                 float u = level / NormalMinLevel;
-                return 0.15f + (0.28f - 0.15f) * u;
+                return 0.28f + (0.45f - 0.28f) * u;
             }
             if (level < ShoutMinLevel)
             {
                 float u = (level - NormalMinLevel) / (ShoutMinLevel - NormalMinLevel);
-                return 0.28f + (0.68f - 0.28f) * u;
+                return 0.45f + (0.85f - 0.45f) * u;
             }
             float s = (level - ShoutMinLevel) / (1f - ShoutMinLevel);
             if (s > 1f) s = 1f;
-            return 0.68f + (1f - 0.68f) * s;
+            return 0.85f + (1f - 0.85f) * s;
         }
 
         /// <summary>

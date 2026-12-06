@@ -9,7 +9,7 @@ using BepInEx.Logging;
 using MelonLoader;
 
 [assembly: MelonInfo(typeof(YokWare.ManualSaves.ManualSavesPlugin),
-    "YokWare Manual Saves", "1.0.0", "yokware")]
+    "YokWare Manual Saves", YokWare.ManualSaves.PluginInfo.Version, "yokware")]
 [assembly: MelonGame("Acid Wizard Studio", "Darkwood")]
 [assembly: MelonAdditionalDependencies("DarkwoodMP.Mod")]
 #endif
@@ -37,12 +37,32 @@ namespace YokWare.ManualSaves
 #if MELONLOADER
     public sealed class ManualSavesPlugin : MelonMod
     {
+        private static GameObject _hostGo;
+
         public override void OnInitializeMelon()
         {
             LoggerInstance.Msg(PluginInfo.Name + " v" + PluginInfo.Version + " — F3 opens the save slots");
-            var go = new GameObject("YokWare_ManualSaves");
-            Object.DontDestroyOnLoad(go);
-            go.AddComponent<SavesScreen>();
+            EnsureHost();
+        }
+
+        public override void OnSceneWasLoaded(int buildIndex, string sceneName)
+        {
+            EnsureHost();
+        }
+
+        public override void OnUpdate()
+        {
+            if (_hostGo == null)
+                EnsureHost();
+        }
+
+        private static void EnsureHost()
+        {
+            if (_hostGo != null)
+                return;
+            _hostGo = new GameObject("YokWare_ManualSaves");
+            Object.DontDestroyOnLoad(_hostGo);
+            _hostGo.AddComponent<SavesScreen>();
         }
     }
 #endif

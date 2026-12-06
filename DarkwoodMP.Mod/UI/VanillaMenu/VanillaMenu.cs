@@ -1529,7 +1529,7 @@ namespace YokWare.VanillaMenu
         private static void Postfix()
         {
             if (Vm.Current != null)
-                Vm.CloseAll(restoreMenu: true);
+                Vm.CloseAll(restoreMenu: !Core.loadingGame && Core.mainMenu);
         }
     }
 }

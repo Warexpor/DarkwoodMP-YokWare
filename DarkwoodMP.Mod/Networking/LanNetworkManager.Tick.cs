@@ -210,7 +210,11 @@ namespace DWMPHorde.Networking
             if (perf) ClientPerfProbe.BeginUpdateSegment("physTimer");
             _physicsSendTimer += Time.deltaTime;
             // Physics runs while awake; dream free bodies are also allowed.
-            bool physTick = _physicsSendTimer >= PhysicsSendInterval && !shareBusy;
+            Player dragPlayer = Player.Instance;
+            float physInterval = (dragPlayer != null && dragPlayer.dragging && dragPlayer.itemBeingDragged != null)
+                ? DragPhysicsSendInterval
+                : PhysicsSendInterval;
+            bool physTick = _physicsSendTimer >= physInterval && !shareBusy;
             if (physTick)
                 _physicsSendTimer = 0f;
             if (perf) ClientPerfProbe.EndUpdateSegment();
