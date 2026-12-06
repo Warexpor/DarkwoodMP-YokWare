@@ -509,7 +509,7 @@ namespace DWMPHorde.Sync
                             float delta = gs.FuelDelta;
                             float before = gen.fuel;
                             gen.addFuel(delta);
-                            ApplyGeneratorState(gen, gs.IsOn, gen.fuel, gs.LowPower);
+                            ApplyGeneratorState(gen, gs.IsOn, gen.fuel, gs.LowPower, gs.Switched);
                             gs.Fuel = gen.fuel;
                             gs.FuelDelta = 0f;
                             gs.IsOn = gen.isOn;
@@ -521,7 +521,7 @@ namespace DWMPHorde.Sync
                         {
                             // A client's switch: the host's fuel stands (the client's copy lags
                             // the host's drain and would overwrite it); the fan-out carries it.
-                            ApplyGeneratorState(gen, gs.IsOn, gen.fuel, gs.LowPower);
+                            ApplyGeneratorState(gen, gs.IsOn, gen.fuel, gs.LowPower, gs.Switched);
                             gs.Fuel = gen.fuel;
                             gs.IsOn = gen.isOn;
                             gs.LowPower = gen.lowPower;
@@ -529,7 +529,7 @@ namespace DWMPHorde.Sync
                         }
                         else
                         {
-                            ApplyGeneratorState(gen, gs.IsOn, gs.Fuel, gs.LowPower);
+                            ApplyGeneratorState(gen, gs.IsOn, gs.Fuel, gs.LowPower, gs.Switched);
                         }
                     }
                 }
