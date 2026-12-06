@@ -33,9 +33,10 @@ namespace DWMPHorde.Spectator
 
             // Listen + cull from new target immediately
             SyncAudioListener();
-            RefreshWorldGridAt(newTarget.position);
+            EnsureTargetGridLoaded(newTarget.position, FollowTargetGridName);
             _lastGridRefreshPos = newTarget.position;
-            _nextGridRefreshAt = Time.unscaledTime + 2f;
+            _lastGridRefreshName = FollowTargetGridName;
+            _nextGridRefreshAt = Time.unscaledTime + 0.5f;
 
             // Teleport player to new target (a living player's body stays where it stands)
             var player = Player.Instance;
@@ -136,10 +137,11 @@ namespace DWMPHorde.Spectator
                 player.noClipMode = true;
             }
 
-            // Load WorldGrid / cullables around the spectated peer immediately (5.3).
-            RefreshWorldGridAt(remoteTransform.position);
+            // Load WorldGrid / cullables / outside pad around the spectated peer immediately.
+            EnsureTargetGridLoaded(remoteTransform.position, FollowTargetGridName);
             _lastGridRefreshPos = remoteTransform.position;
-            _nextGridRefreshAt = Time.unscaledTime + 2f;
+            _lastGridRefreshName = FollowTargetGridName;
+            _nextGridRefreshAt = Time.unscaledTime + 0.5f;
 
             if (Singleton<UI>.Instance != null)
                 Singleton<UI>.Instance.hideVisibleUI();
@@ -227,6 +229,8 @@ namespace DWMPHorde.Spectator
         {
             _spectateTargetIndex = -1;
             _followTarget = null;
+            _lastGridRefreshName = null;
+            ReleaseSpectatedOutsideLocation();
 
             cam.followTarget = null;
 
@@ -237,6 +241,7 @@ namespace DWMPHorde.Spectator
             }
 
             RestorePlayerPosition(player);
+            RefreshWorldGridAt(player._transform.position);
             RestoreAudioListener(player);
             player.stopImmobilise();
             player.switchVisibilty(true);
@@ -256,6 +261,8 @@ namespace DWMPHorde.Spectator
 
             _spectateTargetIndex = -1;
             _followTarget = null;
+            _lastGridRefreshName = null;
+            ReleaseSpectatedOutsideLocation();
 
             var player = Player.Instance;
             if (player != null)

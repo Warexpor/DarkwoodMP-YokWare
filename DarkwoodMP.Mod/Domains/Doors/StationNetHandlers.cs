@@ -265,8 +265,26 @@ namespace DWMPHorde.Networking
 
         internal void HandleFeederState(FeederStateMessage msg)
         {
-            // Only the host can refill a shared well. Client messages report a drink.
-            if (_net.Role == NetworkRole.Host && msg.Active)
+            // Drinking from a well is personal: never drain another player's well.
+            // A client's Active=false in RN only lets the host roll a well ambush.
+            if (!msg.Active)
+            {
+                if (_net.Role == NetworkRole.Host)
+                {
+                    _net.SuppressRelay();
+                    if (InstalledGame.NightmareCoopEnabled && _net.CurrentReceivePlayerId > 0)
+                    {
+                        Vector3 pos = new Vector3(msg.PosX, msg.PosY, msg.PosZ);
+                        Feeder feeder = WorldQueryHelper.FindNearest<Feeder>(pos, 2f);
+                        if (feeder != null && feeder.isEnabled)
+                            Patches.NightmareFeederClickPatch.TryHostAmbush(_net, _net.CurrentReceivePlayerId, feeder);
+                    }
+                }
+                return;
+            }
+
+            // Only the host can refill a well.
+            if (_net.Role == NetworkRole.Host)
             {
                 _net.SuppressRelay();
                 return;
@@ -288,24 +306,17 @@ namespace DWMPHorde.Networking
 
         private bool TryApplyFeederState(FeederStateMessage msg, int actorId)
         {
+            if (!msg.Active) return true;
             Vector3 pos = new Vector3(msg.PosX, msg.PosY, msg.PosZ);
             Feeder feeder = WorldQueryHelper.FindNearest<Feeder>(pos, 2f);
-            // Hold both active and inactive states until construction enables the well:
-            // Feeder.enable() refills the well to Active=true, so dropping an earlier
-            // Active=false before enable() would leave a drunk well full after repair.
             if (feeder == null || !feeder.isEnabled) return false;
             if (feeder.Active == msg.Active) return true;
 
             using (new NetworkApplyGuard())
             {
-                if (msg.Active)
-                    feeder.makeActive();
-                else
-                    feeder.makeInactive();
+                feeder.makeActive();
             }
 
-            if (!msg.Active && actorId > 0 && _net.Role == NetworkRole.Host && InstalledGame.NightmareCoopEnabled)
-                Patches.NightmareFeederClickPatch.TryHostAmbush(_net, actorId, feeder);
             ModRuntime.LegacyInfo($"[FeederSync] applied Active={feeder.Active} at {pos}");
             return true;
         }
@@ -326,7 +337,7 @@ namespace DWMPHorde.Networking
             }
         }
 
-        /// <summary>Host: push feeder Active state for joiners (inactive ones matter most).</summary>
+        /// <summary>Host: push refilled feeders to joiners (drinks are per-player, never drained remotely).</summary>
         internal void SendFeederStatesTo(int targetPlayerId)
         {
             if (_net.Role != NetworkRole.Host) return;
@@ -336,14 +347,14 @@ namespace DWMPHorde.Networking
             for (int i = 0; i < all.Length; i++)
             {
                 Feeder f = all[i];
-                if (f == null || !f.isEnabled || PersonalPads.Contains(f.transform)) continue;
+                if (f == null || !f.isEnabled || !f.Active || PersonalPads.Contains(f.transform)) continue;
                 Vector3 p = f.transform.position;
                 var msg = new FeederStateMessage
                 {
                     PosX = p.x,
                     PosY = p.y,
                     PosZ = p.z,
-                    Active = f.Active
+                    Active = true
                 };
                 _net.SendBulkOrAll(NetMessageType.FeederState, w => msg.Serialize(w), targetPlayerId);
                 sent++;

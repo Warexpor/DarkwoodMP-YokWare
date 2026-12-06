@@ -519,9 +519,9 @@ namespace DWMPHorde.Players
         {
             if (!_hasState || _rb == null || _coHeld || (_isVaulting && !_vaultFinishing))
                 return;
-            Vector3 euler = transform.eulerAngles;
-            euler.y = Mathf.LerpAngle(euler.y, _targetRotationY, 1f - Mathf.Exp(-BodyTurnRate * Time.deltaTime));
-            transform.eulerAngles = euler;
+            float curY = Networking.EntityStateBroadcastService.ReadYaw2D(transform);
+            float nextY = Mathf.LerpAngle(curY, _targetRotationY, 1f - Mathf.Exp(-BodyTurnRate * Time.deltaTime));
+            transform.rotation = Quaternion.Euler(90f, nextY, 0f);
         }
 
         // Forces shadow to always point straight down for correct 2.5D appearance

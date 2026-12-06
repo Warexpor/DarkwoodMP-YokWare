@@ -471,7 +471,7 @@ namespace DWMPHorde.Networking
             else if (!_displayPositions.ContainsKey(e.Index))
             {
                 _displayPositions[e.Index] = c.transform.position;
-                _displayRotations[e.Index] = c.transform.eulerAngles.y;
+                _displayRotations[e.Index] = EntityStateBroadcastService.ReadYaw2D(c.transform);
             }
 
             if (state.Timeline.Count == 0 && !snap)
@@ -594,9 +594,7 @@ namespace DWMPHorde.Networking
             }
             if (c != null && c.transform != null)
             {
-                Vector3 euler = c.transform.eulerAngles;
-                euler.y = rotY;
-                c.transform.eulerAngles = euler;
+                c.transform.rotation = Quaternion.Euler(90f, rotY, 0f);
             }
         }
 

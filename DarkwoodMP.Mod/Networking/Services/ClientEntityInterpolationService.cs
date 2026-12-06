@@ -35,8 +35,11 @@ namespace DWMPHorde.Networking
             public float interval;
             /// <summary>Shown minus sampled position after new data replaced a coast or hold; fades out.</summary>
             public Vector3 blendErr;
+            /// <summary>Shown minus sampled yaw (degrees) after new data replaced a coast or hold; fades out.</summary>
+            public float blendRotErr;
             /// <summary>Last frame's sampled pose (before <see cref="blendErr"/>), render time and kind.</summary>
             public Vector3 lastRaw;
+            public float lastRawRotY;
             public float lastRenderT;
             public TimelinePoseKind lastKind;
             /// <summary>Host time of the newest sample when the last frame was sampled.</summary>

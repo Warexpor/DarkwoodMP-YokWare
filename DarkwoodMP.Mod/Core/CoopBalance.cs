@@ -92,25 +92,29 @@ namespace DWMPHorde
 
         /// <summary>
         /// Host: the night monster multiplier for one hideout with <paramref name="playersHome"/>
-        /// living players home in it. With <c>NightMonstersPerPlayer</c> on, each of them adds a
-        /// full share (times <see cref="NightMonsterMultiplier"/>), capped at
+        /// living players home in it. With <c>NightMonstersPerPlayer</c> on, 1-2 players stay at
+        /// 1x and each extra player beyond 2 adds +0.5x (3p = 1.5x, 4p = 2x, 5p = 2.5x), multiplied
+        /// by <see cref="NightMonsterMultiplier"/> and capped at
         /// <see cref="MaxNightMonsterMultiplier"/>; off, the hideout gets one share however many are home.
         /// </summary>
         public static float NightMonsterMultiplierFor(int playersHome)
         {
             float v = NightMonsterMultiplier;
-            if (playersHome <= 1 || ModConfig.NightMonstersPerPlayer?.Value == false)
+            if (playersHome <= 2 || ModConfig.NightMonstersPerPlayer?.Value == false)
                 return v;
-            v *= playersHome;
+            v *= 0.5f * playersHome;
             return v > MaxNightMonsterMultiplier ? MaxNightMonsterMultiplier : v;
         }
 
-        /// <summary>A night scenario's per-kind count under the multiplier (rounded up, never below vanilla).</summary>
+        /// <summary>
+        /// A night scenario's per-kind count under the multiplier (rounded down, never below vanilla,
+        /// so 1.5x keeps single spawns at 1 and turns a spawn of 2 into 3).
+        /// </summary>
         public static int ScaledNightAmount(int amount, float mult)
         {
             if (amount <= 0 || mult <= 1f)
                 return amount;
-            return Math.Max(amount, (int)Math.Ceiling(amount * mult - 0.0001f));
+            return Math.Max(amount, (int)Math.Floor(amount * mult + 0.0001f));
         }
 
         public static bool IsUpgradeItemType(string type)

@@ -16,7 +16,7 @@ namespace DWMPHorde.Patches
     [HarmonyPatch(typeof(WorldGrid), "refreshPosition", new[] { typeof(Vector3), typeof(bool), typeof(bool) })]
     public static class SpectatorCullingPatch
     {
-        private static void Prefix(object[] __args)
+        private static void Prefix(ref Vector3 pos)
         {
             var spec = SpectatorModeController.Instance;
             if (spec == null || !spec.IsSpectating)
@@ -24,14 +24,30 @@ namespace DWMPHorde.Patches
 
             Vector3? targetPos = spec.FollowTargetPosition;
             if (targetPos.HasValue)
-                __args[0] = targetPos.Value;
+                pos = targetPos.Value;
         }
 
         private static void Postfix(WorldGrid __instance)
         {
             var spec = SpectatorModeController.Instance;
-            Vector3? body = spec != null ? spec.WatcherBodyPosition : (Vector3?)null;
-            if (__instance == null || !body.HasValue)
+            if (spec == null || !spec.IsSpectating || __instance == null)
+                return;
+
+            // Cross-grid spectate (e.g. local in overworld watching peer in outside location, or vice versa):
+            // vanilla refreshPosition only walks currentGrid, so also keep the target's grid active.
+            Vector3? targetPos = spec.FollowTargetPosition;
+            string targetGridName = spec.FollowTargetGridName;
+            if (targetPos.HasValue && !string.IsNullOrEmpty(targetGridName)
+                && (__instance.currentGrid == null
+                    || !string.Equals(__instance.currentGrid.name, targetGridName, System.StringComparison.OrdinalIgnoreCase)))
+            {
+                WorldGrid.Grid targetGrid = __instance.getGrid(targetGridName);
+                if (targetGrid != null)
+                    SpectatorModeController.RefreshSpecificGrid(targetGrid, targetPos.Value, force: false);
+            }
+
+            Vector3? body = spec.WatcherBodyPosition;
+            if (!body.HasValue)
                 return;
             float range = GameplayConstants.EntityActivationRange;
             if (__instance.grids != null)

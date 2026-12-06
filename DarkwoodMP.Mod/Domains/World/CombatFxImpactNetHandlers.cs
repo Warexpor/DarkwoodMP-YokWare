@@ -294,7 +294,7 @@ namespace DWMPHorde.Networking
             {
                 // Traps/: a land spawn can be a trap (a thrown bottle's broken_glass, a swamper spit's
                 // splat spawner); without it those never reached the clients.
-                string[] prefixes = { "", "Items/", "FX/", "Environment/", "Particles/", "Dummies/", "Fire/", "Weapons/", "Traps/", "Biomes/Grounds/" };
+                string[] prefixes = { "", "Items/", "FX/", "FX/Bloodsplats/", "Environment/", "Particles/", "Dummies/", "Fire/", "Weapons/", "Traps/", "Biomes/Grounds/" };
                 UnityEngine.Object prefab = null;
                 string foundPath = null;
                 foreach (var prefix in prefixes)
@@ -325,8 +325,7 @@ namespace DWMPHorde.Networking
                 }
                 else
                 {
-                    ModRuntime.Log?.LogWarning("[ExplosionSpawnRecv] prefab=" + msg.PrefabName + " NOT FOUND in any prefix at " + pos + " rot=" + rot.eulerAngles + " — falling back to Core.AddPrefab(" + msg.PrefabName + ")");
-                    Core.AddPrefab(msg.PrefabName, pos, rot, null, false);
+                    ModRuntime.Log?.LogWarning("[ExplosionSpawnRecv] prefab=" + msg.PrefabName + " NOT FOUND in any prefix at " + pos + " rot=" + rot.eulerAngles + " — skipping");
                 }
             }
             finally { TraverseHack.SetExplicitFlag(prevHack); }

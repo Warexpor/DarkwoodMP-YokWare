@@ -251,14 +251,12 @@ namespace DWMPHorde.Networking
             if (snapToHost)
             {
                 c.transform.position = p.Position;
-                Vector3 euler = c.transform.eulerAngles;
-                euler.y = p.RotY;
-                c.transform.eulerAngles = euler;
+                c.transform.rotation = Quaternion.Euler(90f, p.RotY, 0f);
                 StartDrivingPending(c, p, now, p.Position, p.RotY);
             }
             else
             {
-                StartDrivingPending(c, p, now, c.transform.position, c.transform.eulerAngles.y);
+                StartDrivingPending(c, p, now, c.transform.position, EntityStateBroadcastService.ReadYaw2D(c.transform));
             }
         }
 

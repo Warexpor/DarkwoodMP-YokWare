@@ -16,10 +16,8 @@ namespace DWMPHorde.Audio
         /// </summary>
         private const float IdleReapSec = 30f;
 
-        /// <summary>A whisper carries this share of <c>VoiceMaxDistance</c>; a shout all of it.</summary>
-        private const float QuietRangeShare = 0.35f;
         /// <summary>Seconds for the loudness envelope to fall from a shout to silence (it rises at once).</summary>
-        private const float LevelReleaseSec = 1.5f;
+        private const float LevelReleaseSec = 0.65f;
         /// <summary>Vanilla's sound-blocking layers (<c>Character.heardSound</c>: walls and solid world).</summary>
         private const int OcclusionMask = 32769;
         /// <summary>Close by, a voice is mostly in the middle; it pans fully from this far out.</summary>
@@ -271,8 +269,8 @@ namespace DWMPHorde.Audio
                 talkerPos = proxy.transform.position;
                 dist = DistXz(listen, talkerPos);
 
-                // The louder they spoke, the farther it carries.
-                float loud = Mathf.Lerp(QuietRangeShare, 1f, s.LevelEnv);
+                // The louder they spoke, the farther it carries (whisper / normal / shout tiers).
+                float loud = VoiceCodec.RangeShareFor(s.LevelEnv);
                 float range = Mathf.Max(rangeMax * loud, 60f);
                 float full = Mathf.Min(rangeFull * loud, range * 0.5f);
                 float t = Mathf.InverseLerp(range, full, dist);

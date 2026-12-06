@@ -76,13 +76,36 @@ namespace DWMPHorde
                 Player player = Player.Instance;
                 if (player == null || Core.loadingGame || !Core.worldGenFinished() || !PoolAppliesHere())
                     return;
-                _pool = Mathf.Max(0, player.lifes);
+                int baseLives = Mathf.Max(0, player.lifes);
+                bool doubled = TryDoubleOnceForCampaign(ref baseLives);
+                _pool = baseLives;
                 _hasPool = true;
-                ModLog.Event(LogCat.Death, "Shared lives pool starts at " + _pool);
+                MirrorLocal();
+                ModLog.Event(LogCat.Death, "Shared lives pool starts at " + _pool + (doubled ? " (doubled for co-op)" : ""));
                 Broadcast();
                 return;
             }
             MirrorLocal();
+        }
+
+        /// <summary>
+        /// Limited-lives campaigns double their starting pool once for co-op, persisted on the
+        /// campaign's sidecar meta so reloading never doubles it a second time.
+        /// </summary>
+        private static bool TryDoubleOnceForCampaign(ref int lives)
+        {
+            GameProfile profile = Core.currentProfile;
+            if (profile == null || profile.id < 1 || profile.id > 5 || lives <= 0)
+                return false;
+            CoopWorldCopyMeta meta = CoopWorldCopyMeta.TryLoad(profile.id);
+            if (meta != null && meta.SharedLivesDoubled)
+                return false;
+            lives *= 2;
+            if (meta == null)
+                meta = new CoopWorldCopyMeta { IsCoopCopy = false, OwnCampaign = true };
+            meta.SharedLivesDoubled = true;
+            CoopWorldCopyMeta.Write(profile.id, meta);
+            return true;
         }
 
         /// <summary>Host: set the pool outright (new campaign, test pilot). Broadcasts.</summary>

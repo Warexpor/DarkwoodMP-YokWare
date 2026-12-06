@@ -105,6 +105,7 @@ namespace DWMPHorde.Networking
                         {
                             // A teleport: the jump is the host's, nothing to smooth.
                             state.blendErr = Vector3.zero;
+                            state.blendRotErr = 0f;
                         }
                         else if (newestT != state.lastNewestT
                             && (state.lastKind == TimelinePoseKind.Coasting || state.lastKind == TimelinePoseKind.Holding))
@@ -113,19 +114,24 @@ namespace DWMPHorde.Networking
                             // samples say for last frame fades out instead of jumping.
                             state.Timeline.Sample(state.lastRenderT, state.interval, out TimelineSample redo);
                             state.blendErr += state.lastRaw - new Vector3(redo.X, redo.Y, redo.Z);
+                            state.blendRotErr = Mathf.DeltaAngle(redo.RotY, state.lastRawRotY + state.blendRotErr);
                         }
                     }
                     state.blendErr *= blendKeep;
                     if (state.blendErr.sqrMagnitude < 0.0001f)
                         state.blendErr = Vector3.zero;
+                    state.blendRotErr *= blendKeep;
+                    if (Mathf.Abs(state.blendRotErr) < 0.05f)
+                        state.blendRotErr = 0f;
                     state.lastRaw = raw;
+                    state.lastRawRotY = pose.RotY;
                     state.lastRenderT = renderTime;
                     state.lastKind = kind;
                     state.lastNewestT = newestT;
                     state.hasRendered = true;
 
                     shownPos = raw + state.blendErr;
-                    shownRot = pose.RotY;
+                    shownRot = pose.RotY + state.blendRotErr;
                     PresentTimelineClip(tracked, id, state, renderTime);
                     ReplayFinishedClip(tracked, state, renderTime);
                     if (state.hasTarget)
@@ -290,9 +296,10 @@ namespace DWMPHorde.Networking
         private static void WriteShownPose(Character c, Rigidbody rb, Vector3 pos, float rotY)
         {
             Transform t = c.transform;
-            Vector3 euler = t.eulerAngles;
-            euler.y = rotY;
-            Quaternion rot = Quaternion.Euler(euler);
+            // Top-down 2.5D characters always sit at X=90 (vanilla Character.cs). Reading and
+            // rewriting t.eulerAngles hits Euler gimbal lock at X=90 and injects non-zero Z roll,
+            // causing double-turns and flips on clients. Build the quaternion directly instead.
+            Quaternion rot = Quaternion.Euler(90f, rotY, 0f);
             if (rb != null)
             {
                 if (rb.interpolation != RigidbodyInterpolation.None)

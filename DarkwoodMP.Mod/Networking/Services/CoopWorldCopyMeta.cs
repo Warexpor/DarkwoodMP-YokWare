@@ -52,6 +52,8 @@ namespace DWMPHorde.Networking
         public int[] NightmarePreferences;
         /// <summary>Which keys existed on the host. Older copies omitted this information.</summary>
         public ushort? NightmarePreferencePresence;
+        /// <summary>True once this campaign's limited-lives pool has been doubled for co-op (never doubled twice).</summary>
+        public bool SharedLivesDoubled;
 
         /// <summary>
         /// A world received from a host (join pipeline). Older builds also stamped IsCoopCopy on the

@@ -104,4 +104,19 @@ public class RemotePoseTimelineTests
         Assert.True(tl.LastRenderTime >= vaultEndTime,
             $"render time {tl.LastRenderTime} should reach newest {vaultEndTime} once delay elapses");
     }
+
+    [Fact]
+    public void BurstArrival_PreservesSenderCadenceWithoutStalling()
+    {
+        var tl = new RemotePoseTimeline();
+        for (uint s = 1; s <= 10; s++)
+            Feed(tl, s, s * Dt);
+        // Simulate 3 packets arriving in the exact same Steam SNS poll frame (same arrival timestamp).
+        float burstAt = 13 * Dt;
+        Feed(tl, 11, burstAt);
+        Feed(tl, 12, burstAt);
+        Feed(tl, 13, burstAt);
+        // Samples must remain spaced on the sender cadence instead of crushed 0.1 ms apart.
+        Assert.True(tl.NewestTime >= 11 * Dt, $"newest time {tl.NewestTime} was crushed during burst");
+    }
 }

@@ -140,7 +140,11 @@ namespace DWMPHorde.Sync
     {
         private static void Postfix(Feeder __instance)
         {
-            StationSyncHelpers.SendFeederState(__instance, "activate");
+            // Drinking from a hideout well is personal (each player gets their own daily heal).
+            // Only notify the host in Reoccurring Nightmare so the host can still roll a well ambush.
+            if (InstalledGame.NightmareCoopEnabled && ModRuntime.Network != null
+                && ModRuntime.Network.IsConnected && ModRuntime.Network.Role == NetworkRole.Client)
+                StationSyncHelpers.SendFeederState(__instance, "activate-ambush");
         }
     }
 

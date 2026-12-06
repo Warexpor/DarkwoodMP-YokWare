@@ -193,4 +193,23 @@ public class VoiceCodecTests
         Assert.Equal(1f, VoiceCodec.LevelOf(shout, 640));
         Assert.InRange(VoiceCodec.LevelOf(talk, 640), 0.5f, 0.75f);
     }
+
+    [Fact]
+    public void LoudnessTiers_SeparateWhisperNormalAndShout()
+    {
+        Assert.Equal(VoiceCodec.LoudnessTier.Silent, VoiceCodec.ClassifyLoudness(0.01f));
+        Assert.Equal(VoiceCodec.LoudnessTier.Whisper, VoiceCodec.ClassifyLoudness(0.20f));
+        Assert.Equal(VoiceCodec.LoudnessTier.Normal, VoiceCodec.ClassifyLoudness(0.60f));
+        Assert.Equal(VoiceCodec.LoudnessTier.Shout, VoiceCodec.ClassifyLoudness(0.90f));
+
+        float whisperRange = VoiceCodec.RangeShareFor(0.20f);
+        float normalRange = VoiceCodec.RangeShareFor(0.60f);
+        float shoutRange = VoiceCodec.RangeShareFor(0.95f);
+        Assert.True(whisperRange < 0.28f && normalRange > 0.40f && shoutRange > 0.90f,
+            $"expected distinct whisper/normal/shout shares, got {whisperRange}/{normalRange}/{shoutRange}");
+
+        Assert.Equal(0f, VoiceCodec.EnemyAlertRangeFor(0.30f, 80f, 450f));
+        Assert.InRange(VoiceCodec.EnemyAlertRangeFor(0.60f, 80f, 450f), 100f, 260f);
+        Assert.InRange(VoiceCodec.EnemyAlertRangeFor(0.95f, 80f, 450f), 350f, 450f);
+    }
 }
