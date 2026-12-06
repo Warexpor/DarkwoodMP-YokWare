@@ -388,6 +388,7 @@ namespace DWMPHorde
             NetworkResetRegistry.Register(NightmareFlareEffects.Reset);
             NetworkResetRegistry.Register(NightmareWorkbenchCraftPatch.Reset);
             NetworkResetRegistry.Register(NightmareGeneratorExamineSync.Reset);
+            NetworkResetRegistry.Register(NightmareDeadlyLightSync.Reset);
             NetworkResetRegistry.Register(EpilogueNetHandlers.EpilogueCredits.Reset);
             // A host lost mid-share must not leave the client black and locked.
             NetworkResetRegistry.Register(ChapterWaitScreen.Release);
