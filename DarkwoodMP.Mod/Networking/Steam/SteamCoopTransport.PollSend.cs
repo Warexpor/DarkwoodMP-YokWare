@@ -302,6 +302,31 @@ namespace DWMPHorde.Networking.Steam
             return copy;
         }
 
+        internal string DescribeClientLinkStatus()
+        {
+            if (_hosting || _serverConn == HSteamNetConnection.Invalid)
+                return null;
+            try
+            {
+                var status = new SteamNetConnectionRealTimeStatus_t();
+                var lanes = new SteamNetConnectionRealTimeLaneStatus_t();
+                EResult res = SteamNetworkingSockets.GetConnectionRealTimeStatus(_serverConn, ref status, 0, ref lanes);
+                if (res != EResult.k_EResultOK)
+                    return "snsStatus=" + res;
+                return "state=" + status.m_eState
+                    + " ping=" + status.m_nPing + "ms"
+                    + " qLoc=" + status.m_flConnectionQualityLocal.ToString("0.00")
+                    + " qRem=" + status.m_flConnectionQualityRemote.ToString("0.00")
+                    + " pendRel=" + status.m_cbPendingReliable
+                    + " pendUnrel=" + status.m_cbPendingUnreliable;
+            }
+            catch (Exception ex)
+            {
+                ModLog.Swallowed(ex);
+                return null;
+            }
+        }
+
         private void FlushReliableOutbox()
         {
             if (_reliableOutbox.Count == 0)

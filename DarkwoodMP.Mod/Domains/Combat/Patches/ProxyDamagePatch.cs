@@ -46,8 +46,13 @@ namespace DWMPHorde.Patches
 
             if (net == null || net.Role == NetworkRole.Offline) return true;
 
-            // Night-dead peer: no further damage (proxy may still exist for corpse pose).
+            // Night-dead or absent/different-pad peer: never forward damage to a parked proxy.
             if (DeathStateTracker.IsRemoteDown(proxy.PlayerId))
+                return false;
+            if (!Spectator.SpectatorModeController.IsPresent(proxy))
+                return false;
+            if (attackerTransform != null
+                && NightmareWorldPad.ScopeOf(attackerTransform) != NightmareWorldPad.ScopeOf(proxy.transform))
                 return false;
             CharBase proxyCb = proxy.CachedCharBase;
             if (proxyCb != null && !proxyCb.alive)
@@ -114,7 +119,9 @@ namespace DWMPHorde.Patches
 
                 EntitySyncLog.Damage(
                     "[ProxyDmg] host→client p" + proxy.PlayerId + " dmg=" + dmg
-                    + " playerSourced=" + isPlayerSourced + " normalHit=" + normalHit);
+                    + " playerSourced=" + isPlayerSourced + " normalHit=" + normalHit
+                    + " atk=" + (attackerTransform != null ? attackerTransform.name : "-")
+                    + (FlameOriginContext.Hitting >= 0 ? " flame=" + FlameOriginContext.Hitting : ""));
             }
             else
             {

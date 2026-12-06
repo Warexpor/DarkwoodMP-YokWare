@@ -519,7 +519,14 @@ namespace DWMPHorde.Patches
 
         private static void HitIfSeen(Shooter shooter, Transform body)
         {
-            CharBase cb = body != null ? body.GetComponent<CharBase>() : null;
+            if (body == null || shooter == null)
+                return;
+            RemotePlayerProxy proxy = body.GetComponent<RemotePlayerProxy>();
+            if (proxy != null && !Spectator.SpectatorModeController.IsPresent(proxy))
+                return;
+            if (NightmareWorldPad.ScopeOf(shooter.transform) != NightmareWorldPad.ScopeOf(body))
+                return;
+            CharBase cb = body.GetComponent<CharBase>();
             if (cb == null || !cb.alive || !Core.canSee(shooter.transform, body))
                 return;
             cb.getHit(

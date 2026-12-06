@@ -624,12 +624,41 @@ namespace DWMPHorde.Networking
             }
 
             // If capacity grew while the container UI is already open, newly added slots have no
-            // UIInvSlot until the UI rebuilds.
+            // UIInvSlot until the UI rebuilds. Vanilla Inventory.hide() clears Player.openedItemInventory
+            // (and destroys removeWhenEmpty bags if empty), so restore those references around the rebuild
+            // or the panel will stay orphaned in the middle of the screen.
             if (capacityChanged && inv.open)
             {
-                string label = Player.Instance != null && Player.Instance.openedItemInventory2 == inv ? "Storage" : "";
-                inv.hide();
-                inv.show(label);
+                Player localPlayer = Player.Instance;
+                bool wasOpen1 = localPlayer != null && localPlayer.openedItemInventory == inv;
+                bool wasOpen2 = localPlayer != null && localPlayer.openedItemInventory2 == inv;
+                string label = wasOpen2 ? "Storage" : "";
+                bool emptyRemovable = inv.removeWhenEmpty && inv.getAllItems().Count == 0;
+                if (!emptyRemovable)
+                {
+                    bool prevRemoveWhenEmpty = inv.removeWhenEmpty;
+                    inv.removeWhenEmpty = false;
+                    try
+                    {
+                        inv.hide();
+                        inv.show(label);
+                    }
+                    finally
+                    {
+                        inv.removeWhenEmpty = prevRemoveWhenEmpty;
+                    }
+                    if (localPlayer != null)
+                    {
+                        if (wasOpen1) localPlayer.openedItemInventory = inv;
+                        if (wasOpen2) localPlayer.openedItemInventory2 = inv;
+                    }
+                    var ic = Singleton<InventoryController>.Instance;
+                    if (ic != null)
+                    {
+                        if (inv.isWorkbench) ic.inWorkbench = true;
+                        if (inv.GetComponent<Saw>() != null) ic.inSaw = true;
+                    }
+                }
             }
 
             // Clean up pending tracking for this container. The items we skipped

@@ -90,7 +90,10 @@ namespace DWMPHorde.Patches
                 return false;
             }
 
-            // Don't damage client if proxy's CharBase is dead / night-dead.
+            // Don't damage client if proxy's CharBase is dead / night-dead / absent / on another pad.
+            if (!Spectator.SpectatorModeController.IsPresent(proxy)
+                || NightmareWorldPad.ScopeOf(attacker) != NightmareWorldPad.ScopeOf(proxy.transform))
+                return true;
             CharBase proxyCB = proxy.CachedCharBase;
             if (proxyCB == null || !proxyCB.alive)
                 return true;

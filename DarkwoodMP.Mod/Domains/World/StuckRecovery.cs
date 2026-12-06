@@ -44,6 +44,15 @@ namespace DWMPHorde.Sync
             try
             {
                 p.stopWhatImDoing();
+                p.stopImmobilise();
+                p.performingAction = false;
+                p.jumping = false;
+                p.weaponIsStuck = false;
+                p.inBearTrap = false;
+                p.startingInBearTrap = false;
+                if (p.Rigidbody != null)
+                    p.Rigidbody.constraints = p.normalConstraints;
+                UiInputLock.ReleaseAll();
                 p.teleportTo(home.playerSpawn.transform.position, Quaternion.Euler(90f, 0f, 0f));
                 OutsideLocations ol = Singleton<OutsideLocations>.Instance;
                 if (ol != null && (ol.playerInOutsideLocation || ClientStateBackup.IsDreamPadCoordinate(from)))

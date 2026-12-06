@@ -687,6 +687,17 @@ namespace DWMPHorde.Networking
 
             if (c != null && c.gameObject != null)
             {
+                // Close any open corpse inventory UI before destroying the body so its
+                // detached UI panel is never left orphaned in the middle of the screen.
+                Inventory corpseInv = c.GetComponent<Inventory>();
+                if (corpseInv != null && corpseInv.open)
+                {
+                    Player local = Player.Instance;
+                    if (local != null && (local.openedItemInventory == corpseInv || local.openedItemInventory2 == corpseInv))
+                        local.closeInventory();
+                    else
+                        corpseInv.hide();
+                }
                 // Its loop is pooled: stop it before the body goes, as vanilla removeMe does.
                 Audio.EntityLoopSync.Stop(c);
                 EntitySyncLog.Event(() =>

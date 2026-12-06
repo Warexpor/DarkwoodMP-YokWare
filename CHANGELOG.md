@@ -3,8 +3,15 @@
 ## Versioning
 
 The current product line is `0.9.x`. The product version is
-**0.9.32-RO**. The current Horde wire protocol is **91**. Every install in a session
+**0.9.33-RO**. The current Horde wire protocol is **91**. Every install in a session
 needs the same DLL; the protocol is checked on join.
+
+## 0.9.33-RO — Auto-reconnect on silent Steam links, stuck container UI & phantom proxy damage
+
+- **Auto-reconnect in-world when a Steam link goes silent:** `SteamRelay` previously configured SteamNetworkingSockets with a 90 s connected timeout, so a dead/blackholed SDR route froze the client on `"Host silent for 8s"` indefinitely until the player manually exited to the title screen and rejoined from scratch. Lowered `TimeoutConnected` to 25 s, added real-time SNS link diagnostics (`state/ping/qLoc/qRem/pendRel/pendUnrel`) to the 8 s stall log, and made `LinkLossReconnect.TickHostStallNotice` proactively start an in-world soft reconnect after 15 s of total silence so the client re-establishes the link without leaving the world.
+- **Fixed stuck container inventory panel in the middle of the screen:** when `HandleContainerStateSync` rebuilt an already-open container whose slot capacity grew, vanilla `Inventory.hide()` cleared `Player.openedItemInventory`/`openedItemInventory2` (and could schedule `Destroy` on an empty `removeWhenEmpty` bag) before `Inventory.show()` recreated the detached UI panel, leaving the panel orphaned in the middle of the screen so `Tab`/`Esc` could never close it. `HandleContainerStateSync` now preserves and restores the player's open-inventory references (and workbench/saw flags) around the rebuild and skips rebuilding empty removable bags; `ClientDespawn` also closes any open corpse `Inventory` before destroying the corpse `GameObject`.
+- **Blocked phantom damage to absent or cross-pad proxies:** `HostDamageAroundMePatch`, `HostShooterShootPatch`, `HostMeleeSensorPatch`, and `ProxyDamagePatch` now skip proxies that are absent (`!SpectatorModeController.IsPresent`) or on a different world/location pad (`NightmareWorldPad.ScopeOf`) before applying XZ-only distance checks or forwarding `DamagePlayer`, and `HostDamageAroundMePatch` skips dead/inactive/night-hidden creatures. `ProxyDamagePatch` now also logs attacker/flame source in `[ProxyDmg]`.
+- **Hardened "I'm stuck" recovery:** `StuckRecovery.GoHome` now also clears `immobilised`, `performingAction`, `jumping`, `weaponIsStuck`, `inBearTrap`, `Rigidbody.constraints`, and `UiInputLock` in addition to teleporting home, so a player frozen in place can always unstick themselves from the pause menu.
 
 ## 0.9.32-RO — Shared reputation & lives options, MelonLoader Manual Saves fix, VOIP & stability
 
