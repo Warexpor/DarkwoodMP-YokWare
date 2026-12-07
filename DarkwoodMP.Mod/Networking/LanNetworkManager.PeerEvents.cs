@@ -209,6 +209,9 @@ namespace DWMPHorde.Networking
             PlayerPositionManager.RemovePlayer(playerId);
             PlayerLightFxApplyHandlers?.ClearPendingPlayerLightsFor(playerId);
             PlayerFXHandlers?.ClearPendingAnimLibrary(playerId);
+            WorldProxyEffectHandlers?.ClearPendingPlayerEffectsFor(playerId);
+            Nameplates.RemovePlayer(playerId);
+            Sync.PeerPush.ClearPlayer(playerId);
             Sync.FinalDreamsceneManager.OnRemoteDisconnected(playerId);
 
             // Roster FIRST so clients mark the peer gone, then LocationExit uses the
@@ -254,14 +257,13 @@ namespace DWMPHorde.Networking
                 return;
 
             var type = (NetMessageType)messageType;
-            byte[] payload = reader.GetRemainingBytes();
 
             // Track which peer sent this message so handlers can look up PlayerId
             _currentReceivePeer = peer;
             _currentReceivePlayerId = GetPlayerId(peer);
             if (IsConnected)
                 ClientPerfProbe.NotePacketRx(type);
-            ProcessInboundMessage(type, payload, deliveryMethod);
+            ProcessInboundMessage(type, reader.RawData, reader.Position, reader.AvailableBytes, deliveryMethod);
         }
     }
 }

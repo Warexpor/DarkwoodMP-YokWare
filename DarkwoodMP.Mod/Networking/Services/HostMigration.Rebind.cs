@@ -193,6 +193,7 @@ namespace DWMPHorde.Networking
             MoveKey(_session.RemoteOutsideLocation, from, to);
             MoveSticky(from, to, NetMessageType.PlayerLightState);
             MoveSticky(from, to, NetMessageType.PlayerAnimLibrary);
+            MoveSticky(from, to, NetMessageType.PlayerEffectSync);
 
             if (_remotePlayers.TryGetValue(from, out RemotePlayerState state))
             {
@@ -209,7 +210,9 @@ namespace DWMPHorde.Networking
             PlayerPositionManager.RemovePlayer(from);
             PlayerLightFxApplyHandlers?.ClearPendingPlayerLightsFor(from);
             PlayerFXHandlers?.ClearPendingAnimLibrary(from);
+            WorldProxyEffectHandlers?.ClearPendingPlayerEffectsFor(from);
             Sync.PeerItemPresence.ClearPlayer(from);
+            Sync.PeerPush.ClearPlayer(from);
 
             if (to >= _nextPlayerId)
                 _nextPlayerId = to + 1;

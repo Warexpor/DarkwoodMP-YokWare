@@ -346,17 +346,31 @@ namespace DWMPHorde.Networking
             _drivenInterpolation.Clear();
         }
 
+        private static readonly HashSet<Rigidbody> _activeDrivenRbsScratch = new HashSet<Rigidbody>(); // process-scoped: scratch for PruneDrivenInterpolation
+
         private static void PruneDrivenInterpolation()
         {
             _drivenScratch.Clear();
+            _activeDrivenRbsScratch.Clear();
+            foreach (EntityInterpState st in _states.Values)
+            {
+                if (st != null && st.CachedRb != null)
+                    _activeDrivenRbsScratch.Add(st.CachedRb);
+            }
             foreach (var kv in _drivenInterpolation)
             {
-                if (kv.Key == null)
+                if (kv.Key == null || !_activeDrivenRbsScratch.Contains(kv.Key))
                     _drivenScratch.Add(kv.Key);
             }
             for (int i = 0; i < _drivenScratch.Count; i++)
-                _drivenInterpolation.Remove(_drivenScratch[i]);
+            {
+                Rigidbody rb = _drivenScratch[i];
+                if (rb != null && _drivenInterpolation.TryGetValue(rb, out RigidbodyInterpolation was))
+                    rb.interpolation = was;
+                _drivenInterpolation.Remove(rb);
+            }
             _drivenScratch.Clear();
+            _activeDrivenRbsScratch.Clear();
         }
 
         private const float TwinRadiusSq = 600f * 600f;

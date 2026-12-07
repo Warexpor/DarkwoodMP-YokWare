@@ -302,7 +302,8 @@ namespace DWMPHorde.Spectator
             if (!CanUseSpectateKey())
                 return;
 
-            PressSpectateKey();
+            bool prev = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
+            PressSpectateKey(prev ? -1 : 1);
         }
 
         /// <summary>
@@ -450,8 +451,8 @@ namespace DWMPHorde.Spectator
             catch (System.Exception ex) { ModLog.Swallowed(ex); }
         }
 
-        /// <summary>F4: start spectating, step to the next player, or leave (pilot <c>spectate</c> too).</summary>
-        internal void PressSpectateKey()
+        /// <summary>F4 / Shift+F4: start spectating, step next/prev player, or leave (pilot <c>spectate</c> too).</summary>
+        internal void PressSpectateKey(int step = 1)
         {
             if (!NetGuard.Connected(out var net))
                 return;
@@ -470,22 +471,35 @@ namespace DWMPHorde.Spectator
             if (targets.Count == 0)
                 return;
 
+            bool held = DeathStateTracker.LocalNightDeath || FinalDreamsceneManager.IsLocalDead;
             if (_spectateTargetIndex < 0)
             {
-                StartSpectate(targets[0].transform);
-                _spectateTargetIndex = 0;
+                int first = step < 0 ? targets.Count - 1 : 0;
+                StartSpectate(targets[first].transform);
+                _spectateTargetIndex = first;
             }
             else
             {
                 // Step from where the followed player now is in the list: the list changes as
                 // players die or leave, and a bare counter then skipped one or wrapped early.
                 int cur = _followTarget != null ? targets.FindIndex(p => p.transform == _followTarget) : -1;
-                _spectateTargetIndex = cur >= 0 ? cur + 1 : _spectateTargetIndex;
-                if (_spectateTargetIndex >= targets.Count)
+                int next = cur >= 0 ? cur + step : (step < 0 ? targets.Count - 1 : 0);
+                if (next < 0)
+                {
+                    if (held)
+                    {
+                        _spectateTargetIndex = targets.Count - 1;
+                        SwitchToTarget(targets[_spectateTargetIndex].transform);
+                        return;
+                    }
+                    ExitAndRespawn();
+                    return;
+                }
+                if (next >= targets.Count)
                 {
                     // Night/dream death spectators should not auto-respawn via F4 wrap;
                     // only exit if local is actually allowed to leave spectator.
-                    if (DeathStateTracker.LocalNightDeath || FinalDreamsceneManager.IsLocalDead)
+                    if (held)
                     {
                         _spectateTargetIndex = 0;
                         SwitchToTarget(targets[0].transform);
@@ -494,6 +508,7 @@ namespace DWMPHorde.Spectator
                     ExitAndRespawn();
                     return;
                 }
+                _spectateTargetIndex = next;
                 SwitchToTarget(targets[_spectateTargetIndex].transform);
             }
         }

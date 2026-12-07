@@ -120,7 +120,7 @@ namespace DWMPHorde.Audio
                 _sending = job;
                 try
                 {
-                    net.Broadcast(NetMessageType.VoiceData, _writeSending, DeliveryMethod.Unreliable);
+                    net.SendHostVoiceToAudiblePeers(_writeSending, job.Flags);
                 }
                 finally
                 {

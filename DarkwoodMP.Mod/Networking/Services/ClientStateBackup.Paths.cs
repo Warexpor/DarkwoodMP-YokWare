@@ -602,7 +602,11 @@ namespace DWMPHorde.Networking
         private static readonly System.Collections.Generic.Dictionary<string, PeekRead> _peekReads = new System.Collections.Generic.Dictionary<string, PeekRead>(StringComparer.Ordinal); // process-scoped: file-stamped parse cache
 
         /// <summary>A self-backup file was written or removed here: the next peek reads from disk.</summary>
-        private static void InvalidateSelfPeek() => _peekReads.Clear();
+        private static void InvalidateSelfPeek()
+        {
+            _peekReads.Clear();
+            InvalidatePartyCache();
+        }
 
         private static ClientStateBackupData ReadSelfCandidate(string path, bool peek)
         {

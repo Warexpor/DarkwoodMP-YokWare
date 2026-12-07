@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using DWMPHorde.Config;
 using DWMPHorde.Logging;
@@ -5,6 +6,7 @@ using DWMPHorde.Networking;
 using DWMPHorde.Sync;
 using LiteNetLib;
 using UnityEngine;
+using YokWare.VanillaMenu;
 
 namespace DWMPHorde
 {
@@ -23,11 +25,16 @@ namespace DWMPHorde
         private const string LockOwner = "chat";
         private const float AntiSpamSec = 0.25f;
         private const int MaxMessage = 160;
-        /// <summary>Lines stay this long, then fade out over <see cref="FadeSec"/> (all shown while typing).</summary>
-        private const float LineVisibleSec = 14f;
-        private const float FadeSec = 2.5f;
-        private const int MaxVisibleLines = 8;
+        private const int CounterShowThreshold = 130;
+        private const int MaxAllowedVisibleLines = 16;
         private const int MaxHistory = 40;
+        private const int MaxSentHistory = 24;
+
+        private static float LineVisibleSec => Mathf.Clamp(ModConfig.ChatLineLifetime?.Value ?? 14f, 3f, 30f);
+        private static float FadeSec => Mathf.Clamp(ModConfig.ChatFadeSeconds?.Value ?? 2.5f, 0.2f, 5f);
+        private static int MaxVisibleLines => Mathf.Clamp(ModConfig.ChatMaxLines?.Value ?? 8, 4, MaxAllowedVisibleLines);
+        private static float TextScaleMult => Mathf.Clamp(ModConfig.ChatTextScale?.Value ?? 1f, 0.75f, 1.5f);
+        private static float OpacityMult => Mathf.Clamp(ModConfig.ChatOpacity?.Value ?? 1f, 0.3f, 1f);
 
         // Layout in 1080p HUD pixels (scaled like the vanilla HUD).
         private const float Left = 40f;
@@ -62,21 +69,30 @@ namespace DWMPHorde
 
         private static ChatHud _instance; // process-scoped: one HUD component
         private readonly List<Line> _lines = new List<Line>(MaxHistory);
-        private readonly Row[] _rows = new Row[MaxVisibleLines];
+        private readonly List<string> _sentHistory = new List<string>(MaxSentHistory);
+        private readonly Row[] _rows = new Row[MaxAllowedVisibleLines];
+        private readonly TextEditBuffer _editor = new TextEditBuffer();
         private tk2dTextMesh _sayLabel;
         private tk2dTextMesh _sayText;
         private bool _inputOpen;
         private int _openedFrame = -1;
-        private string _draft = "";
+        private int _scrollOffset;
+        private int _historyIndex = -1;
+        private string _savedDraft = "";
         private float _lastLocalSend;
         private Renderer _sayRenderer;
         private HudText.SizeCache _sayLineHeight;
         private HudText.SizeCache _sayWidth;
-        private string _say; // Loc "Say:" the padded copy was made from
+        private string _say; // current Say prompt text the padded copy was made from
         private string _sayPadded;
         private string _draftShownFrom;
+        private int _draftShownCaretPos = -1;
         private bool _draftShownCaret;
+        private bool _draftShownSelectAll;
         private string _draftShown;
+        private static string _cachedKeySpec; // process-scoped: parsed ChatKey cache
+        private static KeyCode _cachedKeyCode = KeyCode.C; // process-scoped: parsed ChatKey cache
+        private static bool _cachedKeyCtrl = true; // process-scoped: parsed ChatKey cache
 
         public static bool IsInputOpen => Enabled && _instance != null && _instance._inputOpen;
 
@@ -89,8 +105,12 @@ namespace DWMPHorde
             if (_instance != null)
             {
                 _instance._lines.Clear();
+                _instance._sentHistory.Clear();
                 _instance._inputOpen = false;
-                _instance._draft = "";
+                _instance._scrollOffset = 0;
+                _instance._historyIndex = -1;
+                _instance._savedDraft = "";
+                _instance._editor.Clear();
             }
             UiInputLock.Set(LockOwner, false);
         }
@@ -99,7 +119,7 @@ namespace DWMPHorde
         {
             if (_instance != null) return;
             var go = new GameObject("YokWare_ChatHud");
-            Object.DontDestroyOnLoad(go);
+            UnityEngine.Object.DontDestroyOnLoad(go);
             _instance = go.AddComponent<ChatHud>();
         }
 
@@ -108,9 +128,7 @@ namespace DWMPHorde
             if (!Enabled) return;
             EnsureExists();
             if (_instance == null) return;
-            string name = PlayerNames.Clean(msg.SenderName);
-            if (string.IsNullOrEmpty(name) || name == "Player")
-                name = PlayerNames.Shown(msg.SenderId);
+            string name = PlayerNames.Shown(msg.SenderId);
             _instance.AddLine(name, msg.Message);
         }
 
@@ -125,6 +143,40 @@ namespace DWMPHorde
 
         private static bool InWorld => !Core.mainMenu && !Core.loadingGame && Player.Instance != null;
 
+        private static bool ChatOpenKeyPressed()
+        {
+            string spec = (ModConfig.ChatKey?.Value ?? "Ctrl+C").Trim();
+            if (!string.Equals(spec, _cachedKeySpec, StringComparison.Ordinal))
+            {
+                _cachedKeySpec = spec;
+                if (string.IsNullOrEmpty(spec) || string.Equals(spec, "None", StringComparison.OrdinalIgnoreCase))
+                {
+                    _cachedKeyCode = KeyCode.None;
+                    _cachedKeyCtrl = false;
+                }
+                else if (spec.StartsWith("Ctrl+", StringComparison.OrdinalIgnoreCase))
+                {
+                    _cachedKeyCtrl = true;
+                    if (!Enum.TryParse(spec.Substring(5).Trim(), true, out _cachedKeyCode))
+                        _cachedKeyCode = KeyCode.C;
+                }
+                else
+                {
+                    _cachedKeyCtrl = false;
+                    if (!Enum.TryParse(spec, true, out _cachedKeyCode))
+                    {
+                        _cachedKeyCtrl = true;
+                        _cachedKeyCode = KeyCode.C;
+                    }
+                }
+            }
+            if (_cachedKeyCode == KeyCode.None)
+                return false;
+            if (_cachedKeyCtrl && !(Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl)))
+                return false;
+            return Input.GetKeyDown(_cachedKeyCode);
+        }
+
         private void Update()
         {
             if (!Enabled)
@@ -134,17 +186,17 @@ namespace DWMPHorde
                 return;
             }
 
-            // Scene change / title / pause menu: nothing to type into. A death too: vanilla
-            // closes every screen on it, and the chat held the input gate through the death
-            // and the respawn after it.
-            if (_inputOpen && (!InWorld || Player.Instance.health <= 0f || DeathStateTracker.LocalDown))
+            bool spectating = Spectator.SpectatorModeController.Instance != null
+                && Spectator.SpectatorModeController.Instance.IsSpectating;
+
+            // Scene change / title / pause menu: nothing to type into. A non-spectating death too:
+            // vanilla closes every screen on it, and chat must not hold the input gate through respawn.
+            // Night/dream-dead spectators keep text chat usable while watching teammates.
+            if (_inputOpen && (!InWorld || (!spectating && (Player.Instance.health <= 0f || DeathStateTracker.LocalDown))))
                 ToggleInput(false);
 
-            // Open with Ctrl+C (either Ctrl).
-            if (!_inputOpen
-                && (Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl))
-                && Input.GetKeyDown(KeyCode.C)
-                && InWorld && UiInputLock.CanOpenOverlay)
+            bool canOpen = UiInputLock.CanOpenOverlay || (spectating && !Core.mainMenu && !Core.loadingGame);
+            if (!_inputOpen && InWorld && canOpen && ChatOpenKeyPressed())
             {
                 ToggleInput(true);
             }
@@ -156,54 +208,80 @@ namespace DWMPHorde
             if (!_inputOpen || Time.frameCount == _openedFrame)
                 return;
 
-            if (Input.GetKeyDown(KeyCode.Escape))
+            // Scrollback with mouse wheel or PageUp/PageDown while typing.
+            int maxScroll = Mathf.Max(0, _lines.Count - MaxVisibleLines);
+            float wheel = Input.mouseScrollDelta.y;
+            if (wheel > 0.01f)
+                _scrollOffset = Mathf.Min(maxScroll, _scrollOffset + 2);
+            else if (wheel < -0.01f)
+                _scrollOffset = Mathf.Max(0, _scrollOffset - 2);
+            if (Input.GetKeyDown(KeyCode.PageUp))
+                _scrollOffset = Mathf.Min(maxScroll, _scrollOffset + Mathf.Max(1, MaxVisibleLines - 1));
+            else if (Input.GetKeyDown(KeyCode.PageDown))
+                _scrollOffset = Mathf.Max(0, _scrollOffset - Mathf.Max(1, MaxVisibleLines - 1));
+            if (_scrollOffset > maxScroll)
+                _scrollOffset = maxScroll;
+
+            // Sent-message history on Up/Down.
+            if (Input.GetKeyDown(KeyCode.UpArrow))
+            {
+                StepSentHistory(-1);
+                return;
+            }
+            if (Input.GetKeyDown(KeyCode.DownArrow))
+            {
+                StepSentHistory(1);
+                return;
+            }
+
+            TextEditInput.Result r = TextEditInput.Poll(_editor, MaxMessage, replaceNewlinesWithSpace: true);
+            if (r.Cancelled)
             {
                 ToggleInput(false);
                 return;
             }
-            if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter))
+            if (r.Submitted)
             {
                 TrySend();
                 return;
             }
-            bool ctrl = Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl)
-                || Input.GetKey(KeyCode.LeftCommand) || Input.GetKey(KeyCode.RightCommand);
-            if (ctrl && Input.GetKeyDown(KeyCode.V))
-            {
-                foreach (char c in GUIUtility.systemCopyBuffer ?? "")
-                    Append(c == '\n' || c == '\r' || c == '\t' ? ' ' : c);
-                return;
-            }
-            foreach (char c in Input.inputString)
-            {
-                if (c == '\b')
-                {
-                    if (_draft.Length > 0)
-                        _draft = _draft.Substring(0, _draft.Length - 1);
-                }
-                else if (c == '\n' || c == '\r')
-                {
-                    TrySend();
-                    return;
-                }
-                else if (!ctrl)
-                {
-                    Append(c);
-                }
-            }
+            if (r.Changed)
+                _historyIndex = -1;
         }
 
-        private void Append(char c)
+        private void StepSentHistory(int delta)
         {
-            if (char.IsControl(c) || _draft.Length >= MaxMessage)
+            if (_sentHistory.Count == 0)
                 return;
-            _draft += c;
+            if (_historyIndex < 0)
+            {
+                if (delta > 0)
+                    return;
+                _savedDraft = _editor.Text;
+                _historyIndex = _sentHistory.Count - 1;
+                _editor.Reset(_sentHistory[_historyIndex]);
+                return;
+            }
+            int next = _historyIndex + delta;
+            if (next < 0)
+                next = 0;
+            if (next >= _sentHistory.Count)
+            {
+                _historyIndex = -1;
+                _editor.Reset(_savedDraft);
+                return;
+            }
+            _historyIndex = next;
+            _editor.Reset(_sentHistory[_historyIndex]);
         }
 
         private void ToggleInput(bool open)
         {
             _inputOpen = open;
-            _draft = "";
+            _scrollOffset = 0;
+            _historyIndex = -1;
+            _savedDraft = "";
+            _editor.Clear();
             if (open)
                 _openedFrame = Time.frameCount;
             UiInputLock.Set(LockOwner, open);
@@ -223,29 +301,36 @@ namespace DWMPHorde
             GameObject src = HudText.Source; // read once a frame for every follow and place
 
             // The "Say:" line.
+            float scaleMult = TextScaleMult;
+            float opacity = OpacityMult;
+            int visibleCap = MaxVisibleLines;
             bool typing = show && _inputOpen;
             if (typing && EnsureInput())
             {
                 bool caret = ((int)(now * 2f) & 1) == 0;
-                HudText.FollowScale(_sayLabel, src);
-                HudText.FollowScale(_sayText, src);
-                string say = Loc.T("Say:");
-                if (!ReferenceEquals(say, _say))
+                ApplyTextScale(_sayLabel, src, scaleMult);
+                ApplyTextScale(_sayText, src, scaleMult);
+                string say = BuildSayPrompt();
+                if (!string.Equals(say, _say, StringComparison.Ordinal))
                 {
                     _say = say;
                     _sayPadded = say + " ";
                 }
-                HudText.Set(_sayLabel, say, NameColor);
+                HudText.Set(_sayLabel, say, Fade(NameColor, opacity));
                 HudText.Place(_sayLabel, src, x, z);
                 float textX = x + _sayWidth.Get(_sayLabel, _sayPadded).x;
                 Wrap(_sayText, Width * s - (textX - x));
-                if (_draftShown == null || !ReferenceEquals(_draft, _draftShownFrom) || caret != _draftShownCaret)
+                string draft = _editor.Text;
+                if (_draftShown == null || !ReferenceEquals(draft, _draftShownFrom) || caret != _draftShownCaret
+                    || _editor.Caret != _draftShownCaretPos || _editor.SelectAll != _draftShownSelectAll)
                 {
-                    _draftShownFrom = _draft;
+                    _draftShownFrom = draft;
                     _draftShownCaret = caret;
-                    _draftShown = _draft + (caret ? "_" : " ");
+                    _draftShownCaretPos = _editor.Caret;
+                    _draftShownSelectAll = _editor.SelectAll;
+                    _draftShown = _editor.Render(caret);
                 }
-                HudText.Set(_sayText, _draftShown, TextColor);
+                HudText.Set(_sayText, _draftShown, Fade(TextColor, opacity));
                 HudText.Place(_sayText, src, textX, z);
                 SetActive(_sayLabel, true);
                 SetActive(_sayText, true);
@@ -259,20 +344,23 @@ namespace DWMPHorde
                 SetActive(_sayText, false);
             }
 
-            // History, newest at the bottom.
+            // History, newest at the bottom (offset by _scrollOffset while typing).
+            int maxScroll = Mathf.Max(0, _lines.Count - visibleCap);
+            int scroll = typing ? Mathf.Clamp(_scrollOffset, 0, maxScroll) : 0;
+            int startIdx = _lines.Count - 1 - scroll;
             int row = 0;
-            for (int i = _lines.Count - 1; show && i >= 0 && row < MaxVisibleLines; i--)
+            for (int i = startIdx; show && i >= 0 && row < visibleCap; i--)
             {
                 Line line = _lines[i];
-                float alpha = LineAlpha(line, typing, now);
+                float alpha = LineAlpha(line, typing, now) * opacity;
                 if (alpha <= 0f)
                     break;
                 Row r = EnsureRow(row);
                 if (r == null)
                     break;
                 row++;
-                HudText.FollowScale(r.Name, src);
-                HudText.FollowScale(r.Text, src);
+                ApplyTextScale(r.Name, src, scaleMult);
+                ApplyTextScale(r.Text, src, scaleMult);
 
                 float textX = x;
                 bool named = !string.IsNullOrEmpty(line.Name);
@@ -307,6 +395,30 @@ namespace DWMPHorde
                 SetActive(_rows[i].Name, false);
                 SetActive(_rows[i].Text, false);
             }
+        }
+
+        private string BuildSayPrompt()
+        {
+            string baseSay = Loc.T("Say:");
+            bool showCount = _editor.Length >= CounterShowThreshold;
+            bool scrolled = _scrollOffset > 0;
+            if (!showCount && !scrolled)
+                return baseSay;
+            string prefix = baseSay.EndsWith(":", StringComparison.Ordinal)
+                ? baseSay.Substring(0, baseSay.Length - 1)
+                : baseSay;
+            if (showCount && scrolled)
+                return prefix + " (" + _editor.Length + "/" + MaxMessage + ", +" + _scrollOffset + "):";
+            if (showCount)
+                return prefix + " (" + _editor.Length + "/" + MaxMessage + "):";
+            return prefix + " (+" + _scrollOffset + "):";
+        }
+
+        private static void ApplyTextScale(tk2dTextMesh tm, GameObject src, float mult)
+        {
+            HudText.FollowScale(tm, src);
+            if (tm != null && Mathf.Abs(mult - 1f) > 0.001f)
+                tm.transform.localScale *= mult;
         }
 
         /// <summary>Wrap at <paramref name="widthPx"/> UI pixels (the mesh wraps in its own units).</summary>
@@ -393,13 +505,18 @@ namespace DWMPHorde
 
         private void TrySend()
         {
-            string msg = (_draft ?? "").Trim();
-            ToggleInput(false);
-
+            string msg = (_editor.Text ?? "").Trim();
             if (string.IsNullOrEmpty(msg))
+            {
+                ToggleInput(false);
                 return;
+            }
             if (Time.unscaledTime - _lastLocalSend < AntiSpamSec)
+            {
+                AddLine(null, Loc.T("Slow down — wait a moment before sending again."));
                 return;
+            }
+            ToggleInput(false);
             _lastLocalSend = Time.unscaledTime;
 
             var net = ModRuntime.Network;
@@ -411,6 +528,13 @@ namespace DWMPHorde
 
             if (msg.Length > MaxMessage)
                 msg = msg.Substring(0, MaxMessage);
+
+            if (_sentHistory.Count == 0 || !string.Equals(_sentHistory[_sentHistory.Count - 1], msg, StringComparison.Ordinal))
+            {
+                _sentHistory.Add(msg);
+                while (_sentHistory.Count > MaxSentHistory)
+                    _sentHistory.RemoveAt(0);
+            }
 
             var payload = new ChatMessagePayload
             {

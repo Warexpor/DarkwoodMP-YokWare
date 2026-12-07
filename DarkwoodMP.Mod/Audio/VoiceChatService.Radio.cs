@@ -213,19 +213,16 @@ namespace DWMPHorde.Audio
             // As loud as the signal was: at the end of the range the tail is lost in the static too.
             float gain = TailGain * Mathf.Lerp(0.2f, 1f, speaker.VoiceShare);
             float boost = speaker.Boost;
-            // Worked out off the speaker's lock, as a packet is (WriteVoice); only the copy is under it.
-            int buffered, room;
-            lock (speaker.Lock)
-            {
-                buffered = speaker.Buffered;
-                room = speaker.Ring.Length - speaker.Buffered;
-            }
+            int buffered = speaker.RingBuf.Buffered;
+            int room = speaker.RingBuf.FreeSpace;
             // The listener's radio keeps playing until the tail is out (Speaker.RadioHoldUntil).
             int tailLen = tail != null ? tail.Length : 0;
             int fadeLen = (int)(StaticFadeSec * VoiceCodec.SampleRate);
             int total = Math.Max(tailLen, fadeLen);
             speaker.RadioHoldUntil = Time.unscaledTime + (buffered + total) / (float)VoiceCodec.SampleRate + TailHoldSlackSec;
             int n = Math.Min(total, room);
+            if (n <= 0)
+                return;
             float[] post = Scratch(ref _writePost, n);
             for (int i = 0; i < n; i++)
             {
@@ -234,19 +231,9 @@ namespace DWMPHorde.Audio
                 post[i] = SoftLimit(v * boost);
             }
             Wake(speaker);
-            lock (speaker.Lock)
-            {
-                for (int i = 0; i < n; i++)
-                {
-                    if (speaker.Buffered >= speaker.Ring.Length)
-                        break;
-                    speaker.Ring[speaker.WritePos] = post[i];
-                    speaker.WritePos = (speaker.WritePos + 1) % speaker.Ring.Length;
-                    speaker.Buffered++;
-                }
-                // What is buffered plays out even though no voice follows it to fill the prime buffer.
-                speaker.PrimeRelease = true;
-            }
+            speaker.RingBuf.Write(post, 0, n);
+            if (speaker.Beh != null)
+                speaker.Beh.PrimeRelease = true;
         }
 
         private static void EnsureSquelchClips()

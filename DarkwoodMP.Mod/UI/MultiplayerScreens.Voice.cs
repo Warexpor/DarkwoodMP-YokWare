@@ -11,52 +11,75 @@ using YokWare.VanillaMenu;
 namespace DWMPHorde
 {
     /// <summary>
-    /// Multiplayer > Settings > Voice: how this player talks (off, push to talk, always on; the
-    /// key; which microphone and how loud, with a live level meter) and how loud they hear
-    /// everyone and each player (Players).
+    /// Multiplayer > Settings > Voice and its sub-screens:
+    /// Voice (mode, default level, mic, live level meter + loopback test, volumes),
+    /// Controls (keyboard & Rewired controller rebinding for talk, level cycle, mute, radio),
+    /// Audio & HUD (noise suppression, strength, open-mic sensitivity, radio world pickup, HUD),
+    /// and Players (per-player dB volume sliders).
     /// </summary>
     internal static partial class MultiplayerScreens
     {
         private static VmScreen _voice; // process-scoped: menu screens
+        private static VmScreen _voiceControls; // process-scoped: menu screens
+        private static VmScreen _voiceAdvanced; // process-scoped: menu screens
         private static VmScreen _voicePlayers; // process-scoped: menu screens
         private static VmSettingsPage _voicePage; // process-scoped: Apply / Revert to default of Voice
-        private static VmSettingsPage _voicePlayersPage; // process-scoped: Apply / Revert to default of Players
+        private static VmSettingsPage _voiceControlsPage; // process-scoped: Apply / Revert of Voice Controls
+        private static VmSettingsPage _voiceAdvancedPage; // process-scoped: Apply / Revert of Voice Audio & HUD
+        private static VmSettingsPage _voicePlayersPage; // process-scoped: Apply / Revert of Players
         private static tk2dTextMesh _meter; // process-scoped: the live level row on the Voice screen
-        private static string _meterShown; // process-scoped: last meter text, to rebuild the mesh only on change
-        private static tk2dTextMesh[] _meterBars; // process-scoped: one fixed bar per meter slot on the Voice screen
-        private static tk2dTextMesh _meterTalking; // process-scoped: "talking" after the meter, at a fixed place
-        private static Color _meterLit = Color.white; // process-scoped: a filled bar's colour (the values column's)
+        private static string _meterShown; // process-scoped: last meter text
+        private static tk2dTextMesh[] _meterBars; // process-scoped: one fixed bar per meter slot
+        private static tk2dTextMesh _meterTalking; // process-scoped: status tag after the meter
+        private static Color _meterLit = Color.white; // process-scoped: filled bar colour
 
         private const int MeterSlots = 18;
         private const int DeviceNameMax = 28;
 
         private static void EnsureVoice()
         {
-            _voice = new VmScreen("MultiplayerVoice") { Build = BuildVoice, Signature = VoiceSignature, Parent = _settings, Tick = TickVoice };
+            _voice = new VmScreen("MultiplayerVoice") { Build = BuildVoice, Signature = VoiceSignature, Parent = _root, Tick = TickVoice };
+            _voiceControls = new VmScreen("MultiplayerVoiceControls") { Build = BuildVoiceControls, Signature = VoiceControlsSignature, Parent = _voice, Tick = TickStatus };
+            _voiceAdvanced = new VmScreen("MultiplayerVoiceAdvanced") { Build = BuildVoiceAdvanced, Signature = VoiceAdvancedSignature, Parent = _voice };
             _voicePlayers = new VmScreen("MultiplayerVoicePlayers") { Build = BuildVoicePlayers, Signature = VoicePlayersSignature, Parent = _voice };
             _voicePage = new VmSettingsPage(_voice, VoiceEntries);
+            _voiceControlsPage = new VmSettingsPage(_voiceControls, VoiceControlsEntries);
+            _voiceAdvancedPage = new VmSettingsPage(_voiceAdvanced, VoiceAdvancedEntries);
             _voicePlayersPage = new VmSettingsPage(_voicePlayers, VoicePlayerEntries);
         }
 
         private static IEnumerable<VmSetting> VoiceEntries()
         {
-            // Whether and when this mic goes out to everyone; keys, device and volumes stay local.
             yield return Setting(ModConfig.VoiceEnabled, ask: true);
             yield return Setting(ModConfig.VoiceMode, ask: true);
-            yield return Setting(ModConfig.VoicePttKey);
-            yield return Setting(ModConfig.VoicePadTalkButton);
-            yield return Setting(ModConfig.VoiceRadioTalkKey);
-            yield return Setting(ModConfig.VoiceRadioPowerKey);
+            yield return Setting(ModConfig.VoiceDefaultLevel);
             yield return Setting(ModConfig.VoiceMicDevice);
             yield return Setting(ModConfig.VoiceMicVolume);
-            yield return Setting(ModConfig.VoiceNoiseSuppression);
-            yield return Setting(ModConfig.VoiceNoiseSuppressionStrength);
-            yield return Setting(ModConfig.VoiceRadioWorldSounds);
             yield return Setting(ModConfig.VoiceVolume);
             yield return Setting(ModConfig.VoiceRadioVolume);
         }
 
-        /// <summary>The players listed now, by the name their volume is kept under; default 1.</summary>
+        private static IEnumerable<VmSetting> VoiceControlsEntries()
+        {
+            yield return Setting(ModConfig.VoicePttKey);
+            yield return Setting(ModConfig.VoicePadTalkButton);
+            yield return Setting(ModConfig.VoiceLevelKey);
+            yield return Setting(ModConfig.VoicePadLevelButton);
+            yield return Setting(ModConfig.VoiceMuteKey);
+            yield return Setting(ModConfig.VoicePadMuteButton);
+            yield return Setting(ModConfig.VoiceRadioTalkKey);
+            yield return Setting(ModConfig.VoiceRadioPowerKey);
+        }
+
+        private static IEnumerable<VmSetting> VoiceAdvancedEntries()
+        {
+            yield return Setting(ModConfig.VoiceNoiseSuppression);
+            yield return Setting(ModConfig.VoiceNoiseSuppressionStrength);
+            yield return Setting(ModConfig.VoiceOpenMicSensitivity);
+            yield return Setting(ModConfig.VoiceRadioWorldSounds);
+            yield return Setting(ModConfig.VoiceHudMode);
+        }
+
         private static IEnumerable<VmSetting> VoicePlayerEntries()
         {
             foreach (int id in OtherPlayerIds())
@@ -72,12 +95,11 @@ namespace DWMPHorde
             }
         }
 
-        private static string _voiceSig; // process-scoped: last Voice signature, rebuilt when its inputs change
+        private static string _voiceSig; // process-scoped: last Voice signature
         private static int _voiceSigIndex = -1; // process-scoped: voice mode it was built from
         private static string[] _voiceSigDevices; // process-scoped: device list it was built from
         private static int _voiceSigFrame = -1; // process-scoped: frame _voiceSigDevices was read
 
-        /// <summary>Mode and device list. Unity's device list is read once a frame (TickVoice reuses it).</summary>
         private static string VoiceSignature()
         {
             int index = VoiceIndex();
@@ -89,6 +111,9 @@ namespace DWMPHorde
             _voiceSigDevices = devices;
             return _voiceSig;
         }
+
+        private static string VoiceControlsSignature() => VoiceIndex().ToString();
+        private static string VoiceAdvancedSignature() => VoiceIndex().ToString();
 
         private static string[] DevicesThisFrame() =>
             _voiceSigFrame == Time.frameCount && _voiceSigDevices != null ? _voiceSigDevices : VoiceMic.Devices;
@@ -106,33 +131,38 @@ namespace DWMPHorde
         }
 
         private static readonly string[] OffOn = { "Off", "On" };
-        private static readonly string[] PadTalkChoices = { "Off", "D-pad left", "D-pad right", "Left stick click", "Right stick click" };
+        private static readonly string[] VoiceLevelChoices = { "Whisper", "Normal", "Shout" };
+        private static readonly string[] VoiceLevelValues = { "Whisper", "Normal", "Shout" };
+        private static readonly string[] VoiceHudChoices = { "Auto", "Off" };
+        private static readonly string[] VoiceHudValues = { "auto", "off" };
+
+        private static int DefaultVoiceLevelIndex()
+        {
+            VoiceProjection p = VoiceCodec.ParseProjection(ModConfig.VoiceDefaultLevel?.Value);
+            return p == VoiceProjection.Whisper ? 0 : p == VoiceProjection.Shout ? 2 : 1;
+        }
+
+        private static int VoiceHudIndex()
+        {
+            string v = ModConfig.VoiceHudMode?.Value ?? "auto";
+            return string.Equals(v, "off", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
+        }
 
         private static void BuildVoice(VmBuilder b)
         {
-            b.Header("Voice", 178f + 140f);
-            float z = 100f + 120f;
-            // Fourteen rows: a little closer than vanilla's, to stay above Return.
-            const float step = Vm.RowStep - 3f;
+            BuildSettingsTabs(b, 1, _voicePage);
+            float z = 100f + 115f;
+            const float step = Vm.RowStep;
 
             b.Choice("Voice chat", z, VoiceChoices, VoiceIndex, SetVoice);
             z -= step;
-            b.KeyField("Push to talk key", z, () => ModConfig.VoicePttKey?.Value ?? "V",
-                v => { if (ModConfig.VoicePttKey != null) ModConfig.VoicePttKey.Value = v; }, enabled: VoiceIndex() == 1);
-            z -= step;
-            b.Choice("Controller talk button", z, PadTalkChoices, VoiceChatService.PadVoiceIndex,
-                i => { if (ModConfig.VoicePadTalkButton != null) ModConfig.VoicePadTalkButton.Value = VoiceChatService.PadVoiceButtons[i]; },
-                enabled: VoiceIndex() == 1);
-            z -= step;
-            b.KeyField("Radio talk key", z, () => ModConfig.VoiceRadioTalkKey?.Value ?? "Mouse1",
-                v => { if (ModConfig.VoiceRadioTalkKey != null) ModConfig.VoiceRadioTalkKey.Value = v; });
-            z -= step;
-            b.KeyField("Radio on/off key", z, () => ModConfig.VoiceRadioPowerKey?.Value ?? "B",
-                v => { if (ModConfig.VoiceRadioPowerKey != null) ModConfig.VoiceRadioPowerKey.Value = v; });
-            z -= step;
-            b.Choice("Radio picks up sounds", z, OffOn,
-                () => ModConfig.VoiceRadioWorldSounds == null || ModConfig.VoiceRadioWorldSounds.Value ? 1 : 0,
-                i => { if (ModConfig.VoiceRadioWorldSounds != null) ModConfig.VoiceRadioWorldSounds.Value = i == 1; });
+            b.Choice("Default voice level", z, VoiceLevelChoices, DefaultVoiceLevelIndex, i =>
+            {
+                string val = VoiceLevelValues[i];
+                if (ModConfig.VoiceDefaultLevel != null)
+                    ModConfig.VoiceDefaultLevel.Value = val;
+                VoiceChatService.ApplyDefaultProjection(VoiceCodec.ParseProjection(val));
+            }, enabled: VoiceIndex() != 0);
             z -= step;
             b.Name("Microphone", z);
             Button mic = null;
@@ -142,15 +172,91 @@ namespace DWMPHorde
                 Vm.SetText(mic.textMesh, MicText());
             }, enabled: VoiceIndex() != 0);
             z -= step;
-            // Volumes in dB: left end muted, middle as recorded, right end +24 dB (VolumeScale).
             b.Slider("Microphone volume", z, () => VolumeScale.ToSlider(ModConfig.VoiceMicVolume?.Value ?? 1f),
                 t => { if (ModConfig.VoiceMicVolume != null) ModConfig.VoiceMicVolume.Value = VolumeScale.FromSlider(t); });
             z -= step;
+            b.Name("Microphone level", z);
+            Button meter = b.Value("", z, null);
+            _meter = meter != null ? meter.textMesh : null;
+            _meterShown = null;
+            BuildMeterBars(b, z);
+            z -= step;
+            b.Choice("Test microphone", z, OffOn,
+                () => VoiceChatService.SelfTestEnabled ? 1 : 0,
+                i => VoiceChatService.SelfTestEnabled = i == 1,
+                enabled: VoiceIndex() != 0);
+            z -= step;
+            b.Slider("Voice volume", z, () => VolumeScale.ToSlider(ModConfig.VoiceVolume?.Value ?? 1f),
+                t => { if (ModConfig.VoiceVolume != null) ModConfig.VoiceVolume.Value = VolumeScale.FromSlider(t); });
+            z -= step;
+            b.Slider("Radio volume", z, () => VolumeScale.ToSlider(ModConfig.VoiceRadioVolume?.Value ?? 1f),
+                t => { if (ModConfig.VoiceRadioVolume != null) ModConfig.VoiceRadioVolume.Value = VolumeScale.FromSlider(t); });
+            z -= step;
+            b.Name("Voice controls", z);
+            b.Value(Loc.T("Keys & controller") + " ...", z, () => Vm.Open(_voiceControls));
+            z -= step;
+            b.Name("Audio & HUD", z);
+            b.Value(Loc.T("Noise, gate & text") + " ...", z, () => Vm.Open(_voiceAdvanced));
+            z -= step;
+            b.Name("Players", z);
+            int others = OtherPlayerIds().Count;
+            b.Value(others > 0 ? others + " ..." : Loc.T("Nobody yet"), z, () => Vm.Open(_voicePlayers), enabled: others > 0);
+            b.Return();
+            _voicePage.Buttons(b);
+        }
+
+        private static void BuildVoiceControls(VmBuilder b)
+        {
+            b.Header("Voice controls", 178f + 110f);
+            StatusLabel(b, -235f);
+            float z = 100f + 95f;
+            const float step = 36f;
+            bool pttOn = VoiceIndex() == 1;
+
+            b.KeyField("Push to talk key", z, () => ModConfig.VoicePttKey?.Value ?? "V",
+                v => BindKeyChecked(ModConfig.VoicePttKey, "Push to talk key", v), enabled: pttOn);
+            z -= step;
+            b.PadField("Controller talk button", z, () => ModConfig.VoicePadTalkButton?.Value ?? "DpadLeft",
+                v => { if (ModConfig.VoicePadTalkButton != null) ModConfig.VoicePadTalkButton.Value = v; },
+                VoicePadInput.Label, VoicePadInput.PollForBind, VoicePadInput.ResetBindCapture, enabled: pttOn);
+            z -= step;
+            b.KeyField("Voice level key", z, () => ModConfig.VoiceLevelKey?.Value ?? "Z",
+                v => BindKeyChecked(ModConfig.VoiceLevelKey, "Voice level key", v));
+            z -= step;
+            b.PadField("Controller level button", z, () => ModConfig.VoicePadLevelButton?.Value ?? "DpadRight",
+                v => { if (ModConfig.VoicePadLevelButton != null) ModConfig.VoicePadLevelButton.Value = v; },
+                VoicePadInput.Label, VoicePadInput.PollForBind, VoicePadInput.ResetBindCapture);
+            z -= step;
+            b.KeyField("Mute mic key", z, () => ModConfig.VoiceMuteKey?.Value ?? "None",
+                v => BindKeyChecked(ModConfig.VoiceMuteKey, "Mute mic key", v));
+            z -= step;
+            b.PadField("Controller mute button", z, () => ModConfig.VoicePadMuteButton?.Value ?? "None",
+                v => { if (ModConfig.VoicePadMuteButton != null) ModConfig.VoicePadMuteButton.Value = v; },
+                VoicePadInput.Label, VoicePadInput.PollForBind, VoicePadInput.ResetBindCapture);
+            z -= step;
+            b.KeyField("Radio talk key", z, () => ModConfig.VoiceRadioTalkKey?.Value ?? "Mouse1",
+                v => BindKeyChecked(ModConfig.VoiceRadioTalkKey, "Radio talk key", v));
+            z -= step;
+            b.KeyField("Radio on/off key", z, () => ModConfig.VoiceRadioPowerKey?.Value ?? "B",
+                v => BindKeyChecked(ModConfig.VoiceRadioPowerKey, "Radio on/off key", v));
+            z -= step;
+            b.Name("Reset all keys", z);
+            b.Value(Loc.T("Reset"), z, ResetAllModKeys);
+
+            b.Return();
+            _voiceControlsPage.Buttons(b);
+        }
+
+        private static void BuildVoiceAdvanced(VmBuilder b)
+        {
+            b.Header("Audio & HUD", 178f + 100f);
+            float z = 100f + 70f;
+            const float step = Vm.RowStep;
+
             b.Choice("Noise suppression", z, OffOn,
                 () => ModConfig.VoiceNoiseSuppression == null || ModConfig.VoiceNoiseSuppression.Value ? 1 : 0,
                 i => { if (ModConfig.VoiceNoiseSuppression != null) ModConfig.VoiceNoiseSuppression.Value = i == 1; });
             z -= step;
-            // Left end 0.25, right end 3, in steps of 0.25.
             b.Slider("Suppression strength", z,
                 () => ((ModConfig.VoiceNoiseSuppressionStrength?.Value ?? ModConfig.DefaultNoiseSuppressionStrength) - RnNoise.MinStrength)
                     / (RnNoise.MaxStrength - RnNoise.MinStrength),
@@ -161,31 +267,21 @@ namespace DWMPHorde
                             (RnNoise.MinStrength + t * (RnNoise.MaxStrength - RnNoise.MinStrength)) * 4f) / 4f;
                 });
             z -= step;
-            b.Name("Microphone level", z);
-            Button meter = b.Value("", z, null);
-            _meter = meter != null ? meter.textMesh : null;
-            _meterShown = null;
-            BuildMeterBars(b, z);
+            b.Slider("Open-mic sensitivity", z,
+                () => Mathf.Clamp01(ModConfig.VoiceOpenMicSensitivity?.Value ?? 0.5f),
+                t => { if (ModConfig.VoiceOpenMicSensitivity != null) ModConfig.VoiceOpenMicSensitivity.Value = Mathf.Round(t * 20f) / 20f; });
             z -= step;
-            b.Slider("Voice volume", z, () => VolumeScale.ToSlider(ModConfig.VoiceVolume?.Value ?? 1f),
-                t => { if (ModConfig.VoiceVolume != null) ModConfig.VoiceVolume.Value = VolumeScale.FromSlider(t); });
+            b.Choice("Radio picks up sounds", z, OffOn,
+                () => ModConfig.VoiceRadioWorldSounds == null || ModConfig.VoiceRadioWorldSounds.Value ? 1 : 0,
+                i => { if (ModConfig.VoiceRadioWorldSounds != null) ModConfig.VoiceRadioWorldSounds.Value = i == 1; });
             z -= step;
-            b.Slider("Radio volume", z, () => VolumeScale.ToSlider(ModConfig.VoiceRadioVolume?.Value ?? 1f),
-                t => { if (ModConfig.VoiceRadioVolume != null) ModConfig.VoiceRadioVolume.Value = VolumeScale.FromSlider(t); });
-            z -= step;
-            b.Name("Players", z);
-            int others = OtherPlayerIds().Count;
-            b.Value(others > 0 ? others + " ..." : Loc.T("Nobody yet"), z, () => Vm.Open(_voicePlayers), enabled: others > 0);
+            b.Choice("Voice HUD", z, VoiceHudChoices, VoiceHudIndex,
+                i => { if (ModConfig.VoiceHudMode != null) ModConfig.VoiceHudMode.Value = VoiceHudValues[i]; });
+
             b.Return();
-            _voicePage.Buttons(b);
+            _voiceAdvancedPage.Buttons(b);
         }
 
-        /// <summary>
-        /// The level meter: one bar per slot, each its own text at a fixed place, spread over the
-        /// width of the sliders below it. One string of '|' and '.' changed width as it filled (the
-        /// menu font is not monospaced), so the row grew and its "talking" moved as one spoke.
-        /// Empty slots are the same bar, dimmed.
-        /// </summary>
         private static void BuildMeterBars(VmBuilder b, float z)
         {
             _meterBars = null;
@@ -198,7 +294,6 @@ namespace DWMPHorde
             OptionsSlider os = sliderSrc != null ? sliderSrc.GetComponent<OptionsSlider>() : null;
             float width = os != null ? os.xSize : 200f;
             float slot = width / MeterSlots;
-            // Same line as the values column; each bar centred in its slot.
             TextAnchor left = _meter.anchor;
             TextAnchor centre = (TextAnchor)((int)left / 3 * 3 + 1);
             var bars = new tk2dTextMesh[MeterSlots];
@@ -232,28 +327,15 @@ namespace DWMPHorde
                 }
             }
             if (_meterTalking != null)
-                Vm.SetText(_meterTalking, shown && talking ? Loc.T(TierLabel(VoiceCodec.ClassifyLoudness(VoiceMic.Level))) : "");
+                Vm.SetText(_meterTalking, shown && talking ? Loc.T("talking") : "");
         }
 
-        private static string TierLabel(VoiceCodec.LoudnessTier tier)
-        {
-            switch (tier)
-            {
-                case VoiceCodec.LoudnessTier.Whisper: return "whisper";
-                case VoiceCodec.LoudnessTier.Normal: return "normal";
-                case VoiceCodec.LoudnessTier.Shout: return "shout";
-                default: return "talking";
-            }
-        }
+        private static int _meterState = -1; // process-scoped: meter cache
+        private static int _meterLevel; // process-scoped: meter cache
+        private static bool _meterOn; // process-scoped: meter cache
+        private static string _meterLang; // process-scoped: meter cache
+        private static readonly StringBuilder _meterSb = new StringBuilder(MeterSlots + 16); // process-scoped: scratch
 
-        // process-scoped: what the meter text was made from (state 0 off, 1 no mic, 2 starting, 3 level)
-        private static int _meterState = -1; // process-scoped: meter cache (rebuilt on change)
-        private static int _meterLevel; // process-scoped: filled slots it was made from
-        private static bool _meterOn; // process-scoped: talking flag it was made from
-        private static string _meterLang; // process-scoped: Loc.Language it was made in
-        private static readonly StringBuilder _meterSb = new StringBuilder(MeterSlots + 16); // process-scoped: reused meter text buffer
-
-        /// <summary>Every frame on the Voice screen: keep the mic on and redraw the meter.</summary>
         private static void TickVoice()
         {
             VoiceChatService.MeterWantedUntil = Time.unscaledTime + 0.5f;
@@ -270,8 +352,7 @@ namespace DWMPHorde
             {
                 state = 3;
                 n = Mathf.Clamp(Mathf.RoundToInt(VoiceMic.Level * MeterSlots), 0, MeterSlots);
-                // Always on: whether the gate hears speech; push to talk: whether the key is down.
-                on = mode == 2 ? VoiceMic.GateOpen : VoiceChatService.Transmitting;
+                on = mode == 2 ? VoiceMic.GateOpen : (VoiceChatService.Transmitting || VoiceMic.Activity >= VoiceCodec.SpeechActivityThreshold);
             }
             if (_meterShown != null && state == _meterState && n == _meterLevel && on == _meterOn
                 && ReferenceEquals(Loc.Language, _meterLang))
@@ -292,13 +373,12 @@ namespace DWMPHorde
                 shown = "";
             else
             {
-                // No bars built (menu sources missing): the old one-line meter.
                 StringBuilder sb = _meterSb;
                 sb.Length = 0;
                 for (int i = 0; i < MeterSlots; i++)
                     sb.Append(i < n ? '|' : '.');
                 if (on)
-                    sb.Append("  ").Append(Loc.T(TierLabel(VoiceCodec.ClassifyLoudness(VoiceMic.Level))));
+                    sb.Append("  ").Append(Loc.T("talking"));
                 shown = sb.ToString();
             }
             if (shown == _meterShown)
@@ -317,7 +397,6 @@ namespace DWMPHorde
             return dev.Length > DeviceNameMax ? dev.Substring(0, DeviceNameMax - 3) + "..." : dev;
         }
 
-        /// <summary>Default, then each device Unity lists, then Default again.</summary>
         private static void NextMic()
         {
             if (ModConfig.VoiceMicDevice == null)
@@ -353,26 +432,47 @@ namespace DWMPHorde
             ids.Sort();
         }
 
-        private static readonly List<int> _sigIds = new List<int>(8); // process-scoped: reused per-frame id list
-        private static readonly List<string> _sigNames = new List<string>(8); // process-scoped: names the signature was built from
-        private static readonly List<int> _sigBuiltIds = new List<int>(8); // process-scoped: ids the signature was built from
-        private static readonly StringBuilder _sigSb = new StringBuilder(128); // process-scoped: reused signature buffer
+        private const int VoicePlayersPerPage = 6;
+        private static int _voicePlayersPageIndex; // process-scoped: current page of Voice > Players when > 7 peers
+        private static int _sigBuiltPage = -1; // process-scoped: last built page for _voicePlayersSig
+        private static readonly List<int> _sigIds = new List<int>(16); // process-scoped: reused per-frame id list
+        private static readonly List<string> _sigNames = new List<string>(16); // process-scoped: names cache
+        private static readonly List<int> _sigBuiltIds = new List<int>(16); // process-scoped: ids cache
+        private static readonly StringBuilder _sigSb = new StringBuilder(128); // process-scoped: scratch
         private static string _voicePlayersSig; // process-scoped: last Players signature
+
+        private static int ClampVoicePlayersPage(int count)
+        {
+            if (count <= 7)
+            {
+                _voicePlayersPageIndex = 0;
+                return 0;
+            }
+            int pages = (count + VoicePlayersPerPage - 1) / VoicePlayersPerPage;
+            if (_voicePlayersPageIndex < 0)
+                _voicePlayersPageIndex = 0;
+            else if (_voicePlayersPageIndex >= pages)
+                _voicePlayersPageIndex = pages - 1;
+            return _voicePlayersPageIndex;
+        }
 
         private static string VoicePlayersSignature()
         {
             List<int> ids = _sigIds;
             FillOtherPlayerIds(ids);
-            bool same = _voicePlayersSig != null && ids.Count == _sigBuiltIds.Count;
+            int page = ClampVoicePlayersPage(ids.Count);
+            bool same = _voicePlayersSig != null && page == _sigBuiltPage && ids.Count == _sigBuiltIds.Count;
             for (int i = 0; same && i < ids.Count; i++)
                 same = ids[i] == _sigBuiltIds[i]
                     && string.Equals(Sync.PlayerNames.Shown(ids[i]), _sigNames[i], StringComparison.Ordinal);
             if (same)
                 return _voicePlayersSig;
+            _sigBuiltPage = page;
             _sigBuiltIds.Clear();
             _sigNames.Clear();
             StringBuilder sb = _sigSb;
             sb.Length = 0;
+            sb.Append('p').Append(page).Append('\n');
             foreach (int id in ids)
             {
                 string name = Sync.PlayerNames.Shown(id);
@@ -384,7 +484,6 @@ namespace DWMPHorde
             return _voicePlayersSig;
         }
 
-        /// <summary>Seven rows at most (eight players, this one aside), as many as a vanilla Options page.</summary>
         private static void BuildVoicePlayers(VmBuilder b)
         {
             b.Header("Players", 178f + 100f);
@@ -393,12 +492,35 @@ namespace DWMPHorde
             List<int> ids = OtherPlayerIds();
             if (ids.Count == 0)
                 b.Label(Loc.T("No other players in this game."), 0f, z, TextAnchor.MiddleCenter, Vm.Grey);
-            for (int i = 0; i < ids.Count && i < 7; i++)
+            else if (ids.Count <= 7)
             {
-                int id = ids[i];
-                b.Slider(Sync.PlayerNames.Shown(id), z, () => VolumeScale.ToSlider(VoicePlayerVolumes.Get(id)),
-                    t => VoicePlayerVolumes.Set(id, VolumeScale.FromSlider(t)));
+                for (int i = 0; i < ids.Count; i++)
+                {
+                    int id = ids[i];
+                    b.Slider(Sync.PlayerNames.Shown(id), z, () => VolumeScale.ToSlider(VoicePlayerVolumes.Get(id)),
+                        t => VoicePlayerVolumes.Set(id, VolumeScale.FromSlider(t)));
+                    z -= step;
+                }
+            }
+            else
+            {
+                int page = ClampVoicePlayersPage(ids.Count);
+                int pages = (ids.Count + VoicePlayersPerPage - 1) / VoicePlayersPerPage;
+                var labels = new string[pages];
+                for (int p = 0; p < pages; p++)
+                    labels[p] = (p + 1) + " / " + pages;
+                b.Choice("Page", z, labels, () => ClampVoicePlayersPage(ids.Count),
+                    i => { _voicePlayersPageIndex = i; });
                 z -= step;
+                int start = page * VoicePlayersPerPage;
+                int end = Mathf.Min(ids.Count, start + VoicePlayersPerPage);
+                for (int i = start; i < end; i++)
+                {
+                    int id = ids[i];
+                    b.Slider(Sync.PlayerNames.Shown(id), z, () => VolumeScale.ToSlider(VoicePlayerVolumes.Get(id)),
+                        t => VoicePlayerVolumes.Set(id, VolumeScale.FromSlider(t)));
+                    z -= step;
+                }
             }
             b.Return();
             _voicePlayersPage.Buttons(b);

@@ -7,34 +7,32 @@ using UnityEngine;
 
 namespace DWMPHorde.Audio
 {
-    /// <summary>Playback: one 3D speaker per talker, placed and muffled each frame.</summary>
+    /// <summary>
+    /// Playback: one 3D speaker per talker driven by explicit Whisper / Normal / Shout projection
+    /// profiles, multi-wall doorway-friendly occlusion, adaptive jitter target depth, and walkie
+    /// routing.
+    /// </summary>
     public static partial class VoiceChatService
     {
-        /// <summary>
-        /// A speaker that has had no voice data this long and an empty buffer is reaped (it is
-        /// re-created on the next packet). Peer leave is handled sooner by <see cref="RemoveSpeaker"/>.
-        /// </summary>
         private const float IdleReapSec = 30f;
-
-        /// <summary>Seconds for the loudness envelope to fall from a shout to silence (it rises at once).</summary>
-        private const float LevelReleaseSec = 0.9f;
+        private const float ActivityReleaseSec = 0.45f;
         /// <summary>Vanilla's sound-blocking layers (<c>Character.heardSound</c>: walls and solid world).</summary>
         private const int OcclusionMask = 32769;
-        /// <summary>Close by, a voice is mostly in the middle; it pans fully from this far out.</summary>
         private const float FullPanDistance = 300f;
-        /// <summary>Another player's walkie playing out loud: heard this far, at full volume this close.</summary>
         internal const float NearRadioRange = 260f;
         private const float NearRadioFull = 45f;
         private const float NearRadioVolume = 0.7f;
-        private const float WallVolume = 0.8f;
-        private const float WallCutoff = 2600f;
-        /// <summary>A radio stays held by its talker this long after their last packet.</summary>
+        // Multi-wall attenuation: 1 wall stays intelligible, 2+ walls muffle deeply.
+        private const float OneWallVolume = 0.78f;
+        private const float DeepWallVolume = 0.52f;
+        private const float OneWallCutoff = 2800f;
+        private const float DeepWallCutoff = 1350f;
         private const float ChannelHoldSec = 0.35f;
 
         private static int _radioHolder; // reset-in: Reset
         private static float _radioHolderAt; // reset-in: Reset
+        private static readonly RaycastHit[] _occHits = new RaycastHit[8]; // process-scoped: non-alloc raycast scratch
 
-        /// <summary>A walkie packet from <paramref name="id"/>: it takes the channel if nobody is on it.</summary>
         private static void ClaimChannel(int id)
         {
             if (_radioHolder == 0 || _radioHolder == id || Time.unscaledTime - _radioHolderAt > ChannelHoldSec)
@@ -47,14 +45,11 @@ namespace DWMPHorde.Audio
         private static bool HoldsChannel(int id)
             => _radioHolder == id && Time.unscaledTime - _radioHolderAt <= ChannelHoldSec;
 
-        /// <summary>A peer stands inside a building (vanilla <c>CharBase.isInside</c>, its ground refreshed first: the stand-in has no tick of its own).</summary>
         private static bool IsInside(LanNetworkManager net, int playerId)
         {
             var proxy = playerId > 0 && net != null ? net.GetProxy(playerId) : null;
             if (proxy == null)
                 return false;
-            // Asked again in the same frame from the same spot (every talker heard through this
-            // player's radio asks it), the ground is what it was: two rays, once.
             Vector3 at = proxy.transform.position;
             int frame = Time.frameCount;
             if (_insideMemo.TryGetValue(playerId, out InsideMemo memo) && memo.Frame == frame && memo.At == at && memo.Proxy == proxy)
@@ -76,7 +71,7 @@ namespace DWMPHorde.Audio
             public bool Inside;
         }
 
-        private static readonly Dictionary<int, InsideMemo> _insideMemo = new Dictionary<int, InsideMemo>(); // process-scoped: answers of this frame only (keyed by frame and spot)
+        private static readonly Dictionary<int, InsideMemo> _insideMemo = new Dictionary<int, InsideMemo>(); // process-scoped: per-frame cache
 
         private static Speaker EnsureSpeaker(int id)
         {
@@ -97,11 +92,7 @@ namespace DWMPHorde.Audio
                 UnityEngine.Object.DontDestroyOnLoad(_root);
             }
 
-            var s = new Speaker
-            {
-                Id = id,
-                Ring = new float[RingSamples()]
-            };
+            var s = new Speaker { Id = id };
             s.Go = new GameObject("YokWare_Voice_" + id);
             s.Go.transform.SetParent(_root.transform, false);
             s.Src = s.Go.AddComponent<AudioSource>();
@@ -115,8 +106,6 @@ namespace DWMPHorde.Audio
             s.Src.loop = true;
             s.Src.playOnAwake = false;
             s.Src.volume = 1f;
-            // Panned toward where the talker stands; the distance falloff is ours (by how loud they
-            // spoke), so Unity's own rolloff is flat and doppler off (it would bend a moving voice).
             s.Src.spatialBlend = 0f;
             s.Src.rolloffMode = AudioRolloffMode.Custom;
             s.Src.SetCustomCurve(AudioSourceCurveType.CustomRolloff, AnimationCurve.Constant(0f, 1f, 1f));
@@ -124,14 +113,8 @@ namespace DWMPHorde.Audio
             s.Src.maxDistance = 100000f;
             s.Src.dopplerLevel = 0f;
             s.Src.spread = 60f;
-            // A scene's reverb zone takes its send from the source before the source's own filters,
-            // so it got the carrier (a constant 1.0), not the voice. The church ruins dream's zone
-            // (8.4 s decay over the whole pad) piled that up until it drowned the mix: the first
-            // time another player spoke there, the whole game went silent for good. The voice
-            // gets its room from RoomReverb below, as everywhere else.
             s.Src.bypassReverbZones = true;
             s.Src.reverbZoneMix = 0f;
-            // The indoor reverb vanilla puts on a sound made inside, quieter and faded (RoomReverb).
             s.Reverb = s.Go.AddComponent<AudioReverbFilter>();
             RoomReverb.Setup(s.Reverb);
             s.Src.Play();
@@ -167,11 +150,15 @@ namespace DWMPHorde.Audio
                         line += WorldSoundPickup.TakeStats();
                         foreach (Speaker s in _speakers.Values)
                         {
-                            int buffered, under;
-                            lock (s.Lock) { buffered = s.Buffered; under = s.Underruns; s.PacketsIn = 0; s.Underruns = 0; }
-                            line += " | p" + s.Id + " buf=" + buffered + " under=" + under + " filled=" + s.Recovered
-                                + " level=" + s.LevelEnv.ToString("0.00") + (s.Radio != null && s.Radio.RadioMode ? " radio" : "")
-                                + (s.OccludedNow ? " walled" : "");
+                            int under = s.Beh != null ? s.Beh.AudioUnderruns : 0;
+                            if (s.Beh != null)
+                                s.Beh.AudioUnderruns = 0;
+                            s.PacketsIn = 0;
+                            line += " | p" + s.Id + " mode=" + s.Projection
+                                + " buf=" + s.RingBuf.Buffered + " jit=" + (s.Jitter.TargetSec * 1000f).ToString("0") + "ms"
+                                + " under=" + under + " filled=" + s.Recovered
+                                + (s.Radio != null && s.Radio.RadioMode ? " radio" : "")
+                                + (s.TargetOcclusion > 0f ? " wall=" + s.TargetOcclusion.ToString("0.0") : "");
                         }
                         return line;
                     });
@@ -187,21 +174,24 @@ namespace DWMPHorde.Audio
 
             float dt = Time.unscaledDeltaTime;
             float vol = UserVoiceVolume;
-            float rangeFull = ModConfig.VoiceFullVolumeDistance?.Value ?? 450f;
-            float rangeMax = ModConfig.VoiceMaxDistance?.Value ?? 2000f;
-            // Heard from where this player listens (the followed player while spectating).
+            // Custom VoiceFullVolumeDistance / VoiceMaxDistance act as clean proportional scales (default 450 / 2000 = 1.0x).
+            float fullScale = Mathf.Clamp((ModConfig.VoiceFullVolumeDistance?.Value ?? 450f) / 450f, 0.25f, 4f);
+            float maxScale = Mathf.Clamp((ModConfig.VoiceMaxDistance?.Value ?? 2000f) / 2000f, 0.25f, 4f);
             Vector3 listen = LocalAudioService.GetListenPosition();
+            RefreshNearestRadiosForFrame(ModRuntime.Network, listen);
 
             _reap.Clear();
             foreach (Speaker s in _speakers.Values)
             {
-                if (s.Go == null || (Time.unscaledTime - s.LastData > IdleReapSec && s.Buffered == 0))
+                if (s.Go == null || (Time.unscaledTime - s.LastData > IdleReapSec && s.RingBuf.Buffered == 0))
                 {
                     _reap.Add(s.Id);
                     continue;
                 }
 
-                UpdateSpeaker(s, dt, vol, rangeFull, rangeMax, listen);
+                // Drain reorder buffer on every frame so packets waiting past the reorder grace window decode cleanly.
+                DrainJitter(s);
+                UpdateSpeaker(s, dt, vol, fullScale, maxScale, listen);
             }
 
             foreach (int id in _reap)
@@ -212,18 +202,9 @@ namespace DWMPHorde.Audio
             }
         }
 
-        /// <summary>
-        /// One talker, heard two ways at once: their voice from where they stand (the talker's
-        /// speaker), and, while they key their walkie, the transmission on a radio (the talker's
-        /// second speaker, <see cref="Speaker.Radio"/>): this player's own radio, or another
-        /// player's playing out loud nearby. Every frame, and at once when a talker keys their
-        /// walkie (<see cref="PlaceNow"/>), so the first packet already goes through the radio.
-        /// </summary>
-        private static void UpdateSpeaker(Speaker s, float dt, float vol, float rangeFull, float rangeMax, Vector3 listen)
+        private static void UpdateSpeaker(Speaker s, float dt, float vol, float fullScale, float maxScale, Vector3 listen)
         {
             Speaker r = s.Radio;
-            // The volume set for this talker (Voice volume, theirs on the Players screen, and
-            // Radio volume for their transmissions): up to as recorded here, the rest as Boost.
             float user = vol * VoicePlayerVolumes.Get(s.Id);
             float radioUser = user * VolumeScale.Clamp(ModConfig.VoiceRadioVolume?.Value ?? 1f);
             s.Boost = Mathf.Max(user, 1f);
@@ -232,13 +213,18 @@ namespace DWMPHorde.Audio
             vol = Mathf.Min(user, 1f);
             float radioLevel = Mathf.Min(radioUser, 1f);
 
+            // Feed adaptive jitter target depth into both playback behaviours.
+            UpdateAdaptiveDepth(s, s.Jitter.TargetSec);
+            if (r != null)
+                UpdateAdaptiveDepth(r, s.Jitter.TargetSec);
+
             float since = Time.unscaledTime - s.LastData;
             FlushShortSpurt(s, since);
             if (r != null)
                 FlushShortSpurt(r, since);
 
-            // Walkie packets stopped: the talker let go of the key.
-            if (s.WalkieActive && since > 0.3f)
+            // Fallback end-of-walkie timeout in case the final FlagEndOfSpurt packet was lost.
+            if (s.WalkieActive && since > 0.32f)
             {
                 s.WalkieActive = false;
                 if (r != null)
@@ -246,17 +232,46 @@ namespace DWMPHorde.Audio
                 PlayTalkerClick(s, keyDown: false);
             }
 
-            if (r != null && r.RadioWasActive && since > 0.3f)
+            if (r != null && r.RadioWasActive && since > 0.32f)
             {
                 r.RadioWasActive = false;
                 WriteSquelchTail(r);
             }
 
-            // Loudness: up at once with the voice, down slowly between words.
-            float level = since > 0.4f ? 0f : s.Level;
-            s.LevelEnv = level > s.LevelEnv ? level : Mathf.MoveTowards(s.LevelEnv, level, dt / LevelReleaseSec);
+            float act = since > 0.35f ? 0f : s.Activity;
+            s.ActivityEnv = act > s.ActivityEnv ? act : Mathf.MoveTowards(s.ActivityEnv, act, dt / ActivityReleaseSec);
 
-            // The voice itself, from where the talker stands.
+            // Smoothly interpolate explicit Whisper / Normal / Shout parameters (no step clicks on switch).
+            VoiceProjectionProfile prof = VoiceCodec.ProfileFor(s.Projection);
+            float targetFull = prof.FullDist * fullScale;
+            float targetMax = prof.MaxDist * maxScale;
+            if (!s.EffInitialized || dt <= 0f)
+            {
+                s.EffInitialized = true;
+                s.EffFullDist = targetFull;
+                s.EffMaxDist = targetMax;
+                s.EffFalloffExp = prof.FalloffExp;
+                s.EffDirectGain = prof.DirectGain;
+                s.EffRadioGain = prof.RadioGain;
+                s.EffAirCutoffFar = prof.AirCutoffFar;
+            }
+            else
+            {
+                float k = Mathf.Clamp01(dt * 8f);
+                s.EffFullDist = Mathf.Lerp(s.EffFullDist, targetFull, k);
+                s.EffMaxDist = Mathf.Lerp(s.EffMaxDist, targetMax, k);
+                s.EffFalloffExp = Mathf.Lerp(s.EffFalloffExp, prof.FalloffExp, k);
+                s.EffDirectGain = Mathf.Lerp(s.EffDirectGain, prof.DirectGain, k);
+                s.EffRadioGain = Mathf.Lerp(s.EffRadioGain, prof.RadioGain, k);
+                s.EffAirCutoffFar = Mathf.Lerp(s.EffAirCutoffFar, prof.AirCutoffFar, k);
+            }
+            if (r != null)
+            {
+                r.EffDirectGain = s.EffDirectGain;
+                r.EffRadioGain = s.EffRadioGain;
+            }
+
+            // Direct proximity voice from where the talker stands.
             var net = ModRuntime.Network;
             float proxVol = 0f;
             float cutoff = 22000f;
@@ -269,33 +284,24 @@ namespace DWMPHorde.Audio
                 talkerPos = proxy.transform.position;
                 dist = DistXz(listen, talkerPos);
 
-                // The louder they spoke, the farther it carries (whisper / normal / shout tiers).
-                float loud = VoiceCodec.RangeShareFor(s.LevelEnv);
-                float range = Mathf.Max(rangeMax * loud, 90f);
-                float full = Mathf.Min(rangeFull * Mathf.Lerp(0.55f, 1f, loud), range * 0.5f);
-                float t = Mathf.InverseLerp(range, full, dist);
-                float falloff = t > 0f ? Mathf.Pow(t, 0.75f) : 0f;
+                float falloff = VoiceCodec.DistanceFalloff(dist, s.EffFullDist, s.EffMaxDist, s.EffFalloffExp);
                 proxVol = falloff * vol;
-                cutoff = Mathf.Lerp(4500f, 22000f, falloff);
+                cutoff = Mathf.Lerp(s.EffAirCutoffFar, 22000f, falloff);
 
-                if (Time.unscaledTime >= s.NextOcclusionCheck)
+                if (falloff > 0f)
                 {
-                    s.NextOcclusionCheck = Time.unscaledTime + 0.15f;
-                    s.OccludedNow = IsOccluded(listen, talkerPos);
+                    if (Time.unscaledTime >= s.NextOcclusionCheck)
+                    {
+                        s.NextOcclusionCheck = Time.unscaledTime + 0.12f;
+                        s.TargetOcclusion = MeasureWallOcclusion(listen, talkerPos);
+                    }
+                    s.Occlusion = Mathf.MoveTowards(s.Occlusion, s.TargetOcclusion, dt * 5.5f);
+                    ApplyWallMuffle(s.Occlusion, ref proxVol, ref cutoff);
                 }
-                s.Occlusion = Mathf.MoveTowards(s.Occlusion, s.OccludedNow ? 1f : 0f, dt * 5f);
-                // A wall between: vanilla muffles its short sounds to 0.75 volume and 1500 Hz; a
-                // voice at that cutoff lost its consonants, so it keeps more (0.8, 2600 Hz).
-                proxVol *= Mathf.Lerp(1f, WallVolume, s.Occlusion);
-                cutoff = Mathf.Lerp(cutoff, Mathf.Min(cutoff, WallCutoff), s.Occlusion);
             }
             bool talkerInside = talkerHere && IsInsideCached(s, net, s.Id);
 
-            // The transmission, on a radio: this player's own walkie, or the nearest other
-            // player's walkie playing it out loud (a small speaker, heard a short way). Radios
-            // are half duplex: this player's own radio is silent while they key it. A channel
-            // carries the talker who keyed first; a second one keying over them is heard
-            // garbled under static.
+            // Radio playback (own walkie or nearby player's walkie playing out loud).
             float radioVol = 0f;
             float radioCutoff = 22000f;
             HearMode mode = HearMode.Direct;
@@ -337,22 +343,18 @@ namespace DWMPHorde.Audio
                         nearRadioVol = Mathf.InverseLerp(range, NearRadioFull, d) * radioLevel * NearRadioVolume * airShare * (hand ? 1f : PocketVolume);
                         if (nearRadioId != r.NearRadioId || Time.unscaledTime >= r.NextRadioOcclusionCheck)
                         {
-                            r.NextRadioOcclusionCheck = Time.unscaledTime + 0.15f;
-                            r.RadioOccludedNow = IsOccluded(listen, nearRadioPos);
+                            r.NextRadioOcclusionCheck = Time.unscaledTime + 0.12f;
+                            r.TargetRadioOcclusion = MeasureWallOcclusion(listen, nearRadioPos);
                         }
-                        r.RadioOcclusion = Mathf.MoveTowards(r.RadioOcclusion, r.RadioOccludedNow ? 1f : 0f, dt * 5f);
-                        nearRadioVol *= Mathf.Lerp(1f, WallVolume, r.RadioOcclusion);
-                        nearRadioCutoff = Mathf.Lerp(hand ? 22000f : PocketCutoff, WallCutoff, r.RadioOcclusion);
+                        r.RadioOcclusion = Mathf.MoveTowards(r.RadioOcclusion, r.TargetRadioOcclusion, dt * 5.5f);
+                        nearRadioCutoff = hand ? 22000f : PocketCutoff;
+                        ApplyWallMuffle(r.RadioOcclusion, ref nearRadioVol, ref nearRadioCutoff);
                     }
                 }
                 r.NearRadioId = nearRadioId;
 
-                // The transmission just ended: the radio it was heard on plays out what it has
-                // and its squelch tail, as it was (see Speaker.RadioHoldUntil).
                 tail = r.Mode != HearMode.Direct && Time.unscaledTime < r.RadioHoldUntil;
 
-                // Of the two radios the louder plays it; the one playing keeps it until the
-                // other is clearly louder. Direct here is no radio at all.
                 mode = r.Mode;
                 if (!tail)
                 {
@@ -364,8 +366,6 @@ namespace DWMPHorde.Audio
                     r.Mode = mode;
                     r.RadioMode = mode != HearMode.Direct;
 
-                    // The signal on the radio it is heard through: the weaker, the less voice and
-                    // the more static (decode side).
                     r.RadioQuality = mode == HearMode.NearRadio ? nearQuality : mode == HearMode.OwnRadio ? ownQuality : 0f;
                     r.FarStatic = FarStaticGain(r.RadioQuality);
                 }
@@ -383,15 +383,13 @@ namespace DWMPHorde.Audio
                 }
             }
 
-            // Heard both ways it is one voice twice, peak on peak: together the two get the
-            // level one alone may have, each by its share, so the sum stays under full scale.
+            // Cap combined direct + radio level so close talkers never double-peak.
             float both = proxVol + radioVol;
             float cap = Mathf.Max(vol, radioLevel);
             float share = both > cap && both > 0f ? cap / both : 1f;
 
             if (r != null)
             {
-                // During the tail the speaker stays where the radio was.
                 if (!tail && mode == HearMode.NearRadio)
                     r.Go.transform.position = nearRadioPos;
                 else if (!tail && mode == HearMode.OwnRadio)
@@ -414,8 +412,6 @@ namespace DWMPHorde.Audio
                 }
                 if (r.Src != null && !tail)
                 {
-                    // This player's own radio is in their hands: no pan. Another player's radio
-                    // pans toward where it is, gently when close.
                     float blend = mode == HearMode.NearRadio
                         ? Mathf.Lerp(0.35f, 1f, Mathf.Clamp01(DistXz(listen, nearRadioPos) / FullPanDistance)) : 0f;
                     r.Blend = Mathf.MoveTowards(r.Blend, blend, dt * 3f);
@@ -429,14 +425,18 @@ namespace DWMPHorde.Audio
             {
                 if (talkerHere)
                     s.Click.transform.position = talkerPos;
-                // The talker's key beep is a sound in the world like their voice: the same
-                // wall muffle, and the room's reverb when they stand inside.
-                s.Click.volume = Mathf.Lerp(1f, WallVolume, s.Occlusion);
+                float clickVol = 1f;
+                float clickCut = 22000f;
+                ApplyWallMuffle(s.Occlusion, ref clickVol, ref clickCut);
+                s.Click.volume = clickVol;
                 if (s.ClickMuffle != null)
-                    s.ClickMuffle.cutoffFrequency = Mathf.Lerp(22000f, WallCutoff, s.Occlusion);
+                    s.ClickMuffle.cutoffFrequency = clickCut;
                 RoomReverb.Drive(s.ClickReverb, talkerInside, dt);
             }
-            RoomReverb.Drive(s.Reverb, talkerInside, dt);
+
+            // Indoor room reverb, OR subtle distant outdoor echo tail for far shouts across the woods.
+            bool distantShout = !talkerInside && prof.DistantEchoStart > 0f && dist > prof.DistantEchoStart && dist < s.EffMaxDist;
+            RoomReverb.Drive(s.Reverb, talkerInside || distantShout, dt);
             IdlePause(s);
 
             if (s.Beh != null)
@@ -448,7 +448,6 @@ namespace DWMPHorde.Audio
             }
             if (s.Src != null)
             {
-                // A voice pans toward where the talker is, gently when close.
                 float blend = dist == float.MaxValue
                     ? 0f : Mathf.Lerp(0.35f, 1f, Mathf.Clamp01(dist / FullPanDistance));
                 s.Blend = Mathf.MoveTowards(s.Blend, blend, dt * 3f);
@@ -456,17 +455,23 @@ namespace DWMPHorde.Audio
             }
         }
 
-        /// <summary>A spurt shorter than the prime buffer plays out once no more data comes.</summary>
-        private static void FlushShortSpurt(Speaker s, float since)
+        private static void UpdateAdaptiveDepth(Speaker s, float targetSec)
         {
-            lock (s.Lock)
-            {
-                if (s.Priming && s.Buffered > 0 && since > PrimeFlushSec)
-                    s.PrimeRelease = true;
-            }
+            if (s == null || s.Beh == null || s.FixedPrime)
+                return;
+            int samples = Mathf.Clamp(Mathf.RoundToInt(targetSec * VoiceCodec.SampleRate),
+                (int)(VoiceCodec.SampleRate * VoiceJitterBuffer.MinTargetSec),
+                (int)(VoiceCodec.SampleRate * VoiceJitterBuffer.MaxTargetSec));
+            s.Beh.PrimeSamples = samples;
+            s.Beh.TargetSamples = samples;
         }
 
-        /// <summary>The talker's second speaker, for their transmissions as a radio plays them.</summary>
+        private static void FlushShortSpurt(Speaker s, float since)
+        {
+            if (s.Beh != null && s.Beh.Priming && s.RingBuf.Buffered > 0 && since > PrimeFlushSec)
+                s.Beh.PrimeRelease = true;
+        }
+
         private static Speaker EnsureRadioSpeaker(Speaker s)
         {
             if (s.Radio == null || s.Radio.Go == null)
@@ -488,17 +493,15 @@ namespace DWMPHorde.Audio
             s.Radio = null;
         }
 
-        /// <summary><see cref="UpdateSpeaker"/> outside the frame's pass: nothing eases, only what is true now is set.</summary>
         private static void PlaceNow(Speaker s)
         {
             if (s == null || s.Go == null)
                 return;
-            UpdateSpeaker(s, 0f, UserVoiceVolume,
-                ModConfig.VoiceFullVolumeDistance?.Value ?? 450f, ModConfig.VoiceMaxDistance?.Value ?? 2000f,
-                LocalAudioService.GetListenPosition());
+            float fullScale = Mathf.Clamp((ModConfig.VoiceFullVolumeDistance?.Value ?? 450f) / 450f, 0.25f, 4f);
+            float maxScale = Mathf.Clamp((ModConfig.VoiceMaxDistance?.Value ?? 2000f) / 2000f, 0.25f, 4f);
+            UpdateSpeaker(s, 0f, UserVoiceVolume, fullScale, maxScale, LocalAudioService.GetListenPosition());
         }
 
-        /// <summary>A second talker keying over the one holding the channel is heard at this share, under the static.</summary>
         private const float DoublingUnderShare = 0.4f;
 
         private static bool AnyoneDoubling(int holderId)
@@ -508,11 +511,9 @@ namespace DWMPHorde.Audio
                 if (o.Id != holderId && o.WalkieActive && Time.unscaledTime - o.LastData < ChannelHoldSec)
                     return true;
             }
-            // This player keying over them counts too: the far radios hear both.
             return _walkieTx;
         }
 
-        /// <summary><see cref="IsInside"/>, refreshed at most twice a second per talker.</summary>
         private static bool IsInsideCached(Speaker s, LanNetworkManager net, int id)
         {
             if (Time.unscaledTime >= s.NextTalkerInsideCheck)
@@ -530,30 +531,76 @@ namespace DWMPHorde.Audio
             return Mathf.Sqrt(dx * dx + dz * dz);
         }
 
+        private static int _nearRadioCacheFrame = -1; // process-scoped: per-frame top-2 walkie carrier cache
+        private static Vector3 _nearRadioCacheFrom; // process-scoped: with _nearRadioCacheFrame
+        private static int _nearRadio1Id; // process-scoped: closest live walkie carrier this frame
+        private static Vector3 _nearRadio1Pos; // process-scoped: with _nearRadio1Id
+        private static int _nearRadio2Id; // process-scoped: second closest live walkie carrier this frame
+        private static Vector3 _nearRadio2Pos; // process-scoped: with _nearRadio2Id
+
         /// <summary>
-        /// The nearest other player within earshot whose walkie is on (PlayerState
-        /// <c>WalkieState</c>), not the talker themself; 0 if none.
+        /// Precompute the top-2 nearest live walkie carriers once per frame so per-speaker
+        /// <see cref="NearestRadio"/> lookups run in O(1) instead of O(N) per speaker (O(N^2) total).
         /// </summary>
-        internal static int NearestRadio(LanNetworkManager net, int talkerId, Vector3 from, out Vector3 pos)
+        private static void RefreshNearestRadiosForFrame(LanNetworkManager net, Vector3 from)
         {
-            pos = Vector3.zero;
-            int best = 0;
-            float bestDist = NearRadioRange;
+            _nearRadioCacheFrame = Time.frameCount;
+            _nearRadioCacheFrom = from;
+            _nearRadio1Id = 0;
+            _nearRadio2Id = 0;
+            _nearRadio1Pos = Vector3.zero;
+            _nearRadio2Pos = Vector3.zero;
+            if (net == null)
+                return;
+
+            float best1 = 1f;
+            float best2 = 1f;
             foreach (Players.RemotePlayerProxy p in net.EnumerateRemoteProxies())
             {
-                if (p == null || !p.isActiveAndEnabled || p.PlayerId <= 0 || p.PlayerId == talkerId)
+                if (p == null || !p.isActiveAndEnabled || p.PlayerId <= 0)
                     continue;
                 if (!net.RemotePlayers.TryGetValue(p.PlayerId, out RemotePlayerState st) || st == null || !WalkieStates.Live(st.WalkieState))
                     continue;
-                float d = DistXz(from, p.transform.position);
-                if (d < bestDist)
+                Vector3 pp = p.transform.position;
+                float range = WalkieStates.InHand(st.WalkieState) ? NearRadioRange : NearRadioRange * 0.7f;
+                float d = DistXz(from, pp);
+                if (d >= range)
+                    continue;
+                float norm = d / range;
+                if (norm < best1)
                 {
-                    bestDist = d;
-                    best = p.PlayerId;
-                    pos = p.transform.position;
+                    best2 = best1;
+                    _nearRadio2Id = _nearRadio1Id;
+                    _nearRadio2Pos = _nearRadio1Pos;
+                    best1 = norm;
+                    _nearRadio1Id = p.PlayerId;
+                    _nearRadio1Pos = pp;
+                }
+                else if (norm < best2)
+                {
+                    best2 = norm;
+                    _nearRadio2Id = p.PlayerId;
+                    _nearRadio2Pos = pp;
                 }
             }
-            return best;
+        }
+
+        internal static int NearestRadio(LanNetworkManager net, int talkerId, Vector3 from, out Vector3 pos)
+        {
+            if (_nearRadioCacheFrame != Time.frameCount || _nearRadioCacheFrom != from)
+                RefreshNearestRadiosForFrame(net, from);
+            if (_nearRadio1Id != 0 && _nearRadio1Id != talkerId)
+            {
+                pos = _nearRadio1Pos;
+                return _nearRadio1Id;
+            }
+            if (_nearRadio2Id != 0 && _nearRadio2Id != talkerId)
+            {
+                pos = _nearRadio2Pos;
+                return _nearRadio2Id;
+            }
+            pos = Vector3.zero;
+            return 0;
         }
 
         private static bool HasRecentRx()
@@ -567,24 +614,101 @@ namespace DWMPHorde.Audio
         }
 
         /// <summary>
-        /// A wall between listener and talker, by vanilla's own test for whether a creature hears a
-        /// sound through something (<c>Character.heardSound</c>: one ray on its blocking layers).
+        /// Multi-wall doorway-friendly occlusion: casts 3 rays (center and +/-18 units sideways on XZ)
+        /// using non-alloc RaycastNonAlloc and takes the minimum wall count (0 = clear, 0.5 = 1 wall,
+        /// 1.0 = 2+ walls) so sound wraps naturally around open doorways without flickering.
         /// </summary>
-        private static bool IsOccluded(Vector3 from, Vector3 to)
+        private static float MeasureWallOcclusion(Vector3 from, Vector3 to)
         {
             try
             {
                 Vector3 delta = to - from;
                 float mag = delta.magnitude;
-                if (mag < 1f)
-                    return false;
-                return Physics.Raycast(from, delta / mag, mag, OcclusionMask, QueryTriggerInteraction.Ignore);
+                if (mag < 20f)
+                    return 0f;
+                Vector3 dir = delta / mag;
+                int minWalls = CountWalls(from, dir, mag);
+                if (minWalls == 0)
+                    return 0f;
+
+                // Perpendicular XZ offset for doorway diffraction.
+                Vector3 side = new Vector3(-dir.z, 0f, dir.x);
+                float sideMag = side.magnitude;
+                if (sideMag > 0.001f)
+                {
+                    side *= 18f / sideMag;
+                    int left = CountWalls(from + side, dir, mag);
+                    if (left < minWalls) minWalls = left;
+                    if (minWalls == 0) return 0f;
+                    int right = CountWalls(from - side, dir, mag);
+                    if (right < minWalls) minWalls = right;
+                }
+
+                if (minWalls <= 0) return 0f;
+                return minWalls == 1 ? 0.5f : 1f;
             }
             catch (Exception ex)
             {
                 ModLog.Swallowed(ex);
-                return false;
+                return 0f;
             }
+        }
+
+        private static int CountWalls(Vector3 origin, Vector3 dir, float dist)
+        {
+            int hits = Physics.RaycastNonAlloc(origin, dir, _occHits, dist, OcclusionMask, QueryTriggerInteraction.Ignore);
+            if (hits <= 0)
+                return 0;
+            // Count distinct wall intersections spaced at least 12 units apart (avoids double-counting
+            // paired front/back colliders on a single thin wall).
+            int distinct = 0;
+            float lastDist = -100f;
+            // Small insertion sort on the few hit distances.
+            for (int i = 1; i < hits; i++)
+            {
+                RaycastHit cur = _occHits[i];
+                int j = i - 1;
+                while (j >= 0 && _occHits[j].distance > cur.distance)
+                {
+                    _occHits[j + 1] = _occHits[j];
+                    j--;
+                }
+                _occHits[j + 1] = cur;
+            }
+            for (int i = 0; i < hits; i++)
+            {
+                if (_occHits[i].distance - lastDist >= 12f)
+                {
+                    distinct++;
+                    lastDist = _occHits[i].distance;
+                    if (distinct >= 2)
+                        return 2;
+                }
+            }
+            return distinct;
+        }
+
+        private static void ApplyWallMuffle(float occ, ref float volume, ref float cutoff)
+        {
+            if (occ <= 0.001f)
+                return;
+            float volScale;
+            float wallCut;
+            if (occ <= 0.5f)
+            {
+                float t = occ * 2f;
+                volScale = Mathf.Lerp(1f, OneWallVolume, t);
+                wallCut = Mathf.Lerp(22000f, OneWallCutoff, t);
+            }
+            else
+            {
+                float t = (occ - 0.5f) * 2f;
+                volScale = Mathf.Lerp(OneWallVolume, DeepWallVolume, t);
+                wallCut = Mathf.Lerp(OneWallCutoff, DeepWallCutoff, t);
+            }
+            volume *= volScale;
+            if (wallCut < cutoff)
+                cutoff = wallCut;
         }
     }
 }

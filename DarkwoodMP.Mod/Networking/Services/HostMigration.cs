@@ -134,6 +134,7 @@ namespace DWMPHorde.Networking
             // The next link starts with no peers: handshakes, join pipeline and sequence counters go.
             _session.Link = new LinkState();
             EntityStateBroadcastService.Stop();
+            WorldProxyEffectHandlers?.ResetSendCache();
             ResetInboundSequenceState();
         }
 

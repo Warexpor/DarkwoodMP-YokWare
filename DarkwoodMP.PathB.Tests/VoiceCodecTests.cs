@@ -74,7 +74,7 @@ public class VoiceCodecTests
     [Fact]
     public void Stream_DecodesCloseToWhatWasSaid_AtAFractionOfTheSamples()
     {
-        float[] x = Speech(50);
+        float[] x = Speech(100);
         byte[][] packets = Encode(x, new VoiceEncoder(speech: true));
         var dec = new VoiceDecoder();
         var y = new float[x.Length + N];
@@ -84,12 +84,12 @@ public class VoiceCodecTests
             Assert.Equal(N, dec.Decode(packets[p], 0, packets[p].Length, y, p * N));
             bytes += packets[p].Length;
         }
-        // Two seconds: under 40 kbit/s (16-bit samples are 256).
-        Assert.InRange(bytes * 8 / 2, 8000, 40000);
+        // Two seconds (100 packets of 20 ms): under 48 kbit/s (16-bit 24 kHz PCM is 384 kbit/s).
+        Assert.InRange(bytes * 8 / 2, 10000, 48000);
         // A speech coder keeps the sound, not the waveform: the level holds, and the shape roughly.
-        double lx = Rms(x, 8 * N, 40 * N), ly = Rms(y, 8 * N, 40 * N);
+        double lx = Rms(x, 12 * N, 80 * N), ly = Rms(y, 12 * N, 80 * N);
         Assert.InRange(ly / lx, 0.7, 1.4);
-        Assert.True(SnrDb(x, y, 8 * N, 40 * N) > 6, "SNR " + SnrDb(x, y, 8 * N, 40 * N));
+        Assert.True(SnrDb(x, y, 12 * N, 80 * N) > 6, "SNR " + SnrDb(x, y, 12 * N, 80 * N));
     }
 
     [Fact]
@@ -181,36 +181,55 @@ public class VoiceCodecTests
     [Fact]
     public void Level_SilenceIsZeroAndAShoutIsFull()
     {
-        var shout = new float[640];
-        var talk = new float[640];
-        for (int i = 0; i < 640; i++)
+        var shout = new float[N];
+        var talk = new float[N];
+        for (int i = 0; i < N; i++)
         {
             double s = System.Math.Sin(2 * System.Math.PI * 300 * i / VoiceCodec.SampleRate);
             shout[i] = (float)(0.9 * s);
             talk[i] = (float)(0.1 * s); // about -23 dBFS
         }
-        Assert.Equal(0f, VoiceCodec.LevelOf(new float[640], 640));
-        Assert.Equal(1f, VoiceCodec.LevelOf(shout, 640));
-        Assert.InRange(VoiceCodec.LevelOf(talk, 640), 0.5f, 0.75f);
+        Assert.Equal(0f, VoiceCodec.LevelOf(new float[N], N));
+        Assert.Equal(1f, VoiceCodec.LevelOf(shout, N));
+        Assert.InRange(VoiceCodec.LevelOf(talk, N), 0.55f, 0.80f);
     }
 
     [Fact]
-    public void LoudnessTiers_SeparateWhisperNormalAndShout()
+    public void ExplicitProjectionModes_DecoupleRangeFromMicLoudnessAndCapCloseShout()
     {
-        Assert.Equal(VoiceCodec.LoudnessTier.Silent, VoiceCodec.ClassifyLoudness(0.01f));
-        Assert.Equal(VoiceCodec.LoudnessTier.Whisper, VoiceCodec.ClassifyLoudness(0.20f));
-        Assert.Equal(VoiceCodec.LoudnessTier.Normal, VoiceCodec.ClassifyLoudness(0.60f));
-        Assert.Equal(VoiceCodec.LoudnessTier.Shout, VoiceCodec.ClassifyLoudness(0.90f));
+        var whisper = VoiceCodec.ProfileFor(VoiceProjection.Whisper);
+        var normal = VoiceCodec.ProfileFor(VoiceProjection.Normal);
+        var shout = VoiceCodec.ProfileFor(VoiceProjection.Shout);
 
-        float whisperRange = VoiceCodec.RangeShareFor(0.20f);
-        float normalRange = VoiceCodec.RangeShareFor(0.60f);
-        float shoutRange = VoiceCodec.RangeShareFor(0.95f);
-        Assert.True(whisperRange < 0.45f && normalRange > 0.60f && shoutRange > 0.95f
-            && whisperRange < normalRange && normalRange < shoutRange,
-            $"expected distinct whisper/normal/shout shares, got {whisperRange}/{normalRange}/{shoutRange}");
+        Assert.True(whisper.MaxDist < normal.MaxDist && normal.MaxDist < shout.MaxDist);
+        Assert.True(shout.MaxDist >= 3000f, "Shout must carry really afar");
+        // Close-range shout gain stays strictly capped so standing next to a shouter never blasts ears.
+        Assert.InRange(shout.DirectGain, 1.05f, 1.25f);
+        Assert.InRange(whisper.DirectGain, 0.55f, 0.80f);
 
-        Assert.Equal(0f, VoiceCodec.EnemyAlertRangeFor(0.30f, 80f, 450f));
-        Assert.InRange(VoiceCodec.EnemyAlertRangeFor(0.60f, 80f, 450f), 100f, 260f);
-        Assert.InRange(VoiceCodec.EnemyAlertRangeFor(0.95f, 80f, 450f), 350f, 450f);
+        // At 2000 units: whisper and normal are silent, shout still carries clearly.
+        Assert.Equal(0f, VoiceCodec.DistanceFalloff(2000f, whisper.FullDist, whisper.MaxDist, whisper.FalloffExp));
+        Assert.Equal(0f, VoiceCodec.DistanceFalloff(2000f, normal.FullDist, normal.MaxDist, normal.FalloffExp));
+        Assert.True(VoiceCodec.DistanceFalloff(2000f, shout.FullDist, shout.MaxDist, shout.FalloffExp) > 0.4f);
+
+        // Cycling order: Whisper -> Normal -> Shout -> Whisper.
+        Assert.Equal(VoiceProjection.Normal, VoiceCodec.Cycle(VoiceProjection.Whisper));
+        Assert.Equal(VoiceProjection.Shout, VoiceCodec.Cycle(VoiceProjection.Normal));
+        Assert.Equal(VoiceProjection.Whisper, VoiceCodec.Cycle(VoiceProjection.Shout));
+
+        // Enemy alerts depend on projection mode (gated on speech activity, never raw mic gain).
+        Assert.Equal(0f, VoiceCodec.EnemyAlertRangeFor(VoiceProjection.Whisper, 0.95f));
+        Assert.Equal(0f, VoiceCodec.EnemyAlertRangeFor(VoiceProjection.Shout, 0.01f)); // silent PTT hold
+        Assert.InRange(VoiceCodec.EnemyAlertRangeFor(VoiceProjection.Normal, 0.30f), 140f, 220f);
+        Assert.InRange(VoiceCodec.EnemyAlertRangeFor(VoiceProjection.Shout, 0.30f), 450f, 600f);
+
+        // Wire flag round-trip.
+        foreach (VoiceProjection p in new[] { VoiceProjection.Whisper, VoiceProjection.Normal, VoiceProjection.Shout })
+        {
+            byte flags = (byte)(DWMPHorde.Networking.VoiceDataMessage.FlagWalkie
+                | DWMPHorde.Networking.VoiceDataMessage.PackProjection((byte)p)
+                | DWMPHorde.Networking.VoiceDataMessage.FlagEndOfSpurt);
+            Assert.Equal((byte)p, DWMPHorde.Networking.VoiceDataMessage.UnpackProjection(flags));
+        }
     }
 }

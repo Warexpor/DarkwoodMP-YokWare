@@ -59,6 +59,16 @@ namespace DWMPHorde.Sync
         /// <summary>Stand-ins the local player pushes now: their id and the speed the push gives them.</summary>
         private static readonly Dictionary<int, Vector3> _pushing = new Dictionary<int, Vector3>(4);
         private static readonly HashSet<int> _wasPushing = new HashSet<int>(); // process-scoped: scratch buffer, cleared before each use
+        private static CoHoldMessage _pushOut; // process-scoped: cached payload for BroadcastHot
+        private static readonly System.Action<NetWriter> WritePushOut = w => _pushOut.Serialize(w); // process-scoped: cached writer
+
+        internal static void ClearPlayer(int playerId)
+        {
+            if (playerId <= 0) return;
+            _incoming.Remove(playerId);
+            _endedAt.Remove(playerId);
+            _pushing.Remove(playerId);
+        }
 
         /// <summary>LateUpdate: the local player walking into another player's stand-in sends its push there.</summary>
         internal static void TickSend(LanNetworkManager net)
@@ -99,7 +109,7 @@ namespace DWMPHorde.Sync
                 Rigidbody dragged = RemoteDragTimeline.DraggedBy(proxy.PlayerId);
                 _pushing[proxy.PlayerId] = intent * (Share * WalkSpeedPerIntent(p.Rigidbody)
                     * WithLoad(p.Rigidbody, dragged));
-                var msg = new CoHoldMessage
+                _pushOut = new CoHoldMessage
                 {
                     Mode = CoHoldMessage.ModePlayerPush,
                     SenderId = net.LocalPlayerId,
@@ -111,7 +121,11 @@ namespace DWMPHorde.Sync
                     ForceX = intent.x,
                     ForceZ = intent.z
                 };
-                net.BroadcastHot(NetMessageType.CoHold, w => msg.Serialize(w), DeliveryMethod.Unreliable);
+                if (net.Role == NetworkRole.Host)
+                    net.SendToPlayer(proxy.PlayerId, NetMessageType.CoHold, WritePushOut, DeliveryMethod.Unreliable);
+                else
+                    net.BroadcastHot(NetMessageType.CoHold, WritePushOut, DeliveryMethod.Unreliable);
+                _pushOut = default;
             }
         }
 

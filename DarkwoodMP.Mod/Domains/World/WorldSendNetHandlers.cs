@@ -296,9 +296,14 @@ namespace DWMPHorde.Networking
             _net.Broadcast(NetMessageType.WorldObjectRemoved, w => msg.Serialize(w), DeliveryMethod.ReliableOrdered);
         }
 
-        internal void SendPlayerLightState(PlayerLightStateMessage msg, DeliveryMethod method = DeliveryMethod.Unreliable)
+        internal void SendPlayerLightState(PlayerLightStateMessage msg, DeliveryMethod method = DeliveryMethod.Unreliable, int targetPlayerId = -1)
         {
             if (!_net.IsConnected) return;
+            if (targetPlayerId > 0)
+            {
+                _net.SendToPlayer(targetPlayerId, NetMessageType.PlayerLightState, w => msg.Serialize(w), method);
+                return;
+            }
             if (LanNetworkManager.IsApplyingRemoteState) return;
             _lastLightSent = true;
             _lastLightOn = msg.LightOn;
@@ -328,7 +333,7 @@ namespace DWMPHorde.Networking
         /// <param name="onlyIfChanged">Vanilla's own light refresh (Player.modifyLightDot runs at
         /// every hotbar and bag change): nothing is sent while the light is what the peers already
         /// have. It went out reliable each time, twenty in a row while sorting a bag.</param>
-        internal void SyncCurrentLightState(bool onlyIfChanged = false)
+        internal void SyncCurrentLightState(bool onlyIfChanged = false, int targetPlayerId = -1)
         {
             Player local = Player.Instance;
             if (local == null) return;
@@ -372,12 +377,12 @@ namespace DWMPHorde.Networking
                 }
             }
 
-            if (onlyIfChanged && SameAsLastLightSent(msg))
+            if (onlyIfChanged && targetPlayerId <= 0 && SameAsLastLightSent(msg))
                 return;
 
             ModLog.Event(LogCat.World,
                 $"[Light] TX SyncCurrent on={msg.LightOn} type={msg.ItemType ?? "-"} flash={msg.IsFlashlight} emit={msg.HasLightEmitter} ambient={msg.HasAmbientLight} r={msg.LightRadius:F0}");
-            SendPlayerLightState(msg, DeliveryMethod.ReliableOrdered);
+            SendPlayerLightState(msg, DeliveryMethod.ReliableOrdered, targetPlayerId);
         }
 
         internal void SendExplosionTrigger(ExplosionTriggerMessage msg)
@@ -443,7 +448,7 @@ namespace DWMPHorde.Networking
         }
 
         /// <returns>True when it went out.</returns>
-        internal bool SendPlayerAnimLibrary(PlayerAnimLibraryMessage msg)
+        internal bool SendPlayerAnimLibrary(PlayerAnimLibraryMessage msg, int targetPlayerId = -1)
         {
             if (!_net.IsConnected) return false;
             // No IsApplyingRemoteState gate: the library is always the local player's own look.
@@ -451,7 +456,10 @@ namespace DWMPHorde.Networking
             // replayed clothes event switch it inside an apply scope, and that switch was dropped,
             // so the others kept seeing the player's normal sprite.
             // Reliable: weapon sprite library must not drop (one-shot equip event)
-            _net.Broadcast(NetMessageType.PlayerAnimLibrary, w => msg.Serialize(w), DeliveryMethod.ReliableOrdered);
+            if (targetPlayerId > 0)
+                _net.SendToPlayer(targetPlayerId, NetMessageType.PlayerAnimLibrary, w => msg.Serialize(w), DeliveryMethod.ReliableOrdered);
+            else
+                _net.Broadcast(NetMessageType.PlayerAnimLibrary, w => msg.Serialize(w), DeliveryMethod.ReliableOrdered);
             return true;
         }
 
@@ -459,7 +467,7 @@ namespace DWMPHorde.Networking
         /// Sticky: re-broadcast the local torso library (late join / proxy create race).
         /// Mirrors <see cref="SyncCurrentLightState"/>.
         /// </summary>
-        internal void SyncCurrentAnimLibrary()
+        internal void SyncCurrentAnimLibrary(int targetPlayerId = -1)
         {
             if (!_net.IsConnected) return;
             Player local = Player.Instance;
@@ -467,7 +475,7 @@ namespace DWMPHorde.Networking
                 return;
             string libName = local.torsoAnimator.Library.name;
             if (string.IsNullOrEmpty(libName)) return;
-            SendPlayerAnimLibrary(new PlayerAnimLibraryMessage { LibraryName = libName });
+            SendPlayerAnimLibrary(new PlayerAnimLibraryMessage { LibraryName = libName }, targetPlayerId);
             ModRuntime.Log?.LogDebug("[AnimLib] SyncCurrent library: " + libName);
         }
 

@@ -17,7 +17,15 @@ namespace DWMPHorde.Audio
         private static readonly Dictionary<string, float> _byName = new Dictionary<string, float>(StringComparer.OrdinalIgnoreCase); // process-scoped: parsed config
         private static string _parsed; // process-scoped: the config text _byName was read from
 
-        internal static float Get(int playerId) => Get(PlayerNames.Shown(playerId));
+        internal static float Get(int playerId)
+        {
+            Load();
+            string stable = Key(PlayerNames.StableVolumeKey(playerId));
+            if (!string.IsNullOrEmpty(stable) && _byName.TryGetValue(stable, out float v))
+                return v;
+            string shown = Key(PlayerNames.Shown(playerId));
+            return !string.IsNullOrEmpty(shown) && _byName.TryGetValue(shown, out v) ? v : 1f;
+        }
 
         internal static float Get(string name)
         {
@@ -28,7 +36,10 @@ namespace DWMPHorde.Audio
         internal static void Set(int playerId, float volume)
         {
             Load();
-            string key = Key(PlayerNames.Shown(playerId));
+            string key = Key(PlayerNames.StableVolumeKey(playerId));
+            string legacy = Key(PlayerNames.Shown(playerId));
+            if (!string.IsNullOrEmpty(legacy) && !string.Equals(legacy, key, StringComparison.OrdinalIgnoreCase))
+                _byName.Remove(legacy);
             volume = VolumeScale.Clamp(volume);
             if (Math.Abs(volume - 1f) < 0.001f)
                 _byName.Remove(key);

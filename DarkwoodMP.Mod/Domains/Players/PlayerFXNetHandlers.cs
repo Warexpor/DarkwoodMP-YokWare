@@ -159,6 +159,9 @@ namespace DWMPHorde.Networking
             }
         }
 
+        /// <summary>Recycled reader for RemotePlayerForward inner payloads (zero per-packet NetReader alloc).</summary>
+        private readonly NetReader _forwardReader = new NetReader();
+
         /// <summary>
         /// Dispatches a player-specific message that was forwarded from another
         /// client. _net.CurrentReceivePlayerId has already been set to the original
@@ -166,47 +169,49 @@ namespace DWMPHorde.Networking
         /// </summary>
         internal void DispatchRemotePlayerForward(NetMessageType innerType, byte[] innerPayload)
         {
+            if (innerPayload == null) return;
+            _forwardReader.Reset(innerPayload, 0, innerPayload.Length);
             switch (innerType)
             {
                 case NetMessageType.PlayerLightState:
                     _net.PlayerLightFxApplyHandlers.HandlePlayerLightState(
-                        PlayerLightStateMessage.Deserialize(new NetReader(innerPayload)));
+                        PlayerLightStateMessage.Deserialize(_forwardReader));
                     break;
                 case NetMessageType.PlayerAudio:
                     _net.WorldFxHandlers.HandlePlayerAudio(
-                        PlayerAudioMessage.Deserialize(new NetReader(innerPayload)));
+                        PlayerAudioMessage.Deserialize(_forwardReader));
                     break;
                 case NetMessageType.PlayerFiredWeapon:
-                    HandlePlayerFiredWeapon(PlayerFiredWeaponMessage.Deserialize(new NetReader(innerPayload)));
+                    HandlePlayerFiredWeapon(PlayerFiredWeaponMessage.Deserialize(_forwardReader));
                     break;
                 case NetMessageType.PlayerAnimation:
-                    HandlePlayerAnimation(PlayerAnimationMessage.Deserialize(new NetReader(innerPayload)));
+                    HandlePlayerAnimation(PlayerAnimationMessage.Deserialize(_forwardReader));
                     break;
                 case NetMessageType.PlayerBurning:
                     _net.CombatFxGasBurnHandlers.HandlePlayerBurning(
-                        PlayerBurningMessage.Deserialize(new NetReader(innerPayload)));
+                        PlayerBurningMessage.Deserialize(_forwardReader));
                     break;
                 case NetMessageType.PlayerDied:
                     _net.CombatDeathStateHandlers.HandlePlayerDied(
-                        PlayerDiedMessage.Deserialize(new NetReader(innerPayload)));
+                        PlayerDiedMessage.Deserialize(_forwardReader));
                     break;
                 case NetMessageType.PlayerEffectSync:
                     _net.WorldProxyEffectHandlers.HandlePlayerEffectSync(
-                        PlayerEffectSyncMessage.Deserialize(new NetReader(innerPayload)));
+                        PlayerEffectSyncMessage.Deserialize(_forwardReader));
                     break;
                 case NetMessageType.PlayerAnimLibrary:
-                    HandlePlayerAnimLibrary(PlayerAnimLibraryMessage.Deserialize(new NetReader(innerPayload)));
+                    HandlePlayerAnimLibrary(PlayerAnimLibraryMessage.Deserialize(_forwardReader));
                     break;
                 case NetMessageType.ThrowableSpawn:
                     _net.CombatFxImpactHandlers.HandleThrowableSpawn(
-                        ThrowableSpawnMessage.Deserialize(new NetReader(innerPayload)));
+                        ThrowableSpawnMessage.Deserialize(_forwardReader));
                     break;
                 case NetMessageType.DreamEnded:
-                    _net.DreamHandlers.HandleDreamEnded(DreamEndedMessage.Deserialize(new NetReader(innerPayload)));
+                    _net.DreamHandlers.HandleDreamEnded(DreamEndedMessage.Deserialize(_forwardReader));
                     break;
                 case NetMessageType.FinalDreamsceneDeath:
                     _net.CombatDeathStateHandlers.HandleFinalDreamsceneDeath(
-                        FinalDreamsceneDeathMessage.Deserialize(new NetReader(innerPayload)));
+                        FinalDreamsceneDeathMessage.Deserialize(_forwardReader));
                     break;
             }
         }

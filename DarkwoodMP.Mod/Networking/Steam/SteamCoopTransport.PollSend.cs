@@ -80,6 +80,7 @@ namespace DWMPHorde.Networking.Steam
         private void DrainMessages(Func<int> receive)
         {
             int n;
+            int batches = 0;
             do
             {
                 try { n = receive(); }
@@ -92,7 +93,8 @@ namespace DWMPHorde.Networking.Steam
                     break;
                 for (int i = 0; i < n; i++)
                     HandleMessage(_recvBuffer[i]);
-            } while (n >= MaxMessagesPerPoll);
+                batches++;
+            } while (n >= MaxMessagesPerPoll && batches < MaxDrainBatchesPerPoll);
         }
 
         private void HandleMessage(IntPtr ptr)
@@ -212,8 +214,14 @@ namespace DWMPHorde.Networking.Steam
                 || mapped == conn;
             if (current)
                 _connBySteamId.Remove(steamId);
-            _steamIdByConn.Remove(conn.m_HSteamNetConnection);
-            _reliableOutbox.Remove(conn.m_HSteamNetConnection);
+            uint key = conn.m_HSteamNetConnection;
+            _steamIdByConn.Remove(key);
+            if (_reliableOutbox.TryGetValue(key, out ReliableOutbox removedBox))
+            {
+                _totalReliableOutboxBytes = Math.Max(0L, _totalReliableOutboxBytes - removedBox.Bytes);
+                _reliableOutbox.Remove(key);
+            }
+            _sendRates.Remove(key);
             return current;
         }
 
@@ -250,8 +258,29 @@ namespace DWMPHorde.Networking.Steam
                 DropStalledConnection(conn, box.Bytes);
                 return false;
             }
+            if (_totalReliableOutboxBytes + length > MaxTotalReliableOutboxBytes)
+            {
+                // Drop the single most-stalled connection to protect host memory before parking more.
+                uint worstKey = 0;
+                long worstBytes = -1;
+                foreach (var kvp in _reliableOutbox)
+                {
+                    if (kvp.Value.Bytes > worstBytes)
+                    {
+                        worstBytes = kvp.Value.Bytes;
+                        worstKey = kvp.Key;
+                    }
+                }
+                if (worstKey != 0)
+                {
+                    DropStalledConnection(new HSteamNetConnection { m_HSteamNetConnection = worstKey }, worstBytes);
+                    if (worstKey == conn.m_HSteamNetConnection)
+                        return false;
+                }
+            }
             box.Queue.Enqueue(Slice(data, length));
             box.Bytes += length;
+            _totalReliableOutboxBytes += length;
             return true;
         }
 
@@ -327,6 +356,39 @@ namespace DWMPHorde.Networking.Steam
             }
         }
 
+        /// <summary>Client: current ping (ms) to the host over SNS, or -1 if unavailable.</summary>
+        public int GetClientHostPingMs()
+        {
+            if (_hosting || _serverConn == HSteamNetConnection.Invalid)
+                return -1;
+            return GetConnPingMs(_serverConn);
+        }
+
+        /// <summary>Host: current ping (ms) to a connected Steam peer, or -1 if unavailable.</summary>
+        public int GetPeerPingMs(CSteamID peer)
+        {
+            if (!_hosting || !peer.IsValid())
+                return -1;
+            if (!_connBySteamId.TryGetValue(peer.m_SteamID, out HSteamNetConnection conn)
+                || conn == HSteamNetConnection.Invalid)
+                return -1;
+            return GetConnPingMs(conn);
+        }
+
+        private static int GetConnPingMs(HSteamNetConnection conn)
+        {
+            try
+            {
+                var status = new SteamNetConnectionRealTimeStatus_t();
+                var lanes = new SteamNetConnectionRealTimeLaneStatus_t();
+                if (SteamNetworkingSockets.GetConnectionRealTimeStatus(conn, ref status, 0, ref lanes) == EResult.k_EResultOK
+                    && status.m_nPing >= 0)
+                    return status.m_nPing;
+            }
+            catch (Exception ex) { ModLog.Swallowed(ex); }
+            return -1;
+        }
+
         private void FlushReliableOutbox()
         {
             if (_reliableOutbox.Count == 0)
@@ -353,6 +415,7 @@ namespace DWMPHorde.Networking.Steam
                         break;
                     box.Queue.Dequeue();
                     box.Bytes -= payload.Length;
+                    _totalReliableOutboxBytes = Math.Max(0L, _totalReliableOutboxBytes - payload.Length);
                     if (result != EResult.k_EResultOK)
                     {
                         (remove ?? (remove = new List<uint>())).Add(item.Key);
@@ -366,7 +429,13 @@ namespace DWMPHorde.Networking.Steam
             if (remove == null)
                 return;
             foreach (uint key in remove)
-                _reliableOutbox.Remove(key);
+            {
+                if (_reliableOutbox.TryGetValue(key, out ReliableOutbox doneBox))
+                {
+                    _totalReliableOutboxBytes = Math.Max(0L, _totalReliableOutboxBytes - doneBox.Bytes);
+                    _reliableOutbox.Remove(key);
+                }
+            }
         }
 
     }

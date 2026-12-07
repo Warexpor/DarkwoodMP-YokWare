@@ -12,9 +12,13 @@ namespace DWMPHorde.Config
     {
         public static ModSetting<string> ConnectAddress { get; private set; }
         public static ModSetting<int> ConnectPort { get; private set; }
+        /// <summary>Host: the UDP port this computer listens on for LAN sessions.</summary>
+        public static ModSetting<int> HostPort { get; private set; }
         /// <summary>Host: the address the others reach this computer at. Empty = found from the network cards.</summary>
         public static ModSetting<string> HostAddress { get; private set; }
         public static ModSetting<string> HostPassword { get; private set; }
+        /// <summary>Client: optional password used when joining a host.</summary>
+        public static ModSetting<string> JoinPassword { get; private set; }
         /// <summary>Last Steam lobby id (ulong) for Steam join field / host display.</summary>
         public static ModSetting<string> SteamLobbyId { get; private set; }
         /// <summary>Steam lobby visibility: friends | public | private.</summary>
@@ -31,6 +35,18 @@ namespace DWMPHorde.Config
         public static ModSetting<string> PlayerName { get; private set; }
         /// <summary>Master switch for the Ctrl+C co-op chat HUD (see <see cref="ChatHud"/>).</summary>
         public static ModSetting<bool> ChatEnabled { get; private set; }
+        /// <summary>Key that opens text chat (default "Ctrl+C"; accepts a Unity KeyCode name such as "T", "Y", "Return").</summary>
+        public static ModSetting<string> ChatKey { get; private set; }
+        /// <summary>Seconds a chat line stays visible before fading out (3..30, default 14).</summary>
+        public static ModSetting<float> ChatLineLifetime { get; private set; }
+        /// <summary>Seconds a chat line takes to fade out (0.2..5, default 2.5).</summary>
+        public static ModSetting<float> ChatFadeSeconds { get; private set; }
+        /// <summary>Maximum chat lines shown at once (4..16, default 8).</summary>
+        public static ModSetting<int> ChatMaxLines { get; private set; }
+        /// <summary>Chat HUD text scale multiplier (0.75..1.5, default 1).</summary>
+        public static ModSetting<float> ChatTextScale { get; private set; }
+        /// <summary>Chat HUD text opacity multiplier (0.3..1, default 1).</summary>
+        public static ModSetting<float> ChatOpacity { get; private set; }
         /// <summary>Whether the pause menu's Multiplayer screen offers "Back to my hideout" (<see cref="Sync.StuckRecovery"/>).</summary>
         public static ModSetting<bool> StuckRecoveryButton { get; private set; }
         /// <summary>When other players' names show over them: always | pointed | off (see <see cref="Nameplates"/>).</summary>
@@ -92,8 +108,15 @@ namespace DWMPHorde.Config
         public static ModSetting<int> ReconnectSeconds { get; private set; }
         public static ModSetting<bool> VoiceEnabled { get; private set; }
         public static ModSetting<string> VoiceMode { get; private set; }
+        public static ModSetting<string> VoiceDefaultLevel { get; private set; }
         public static ModSetting<string> VoicePttKey { get; private set; }
         public static ModSetting<string> VoicePadTalkButton { get; private set; }
+        public static ModSetting<string> VoiceLevelKey { get; private set; }
+        public static ModSetting<string> VoicePadLevelButton { get; private set; }
+        public static ModSetting<string> VoiceMuteKey { get; private set; }
+        public static ModSetting<string> VoicePadMuteButton { get; private set; }
+        public static ModSetting<float> VoiceOpenMicSensitivity { get; private set; }
+        public static ModSetting<string> VoiceHudMode { get; private set; }
         public static ModSetting<float> VoiceVolume { get; private set; }
         public static ModSetting<float> VoiceRadioVolume { get; private set; }
         public static ModSetting<float> VoiceGain { get; private set; }
@@ -109,17 +132,23 @@ namespace DWMPHorde.Config
         public static ModSetting<float> VoiceMicVolume { get; private set; }
         public static ModSetting<bool> VoiceNoiseSuppression { get; private set; }
         public static ModSetting<float> VoiceNoiseSuppressionStrength { get; private set; }
-        public const float DefaultNoiseSuppressionStrength = 1.5f;
+        public const float DefaultNoiseSuppressionStrength = 1.0f;
         public static ModSetting<bool> VoiceRadioWorldSounds { get; private set; }
         public static ModSetting<string> VoicePlayerVolumes { get; private set; }
 
         /// <summary>
-        /// LiteNetLib connection key shared by host accept and client connect.
+        /// LiteNetLib / Steam connection key for hosting.
         /// Empty password → open LAN (key = plugin name only). Non-empty → name:password.
         /// </summary>
-        public static string GetConnectionKey()
+        public static string GetConnectionKey() => GetHostConnectionKey();
+
+        public static string GetHostConnectionKey() => FormatConnectionKey(HostPassword?.Value);
+
+        public static string GetJoinConnectionKey() => FormatConnectionKey(JoinPassword?.Value);
+
+        private static string FormatConnectionKey(string rawPassword)
         {
-            string pw = HostPassword?.Value?.Trim() ?? "";
+            string pw = rawPassword?.Trim() ?? "";
             if (string.IsNullOrEmpty(pw))
                 return PluginInfo.Name;
             return PluginInfo.Name + ":" + pw;
@@ -139,6 +168,7 @@ namespace DWMPHorde.Config
         public const int MaxPort = 65535;
 
         private static int _lastWarnedPort = int.MinValue;
+        private static int _lastWarnedHostPort = int.MinValue; // process-scoped: one-shot config warning
 
         /// <summary>The host address the player typed in, when it is a usable IPv4 address.</summary>
         public static bool TryGetHostAddress(out System.Net.IPAddress address)
@@ -153,7 +183,7 @@ namespace DWMPHorde.Config
         }
 
         /// <summary>
-        /// Configured default port, clamped to a bindable UDP range. A hand-edited cfg with
+        /// Configured join port, clamped to a bindable UDP range. A hand-edited cfg with
         /// 0 / 99999 would otherwise reach LiteNetLib as-is; warn once per bad value.
         /// </summary>
         public static int GetConnectPort()
@@ -169,6 +199,26 @@ namespace DWMPHorde.Config
                 ModLog.Warn(LogCat.Core,
                     "ConnectPort " + raw + " is outside " + MinPort + "-" + MaxPort + " — using " + clamped
                     + ". Fix [Network] ConnectPort in the config file.");
+            }
+            return clamped;
+        }
+
+        /// <summary>
+        /// Configured host listen port, clamped to a bindable UDP range.
+        /// </summary>
+        public static int GetHostPort()
+        {
+            int raw = HostPort != null ? HostPort.Value : PluginInfo.DefaultPort;
+            if (raw >= MinPort && raw <= MaxPort)
+                return raw;
+
+            int clamped = raw < MinPort ? MinPort : MaxPort;
+            if (raw != _lastWarnedHostPort)
+            {
+                _lastWarnedHostPort = raw;
+                ModLog.Warn(LogCat.Core,
+                    "HostPort " + raw + " is outside " + MinPort + "-" + MaxPort + " — using " + clamped
+                    + ". Fix [Network] HostPort in the config file.");
             }
             return clamped;
         }
@@ -278,13 +328,17 @@ namespace DWMPHorde.Config
 
         private static void BindSettings(ModConfigStore config)
         {
-            ConnectAddress = config.Bind("Network", "ConnectAddress", "127.0.0.1", "Default IP address shown in the connect field.");
+            ConnectAddress = config.Bind("Network", "ConnectAddress", "127.0.0.1", "Default IP address or hostname shown in the Join address field (optional :port overrides ConnectPort).");
             ConnectPort = config.Bind("Network", "ConnectPort", PluginInfo.DefaultPort,
-                "Default UDP port for LAN connections (1-65535; out-of-range values are clamped with a warning).");
+                "Default UDP port for joining LAN games (1-65535; out-of-range values are clamped with a warning).");
+            HostPort = config.Bind("Network", "HostPort", PluginInfo.DefaultPort,
+                "Default UDP port this computer listens on when hosting a LAN game (1-65535; out-of-range values are clamped with a warning).");
             HostAddress = config.Bind("Network", "HostAddress", "",
                 "LAN host: the IPv4 address the other players reach this computer at (a VPN adapter, a forwarded public address). Shown in the menu and handed to the players for reconnects. Empty = found from the network cards. The host listens on every address either way.");
             HostPassword = config.Bind("Network", "HostPassword", "",
-                "Optional join password. Empty = open LAN (trusted subnet). Host and every client must match. Also used as Steam lobby conn key.");
+                "Host: optional password required from joining players. Empty = open LAN (trusted subnet). Also gates Steam lobby joins.");
+            JoinPassword = config.Bind("Network", "JoinPassword", "",
+                "Client: optional password sent when joining a passworded host (separate from HostPassword so joining a friend does not overwrite your own host password).");
             SteamLobbyId = config.Bind("Network", "SteamLobbyId", "",
                 "Steam lobby id (ulong) for Steam join. Host auto-fills when creating a Steam lobby. Friends can also use the Steam invite overlay.");
             SteamLobbyType = config.Bind("Network", "SteamLobbyType", "friends",
@@ -301,8 +355,20 @@ namespace DWMPHorde.Config
             PlayerName = config.Bind("Network", "PlayerName", "Player",
                 "Name the other players see: under your character, in chat (Ctrl+C) and on map pins. Left at Player, a Steam player goes by their Steam name.");
             ChatEnabled = config.Bind("Network", "ChatEnabled", true,
-                "Co-op text chat: Ctrl+C opens the input, Enter sends, Esc closes. "
+                "Co-op text chat: opens the input with ChatKey (default Ctrl+C), Enter sends, Esc closes. "
                 + "Gameplay input is locked while typing.");
+            ChatKey = config.Bind("Network", "ChatKey", "Ctrl+C",
+                "Key to open co-op text chat (default Ctrl+C, or any Unity KeyCode name like T or Y).");
+            ChatLineLifetime = config.Bind("Network", "ChatLineLifetime", 14f,
+                "Seconds each chat line stays visible before fading out (3..30).");
+            ChatFadeSeconds = config.Bind("Network", "ChatFadeSeconds", 2.5f,
+                "Seconds each chat line takes to fade out (0.2..5).");
+            ChatMaxLines = config.Bind("Network", "ChatMaxLines", 8,
+                "Maximum chat lines visible on screen at once (4..16).");
+            ChatTextScale = config.Bind("Network", "ChatTextScale", 1f,
+                "Chat HUD text size multiplier (0.75..1.5).");
+            ChatOpacity = config.Bind("Network", "ChatOpacity", 1f,
+                "Chat HUD text opacity (0.3..1).");
             StuckRecoveryButton = config.Bind("Network", "StuckRecoveryButton", false,
                 "Shows \"Back to my hideout\" in the pause menu's Multiplayer screen: a way out for a player stuck "
                 + "where they cannot walk out (an empty location copy). Off by default so nobody uses it as a free trip home.");
@@ -346,10 +412,24 @@ namespace DWMPHorde.Config
                 "Proximity and walkie voice chat (the game's own microphone input; no Steam needed).");
             VoiceMode = config.Bind("Voice", "VoiceMode", "ptt",
                 "ptt = push-to-talk (VoicePttKey). open = always transmit while connected.");
+            VoiceDefaultLevel = config.Bind("Voice", "VoiceDefaultLevel", "Normal",
+                "Starting voice projection level: Whisper | Normal | Shout.");
             VoicePttKey = config.Bind("Voice", "VoicePttKey", "V",
                 "Unity KeyCode name for push-to-talk (default V).");
             VoicePadTalkButton = config.Bind("Voice", "VoicePadTalkButton", "DpadLeft",
-                "Push to talk on a controller, held: DpadLeft, DpadRight, LeftStick, RightStick or Off. The game has no free controller button, so each also does its vanilla action (by the default layout: next thing under the cursor, next skill, reload, dodge).");
+                "Controller button or chord for push-to-talk (rebindable in Settings > Voice > Controls; Off disables).");
+            VoiceLevelKey = config.Bind("Voice", "VoiceLevelKey", "Z",
+                "Unity KeyCode name to cycle voice level: Whisper, Normal, Shout (default Z; None disables).");
+            VoicePadLevelButton = config.Bind("Voice", "VoicePadLevelButton", "DpadRight",
+                "Controller button or chord to cycle voice level: Whisper, Normal, Shout (rebindable in Settings > Voice > Controls; Off disables).");
+            VoiceMuteKey = config.Bind("Voice", "VoiceMuteKey", "None",
+                "Optional Unity KeyCode name to toggle microphone self-mute (None disables).");
+            VoicePadMuteButton = config.Bind("Voice", "VoicePadMuteButton", "None",
+                "Optional controller button or chord to toggle microphone self-mute (Off/None disables).");
+            VoiceOpenMicSensitivity = config.Bind("Voice", "VoiceOpenMicSensitivity", 0.5f,
+                "Open-mic voice gate sensitivity (0 = strict, 1 = sensitive for quiet speech).");
+            VoiceHudMode = config.Bind("Voice", "VoiceHudMode", "auto",
+                "Subtle center-bottom text when switching voice level or mute: auto | off.");
             VoiceVolume = config.Bind("Voice", "VoiceVolume", 1f,
                 "How loud other players' voices are heard, as a multiplier: 0 muted, 1 as recorded, up to about 16 (+24 dB). The Voice screen sets it in dB steps.");
             VoiceRadioVolume = config.Bind("Voice", "VoiceRadioVolume", 1f,
@@ -358,9 +438,9 @@ namespace DWMPHorde.Config
                 "Gain applied to received voice.");
             // Game units, like every other range here (a body is about 40 across).
             VoiceFullVolumeDistance = config.Bind("Voice", "VoiceFullVolumeDistance", 450f,
-                "Distance (game units) within which a shout is at full volume (quieter speech a shorter way).");
+                "Scale reference for full-volume voice distance (default 450 = 1x of Whisper 110 / Normal 380 / Shout 700).");
             VoiceMaxDistance = config.Bind("Voice", "VoiceMaxDistance", 2000f,
-                "Distance (game units) a shout carries before it is silent. Normal speech carries about three quarters of it, a whisper about a third, muffled through walls.");
+                "Scale reference for max voice carry distance (default 2000 = 1x of Whisper 420 / Normal 1550 / Shout 3500).");
             // The voice range was doubled: a file still holding the old defaults takes the new
             // ones, once (an exact 650 set by hand afterwards stays).
             var voiceRangeDoubled = config.Bind("Voice", "VoiceRangeDoubled", false,
@@ -397,6 +477,14 @@ namespace DWMPHorde.Config
                 "Take noise (fans, hiss, hum, the room, keys and clicks) out of your microphone before it is sent.");
             VoiceNoiseSuppressionStrength = config.Bind("Voice", "VoiceNoiseSuppressionStrength", DefaultNoiseSuppressionStrength,
                 "How hard the noise suppression cuts, 0.25..3. 1 is the model as trained; higher takes out more noise (keys, clicks, what leaks through while you talk) and makes quiet speech thinner; lower is gentler.");
+            var voiceNoiseTuned = config.Bind("Voice", "VoiceNoiseStrengthTuned", false,
+                "Internal: lowers the old default suppression strength (1.5) to the trained default (1.0) once so whispers stay clear.");
+            if (!voiceNoiseTuned.Value)
+            {
+                if (UnityEngine.Mathf.Abs(VoiceNoiseSuppressionStrength.Value - 1.5f) < 0.01f)
+                    VoiceNoiseSuppressionStrength.Value = DefaultNoiseSuppressionStrength;
+                voiceNoiseTuned.Value = true;
+            }
             VoiceRadioWorldSounds = config.Bind("Voice", "VoiceRadioWorldSounds", true,
                 "Your keyed walkie also sends the sounds around you, as loud as they reach you (not music or menu sounds). Off: your voice only.");
             VoicePlayerVolumes = config.Bind("Voice", "VoicePlayerVolumes", "",

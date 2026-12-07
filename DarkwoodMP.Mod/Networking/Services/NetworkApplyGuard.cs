@@ -26,11 +26,9 @@ namespace DWMPHorde.Networking
         /// <summary>True while any NetworkApplyGuard is on the stack.</summary>
         internal static bool IsActive => _depth > 0;
 
-        public NetworkApplyGuard(bool enter = true)
+        /// <summary>Zero-allocation enter paired with <see cref="Exit"/> in a try/finally.</summary>
+        internal static void Enter()
         {
-            _entered = enter;
-            if (!enter) return;
-
             if (_depth == 0)
             {
                 _outerPrevIsApplying = LanNetworkManager.GetExplicitApplyingRemoteState();
@@ -41,9 +39,9 @@ namespace DWMPHorde.Networking
             _depth++;
         }
 
-        public void Dispose()
+        /// <summary>Zero-allocation exit paired with <see cref="Enter"/>.</summary>
+        internal static void Exit()
         {
-            if (!_entered) return;
             if (_depth <= 0) return;
             _depth--;
             if (_depth == 0)
@@ -51,6 +49,19 @@ namespace DWMPHorde.Networking
                 LanNetworkManager.SetExplicitApplyingRemoteState(_outerPrevIsApplying);
                 TraverseHack.SetExplicitFlag(_outerPrevTraverseHack);
             }
+        }
+
+        public NetworkApplyGuard(bool enter = true)
+        {
+            _entered = enter;
+            if (!enter) return;
+            Enter();
+        }
+
+        public void Dispose()
+        {
+            if (!_entered) return;
+            Exit();
         }
 
         /// <summary>Force-clear depth + all apply flags (network stop / emergency).</summary>

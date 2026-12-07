@@ -105,6 +105,8 @@ namespace DWMPHorde.Players
         public bool RemoteInEpilogue { get; set; }
         /// <summary>The player is in its own prologue (only a host can be, connected).</summary>
         public bool RemoteInPrologue { get; set; }
+        /// <summary>The player is currently spectating another player (living F4 or down).</summary>
+        public bool RemoteSpectating { get; set; }
         /// <summary>Where the peer's home oven stands (vanilla Player.experienceMachine), if it has one.</summary>
         public Vector3? RemoteHomeOven { get; set; }
         /// <summary>The peer's learned skills by name (host requirement <c>haveSkill</c>).</summary>

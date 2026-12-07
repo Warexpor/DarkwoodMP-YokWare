@@ -178,9 +178,35 @@ namespace DWMPHorde.Patches
     {
         /// <summary>Banshee (instance id) → the remote player it is screaming at.</summary>
         private static readonly Dictionary<int, int> _victimByBanshee = new Dictionary<int, int>();
+        private static readonly List<int> _staleBansheeScratch = new List<int>(8); // process-scoped: scratch for stale banshee cleanup
 
         /// <summary>Registered with NetworkResetRegistry.</summary>
         public static void Reset() => _victimByBanshee.Clear();
+
+        private static void PruneMissingBanshees()
+        {
+            _staleBansheeScratch.Clear();
+            Character[] all;
+            int nAll = CharacterTracker.CopyAll(out all);
+            foreach (int key in _victimByBanshee.Keys)
+            {
+                bool found = false;
+                for (int i = 0; i < nAll; i++)
+                {
+                    Character c = all[i];
+                    if (c != null && c.GetInstanceID() == key)
+                    {
+                        found = true;
+                        break;
+                    }
+                }
+                if (!found)
+                    _staleBansheeScratch.Add(key);
+            }
+            for (int i = 0; i < _staleBansheeScratch.Count; i++)
+                _victimByBanshee.Remove(_staleBansheeScratch[i]);
+            _staleBansheeScratch.Clear();
+        }
 
         /// <summary>
         /// The remote player the banshee screams at, or -1 when that is the host (or nobody): vanilla
@@ -221,6 +247,8 @@ namespace DWMPHorde.Patches
         /// <summary>Host: the banshee screams at <paramref name="victimId"/>; a previous different victim is released.</summary>
         internal static void Agitate(Character banshee, int victimId, bool overlay)
         {
+            if (_victimByBanshee.Count >= 32)
+                PruneMissingBanshees();
             int key = banshee.GetInstanceID();
             if (_victimByBanshee.TryGetValue(key, out int prev) && prev != victimId)
                 Send(banshee, prev, agitated: false, overlay: false);

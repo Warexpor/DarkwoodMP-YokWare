@@ -50,18 +50,12 @@ namespace DWMPHorde
             }
         }
 
-        /// <summary>The looks tried so far; <see cref="StyleIndex"/> picks one (test pilot <c>namestyle</c>).</summary>
+        /// <summary>The nameplate look (<see cref="StyleIndex"/> kept for test pilot <c>namestyle</c>).</summary>
         internal static readonly Style[] Styles =
         {
             // Size 1 is the hover label's own 2x: the font is an 11px bitmap, and 0.75 (1.5x) smeared its strokes.
             // White at full strength, like the hover label and the font's other uses in the game.
             new Style("hover label", "tahoma_11px_outlinedata", 1f, 1f, 0.5f, 1f),
-            new Style("soft, no outline", "tahoma_11px_light_AAdata", 0.70f, 0.80f, 1f, 1f),
-            new Style("menu heading, spaced", "tahoma_11px_light_aa_occludeddata", 0.62f, 0.90f, 3f, 1f, lower: true),
-            new Style("thin outline, spaced", "tahoma_11px_light_outlinedata", 0.66f, 0.85f, 2f, 1f),
-            new Style("engraved", "tahoma_11px_bevel_whitedata", 0.80f, 0.90f, 1f, 1f),
-            new Style("day-title letters", "bebasNeue_35pxdata", 0.58f, 0.80f, 2f, 0.42f),
-            new Style("spaced with dots", "tahoma_11px_light_AAdata", 0.62f, 0.85f, 2f, 1f, around: "\u00b7"),
         };
 
         internal static int StyleIndex = 0; // process-scoped: the look in use
@@ -88,6 +82,33 @@ namespace DWMPHorde
             var go = new GameObject("YokWare_Nameplates");
             DontDestroyOnLoad(go);
             _instance = go.AddComponent<Nameplates>();
+        }
+
+        /// <summary>Destroy and drop a departed player's nameplate mesh so churn never leaks scene objects.</summary>
+        internal static void RemovePlayer(int playerId)
+        {
+            if (_instance == null || playerId <= 0)
+                return;
+            if (!_instance._plates.TryGetValue(playerId, out Plate plate))
+                return;
+            _instance._plates.Remove(playerId);
+            if (plate != null && plate.Text != null)
+                UnityEngine.Object.Destroy(plate.Text.gameObject);
+        }
+
+        /// <summary>Destroy and drop all cached nameplates on session stop / soft reconnect.</summary>
+        internal static void ClearAll()
+        {
+            if (_instance == null || _instance._plates.Count == 0)
+                return;
+            foreach (Plate plate in _instance._plates.Values)
+            {
+                if (plate != null && plate.Text != null)
+                    UnityEngine.Object.Destroy(plate.Text.gameObject);
+            }
+            _instance._plates.Clear();
+            _instance._seen.Clear();
+            _instance._gone.Clear();
         }
 
         private static Mode Current()
@@ -128,12 +149,17 @@ namespace DWMPHorde
                         if (proxy == null || !proxy.isActiveAndEnabled || proxy.PlayerId <= 0)
                             continue;
                         Transform t = proxy.transform;
-                        bool want = p.isInSight(t);
-                        if (want && mode == Mode.Pointed)
+                        bool want;
+                        if (mode == Mode.Pointed)
                         {
+                            // Cheap cursor distance gate before the vanilla sight raycast.
                             float pdx = cursor.x - t.position.x;
                             float pdz = cursor.z - t.position.z;
-                            want = pdx * pdx + pdz * pdz <= PointRadius * PointRadius;
+                            want = pdx * pdx + pdz * pdz <= PointRadius * PointRadius && p.isInSight(t);
+                        }
+                        else
+                        {
+                            want = p.isInSight(t);
                         }
                         Plate plate;
                         if (!_plates.TryGetValue(proxy.PlayerId, out plate) || plate.Text == null)

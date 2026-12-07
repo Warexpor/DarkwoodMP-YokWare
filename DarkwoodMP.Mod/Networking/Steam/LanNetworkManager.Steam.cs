@@ -24,8 +24,11 @@ namespace DWMPHorde.Networking
         /// <summary>Steam SNS peers by player id (created in Awake, Steam installs only).</summary>
         private IPeerTable _steamPeers;
 
-        private static bool HostRequiresPassword()
-            => !string.IsNullOrEmpty(Config.ModConfig.HostPassword?.Value?.Trim());
+        private bool HostRequiresPassword()
+        {
+            string key = ActiveConnectionKey();
+            return !string.IsNullOrEmpty(key) && !string.Equals(key, PluginInfo.Name, StringComparison.Ordinal);
+        }
 
         /// <summary>Unverified Steam peers get nothing but the handshake while this is true.</summary>
         private bool SteamPasswordGateActive() => _role == NetworkRole.Host && HostRequiresPassword();
@@ -164,6 +167,53 @@ namespace DWMPHorde.Networking
 
         internal bool HasPeer(int playerId) => Peers.Contains(playerId);
 
+        /// <summary>Host: kick a connected peer with a clear reason.</summary>
+        internal void KickPeer(int playerId)
+        {
+            if (_role != NetworkRole.Host || playerId <= 0 || playerId == _localPlayerId || !HasPeer(playerId))
+                return;
+            ModLog.Event(LogCat.Session, "Host kicking player " + playerId + " (" + Sync.PlayerNames.Shown(playerId) + ")");
+            RejectPeerWorld(playerId, 0, "Kicked by host.");
+        }
+
+        /// <summary>Host: ping in ms to <paramref name="playerId"/>, or -1 when unavailable.</summary>
+        internal int GetPeerPingMs(int playerId)
+        {
+            if (playerId <= 0 || playerId == _localPlayerId)
+                return -1;
+            if (IsSteamSession)
+                return ModRuntime.SteamworksAvailable ? GetSteamPeerPingMsInner(playerId) : -1;
+            return _lanPeers.TryGetPeer(playerId, out NetPeer peer) && peer != null ? peer.Ping : -1;
+        }
+
+        /// <summary>Client: ping in ms to the host, or -1 when unavailable.</summary>
+        internal int GetHostPingMs()
+        {
+            if (_role != NetworkRole.Client)
+                return -1;
+            if (IsSteamSession)
+                return ModRuntime.SteamworksAvailable ? GetSteamHostPingMsInner() : -1;
+            int hostId = _hostPlayerId > 0 ? _hostPlayerId : 1;
+            return _lanPeers.TryGetPeer(hostId, out NetPeer peer) && peer != null ? peer.Ping : -1;
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private int GetSteamPeerPingMsInner(int playerId)
+        {
+            var table = _steamPeers as SteamPeerTable;
+            var steam = _steam as SteamCoopTransport;
+            if (table == null || steam == null || !table.TryGetSteamId(playerId, out CSteamID sid))
+                return -1;
+            return steam.GetPeerPingMs(sid);
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private int GetSteamHostPingMsInner()
+        {
+            var steam = _steam as SteamCoopTransport;
+            return steam != null ? steam.GetClientHostPingMs() : -1;
+        }
+
         private void RemovePeerSlot(int playerId)
         {
             if (IsSteamSession)
@@ -195,7 +245,7 @@ namespace DWMPHorde.Networking
                 return false;
             ulong sid = _currentReceiveSteamId;
             if (!string.Equals(handshake.ConnectionKey ?? string.Empty,
-                    Config.ModConfig.GetConnectionKey(), StringComparison.Ordinal))
+                    ActiveConnectionKey(), StringComparison.Ordinal))
             {
                 ModLog.Warn(LogCat.Network,
                     "Steam peer " + playerId + " refused — wrong host password");
@@ -265,6 +315,7 @@ namespace DWMPHorde.Networking
             _localPlayerId = 1;
             _hostPlayerId = 1;
             _backend = ConnectionBackend.Steam;
+            _sessionConnectionKey = Config.ModConfig.GetHostConnectionKey();
             NoteSessionPort(0);
             StartHostSteamInner(reuseLobbyId);
         }
@@ -351,6 +402,8 @@ namespace DWMPHorde.Networking
             _role = NetworkRole.Client;
             _hostPlayerId = 1;
             _backend = ConnectionBackend.Steam;
+            if (!softReconnect || string.IsNullOrEmpty(_sessionConnectionKey))
+                _sessionConnectionKey = Config.ModConfig.GetJoinConnectionKey();
             NoteSessionPort(0);
             ConnectSteamLobbyInner(lobbyId, softReconnect);
         }
@@ -430,18 +483,60 @@ namespace DWMPHorde.Networking
         private void EnsureSteamCallbacksInner()
         {
             var steam = _steam as SteamCoopTransport;
-            if ((steam == null || !steam.IsListeningForInvites) && SteamBackend.CanListenForInvites())
+            if (SteamBackend.CanListenForInvites())
             {
-                if (_steam == null)
-                    _steam = new SteamCoopTransport(this);
-                ((SteamCoopTransport)_steam).EnsureInviteCallback();
+                if (steam == null || !steam.IsListeningForInvites)
+                {
+                    if (_steam == null)
+                        _steam = new SteamCoopTransport(this);
+                    ((SteamCoopTransport)_steam).EnsureInviteCallback();
+                }
+                // On Nightmare, SteamManager is not running while offline; pump callbacks after
+                // subscribing so a queued GameLobbyJoinRequested_t is never drained before listening.
+                NightmareSteamRuntime.PumpCallbacks();
             }
         }
 
         internal void JoinSteamInvite(CSteamID lobbyId)
         {
+            bool atTitle = true;
+            bool inWorld = false;
+            try
+            {
+                atTitle = GameScreen.AtTitle;
+                inWorld = Player.Instance != null || Core.loadingGame;
+            }
+            catch (Exception ex) { ModLog.Swallowed(ex); }
+
+            if (!atTitle)
+            {
+                if (!inWorld)
+                {
+                    // Boot/splash before the title menu is up: queue it for TryConsumeSteamLaunchLobby.
+                    var steam = _steam as SteamCoopTransport;
+                    if (steam != null)
+                        steam.SetPendingLaunchLobby(lobbyId.m_SteamID);
+                    ModLog.Event(LogCat.Session,
+                        "Steam invite queued until title screen (lobby=" + lobbyId.m_SteamID + ")");
+                    return;
+                }
+                ModLog.Event(LogCat.Session,
+                    "Steam invite ignored while in-world — return to the title screen first (lobby=" + lobbyId.m_SteamID + ")");
+                MainMenuMultiplayerInject.Flash("Return to the title screen to join a Steam invite");
+                ChatHud.AddSystemLine(Loc.T("Return to the title screen to join a Steam invite"));
+                return;
+            }
+
             _steamInviteBlockedByCompatibility = ModRuntime.SessionStartBlockReason != null;
             ConnectSteamLobby(lobbyId.m_SteamID);
+            if (_role == NetworkRole.Client)
+            {
+                MainMenuMultiplayerInject.NotifyExternalSteamJoinStarted();
+            }
+            else if (!_steamInviteBlockedByCompatibility)
+            {
+                MainMenuMultiplayerInject.NotifySteamInviteFailed(StatusText);
+            }
         }
 
         internal bool HasSteamInviteBlockedByCompatibility => _steamInviteBlockedByCompatibility;

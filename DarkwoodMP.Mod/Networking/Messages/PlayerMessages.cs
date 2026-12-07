@@ -731,6 +731,13 @@ namespace DWMPHorde.Networking
             set => Flags2 = (byte)((Flags2 & ~8) | (value ? 8 : 0));
         }
 
+        /// <summary>The player is spectating another player (e.g. living F4 spectator or down).</summary>
+        public bool Spectating
+        {
+            get => (Flags2 & 128) != 0;
+            set => Flags2 = (byte)((Flags2 & ~128) | (value ? 128 : 0));
+        }
+
         public float HomeX, HomeY, HomeZ;
 
         /// <summary>The home a <see cref="MovedHome"/> left (sent only with it).</summary>

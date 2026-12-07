@@ -1,21 +1,32 @@
 namespace DWMPHorde.Networking
 {
-    /// <summary>Steam Voice compressed blob over the Horde wire (sent only when voice is enabled).</summary>
+    /// <summary>Opus voice packet over the Horde wire (sent only when voice is enabled).</summary>
     public struct VoiceDataMessage
     {
-        public const byte FlagWalkie = 1;
+        public const byte FlagWalkie = 1 << 0;
         /// <summary>
         /// <see cref="Data"/> holds two codec blocks: the voice (one full packet of samples), then
         /// the sounds the talker's radio picked up around them (the rest). Only radios play the second.
         /// </summary>
-        public const byte FlagWorld = 2;
+        public const byte FlagWorld = 1 << 1;
+        /// <summary>Bits 2..3 encode explicit voice projection (0 = Normal, 1 = Whisper, 2 = Shout).</summary>
+        public const byte FlagProjectionShift = 2;
+        public const byte FlagProjectionMask = 0x0C;
+        /// <summary>Final packet of a talk spurt: flushes short words and closes radio squelch immediately.</summary>
+        public const byte FlagEndOfSpurt = 1 << 4;
 
         public int PlayerId;
         public ushort Seq;
         public byte Flags;
-        /// <summary>How loud the talker spoke in this packet, measured where it was recorded (0 silence .. 255 shouting).</summary>
+        /// <summary>Speech activity (0 silence .. 255 active speech), used for creature-hearing speech gating and HUD.</summary>
         public byte Level;
         public byte[] Data;
+
+        public static byte PackProjection(byte projection)
+            => (byte)((projection & 0x03) << FlagProjectionShift);
+
+        public static byte UnpackProjection(byte flags)
+            => (byte)((flags & FlagProjectionMask) >> FlagProjectionShift);
 
         public void Serialize(NetWriter w)
         {

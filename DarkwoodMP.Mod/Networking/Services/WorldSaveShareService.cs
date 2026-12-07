@@ -111,6 +111,13 @@ namespace DWMPHorde.Networking
             || _awaitingSlotPick || _awaitingEnterWorld;
         /// <summary>Host is packing or sending a world package.</summary>
         public bool IsHostShareRunning => _hostShareRunning;
+        /// <summary>
+        /// True when a share affects the local machine's active gameplay stream: either a client
+        /// receiving/applying a world, or a host broadcast share to all peers (e.g. chapter / manual resend).
+        /// A single-peer late-join share must not freeze entities/physics/host pose for already-playing peers.
+        /// </summary>
+        public bool IsWorldStreamPaused => (_hostShareRunning && _shareTargetPlayerId <= 0)
+            || _clientReceiving || _clientApplying || _awaitingSlotPick || _awaitingEnterWorld;
         /// <summary>Client is mid download, slot pick, or apply of host world package.</summary>
         public bool IsClientReceivingOrApplying =>
             _clientReceiving || _clientApplying || _awaitingSlotPick;

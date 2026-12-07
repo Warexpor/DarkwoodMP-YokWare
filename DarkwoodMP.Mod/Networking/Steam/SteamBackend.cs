@@ -21,6 +21,9 @@ namespace DWMPHorde.Networking.Steam
         {
             public string Name;
             public ulong LobbyId;
+            public int Members;
+            public int MaxMembers;
+            public string Version;
         }
 
         internal static bool IsSteamReady(out string failReason)
@@ -59,9 +62,16 @@ namespace DWMPHorde.Networking.Steam
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static List<SteamFriendLobby> FindFriendLobbiesInner(int max)
         {
-            var found = new List<SteamFriendLobby>(max);
+            var found = new List<SteamFriendLobby>(Math.Min(max, 16));
             foreach (SteamCoopTransport.FriendLobby f in SteamCoopTransport.FindFriendLobbies(max))
-                found.Add(new SteamFriendLobby { Name = f.Name, LobbyId = f.LobbyId });
+                found.Add(new SteamFriendLobby
+                {
+                    Name = f.Name,
+                    LobbyId = f.LobbyId,
+                    Members = f.Members,
+                    MaxMembers = f.MaxMembers,
+                    Version = f.Version
+                });
             return found;
         }
 

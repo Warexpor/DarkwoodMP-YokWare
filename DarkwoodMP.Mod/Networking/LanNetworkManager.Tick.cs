@@ -49,6 +49,7 @@ namespace DWMPHorde.Networking
                         "LiteNetLib PollEvents threw" + NetLogThrottle.SuppressedSuffix(dropped), ex);
             }
             if (perf) ClientPerfProbe.BeginUpdateSegment("steamPoll");
+            EnsureSteamCallbacks();
             PollSteamBackend();
             if (perf) ClientPerfProbe.BeginUpdateSegment("pilotMenuNames");
 #if PILOT
@@ -164,8 +165,10 @@ namespace DWMPHorde.Networking
             // dead-in-a-dream send gate below, which returns early).
             Players.PlayerCorpses.Tick(this);
 
-            // Pause entity and physics traffic while packing and sending the world share.
-            bool shareBusy = _worldSaveShare != null && _worldSaveShare.IsBusy;
+            // Pause entity and physics traffic while the local client is loading a share, or while
+            // the host broadcasts a world share to every peer. Single-peer late-join shares keep
+            // the world streaming to already-playing peers (the joiner is muted via LoadingWorld).
+            bool shareBusy = _worldSaveShare != null && _worldSaveShare.IsWorldStreamPaused;
 
             // Host: broadcast entity states to clients
             if (_role == NetworkRole.Host && !shareBusy)

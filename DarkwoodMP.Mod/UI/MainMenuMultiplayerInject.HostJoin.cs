@@ -24,7 +24,7 @@ namespace DWMPHorde
                 return false;
             }
 
-            int port = ModConfig.GetConnectPort();
+            int port = ModConfig.GetHostPort();
             net.StartHost(port);
             if (net.Role != NetworkRole.Host)
             {
@@ -176,14 +176,30 @@ namespace DWMPHorde
                 return;
             }
 
-            string ip = ((ModConfig.ConnectAddress != null ? ModConfig.ConnectAddress.Value : "127.0.0.1") ?? "127.0.0.1").Trim();
-            if (string.IsNullOrEmpty(ip))
-                ip = "127.0.0.1";
-            int port = ModConfig.GetConnectPort();
+            string rawAddress = ModConfig.ConnectAddress != null ? ModConfig.ConnectAddress.Value : "127.0.0.1";
+            int defaultPort = ModConfig.GetConnectPort();
+            if (!LanAddressParser.TryParse(rawAddress, defaultPort, out string parsedHost, out int port, out string parseError))
+            {
+                ModLog.Event(LogCat.Session, "JOIN LAN invalid address '" + rawAddress + "': " + parseError);
+                Flash(parseError);
+                return;
+            }
+            if (!LanAddressParser.TryResolve(parsedHost, out string resolvedIp, out string resolveError))
+            {
+                ModLog.Event(LogCat.Session, "JOIN LAN DNS failed for '" + parsedHost + "': " + resolveError);
+                Flash(resolveError);
+                return;
+            }
 
-            net.ConnectToHost(ip, port);
+            net.ConnectToHost(resolvedIp, port);
+            if (net.Role == NetworkRole.Offline)
+            {
+                ModLog.Event(LogCat.Session, "JOIN LAN failed: " + (net.StatusText ?? "connect error"));
+                Flash(FailureText(net.StatusText, "Could not start connecting"));
+                return;
+            }
             BeginJoinTimer();
-            ModLog.Event(LogCat.Session, "Connecting to " + ip + ":" + port + " …");
+            ModLog.Event(LogCat.Session, "Connecting to " + resolvedIp + ":" + port + " …");
         }
 
         /// <summary>
@@ -388,12 +404,22 @@ namespace DWMPHorde
 
             if (_launchLobbyTried)
                 return;
+            if (!Networking.Steam.SteamBackend.Available)
+            {
+                _launchLobbyTried = true;
+                return;
+            }
             try
             {
                 if (!GameScreen.AtTitle)
                     return;
             }
             catch (Exception ex) { ModLog.Swallowed(ex); return; }
+
+            // Wait until Steam is initialized before consuming +connect_lobby so a slow Steam
+            // init on the first title frame never drops the launch invite.
+            if (!Networking.Steam.SteamBackend.IsSteamReady(out _))
+                return;
 
             _launchLobbyTried = true;
             net.TryConsumePendingSteamLaunchLobby();

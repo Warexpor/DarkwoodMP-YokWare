@@ -44,6 +44,7 @@ namespace DWMPHorde.Networking
             _localPlayerId = 1;
             _hostPlayerId = 1;
             _backend = ConnectionBackend.Lan;
+            _sessionConnectionKey = Config.ModConfig.GetHostConnectionKey();
             NoteSessionPort(port);
             _net = CreateNetManager();
             if (!_net.Start(port))
@@ -97,11 +98,21 @@ namespace DWMPHorde.Networking
             _role = NetworkRole.Client;
             _hostPlayerId = 1;
             _backend = ConnectionBackend.Lan;
+            if (!softReconnect || string.IsNullOrEmpty(_sessionConnectionKey))
+                _sessionConnectionKey = Config.ModConfig.GetJoinConnectionKey();
             NoteSessionPort(port);
             _net = CreateNetManager();
             _net.Start();
-            string key = Config.ModConfig.GetConnectionKey();
-            _lanPeers.Set(1, _net.Connect(address, port, key));
+            string key = ActiveConnectionKey();
+            NetPeer peer = _net.Connect(address, port, key);
+            if (peer == null)
+            {
+                ModLog.Error(LogCat.Network, "ConnectToHost failed: LiteNetLib could not start connect to " + address + ":" + port);
+                StopNetwork();
+                StatusText = "Could not connect to " + address + ":" + port;
+                return;
+            }
+            _lanPeers.Set(1, peer);
             StatusText = "Connecting to " + address + ":" + port;
             // Event line is IP-redacted under Public; Trace keeps detail for Dev/Trace only.
             ModLog.Event(LogCat.Network, "Connecting to " + address + ":" + port
@@ -141,7 +152,8 @@ namespace DWMPHorde.Networking
                 WorldProxyLifecycleHandlers.DestroyRemoteProxy(id);
             _remoteProxies.Clear();
             PlayerLightFxApplyHandlers?.ClearPendingPlayerLights();
-                PlayerFXHandlers?.ClearAllPendingAnimLibraries();
+            PlayerFXHandlers?.ClearAllPendingAnimLibraries();
+            WorldProxyEffectHandlers?.ClearPendingPlayerEffects();
             _wasDragging = false;
             _lastDraggedItemName = null;
             _lastDraggedItem = null;

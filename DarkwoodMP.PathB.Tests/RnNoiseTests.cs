@@ -169,8 +169,9 @@ public class RnNoiseTests
     public void WhatTheVoiceRateCannotHoldIsRemovedNotFoldedBack()
     {
         var x = new float[48000];
+        // Above the 24 kHz voice rate's 12 kHz Nyquist: must be filtered out instead of aliasing back.
         for (int i = 0; i < x.Length; i++)
-            x[i] = 0.25f * (float)Math.Sin(2 * Math.PI * 11000 * i / 48000.0);
+            x[i] = 0.25f * (float)Math.Sin(2 * Math.PI * 15000 * i / 48000.0);
         var down = new VoiceResampler(48000, VoiceCodec.SampleRate);
         var y = new List<float>();
         down.Process(x, x.Length, y, 1f);
