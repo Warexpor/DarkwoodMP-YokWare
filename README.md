@@ -67,6 +67,7 @@ Open **MULTIPLAYER** from the title screen or pause menu:
 | **RMB / wheel / double-click** (on map) | Place/erase map pin, cycle mark, write label |
 | **Middle mouse** (on map) | Ping location for the party |
 | **V** | Push-to-talk voice chat |
+| **Z** | Cycle voice projection Whisper / Normal / Shout (rebindable) |
 | **Right mouse** (holding walkie-talkie) | Talk on radio (rebindable) |
 | **B** / **R** (holding walkie-talkie) | Toggle radio power / replace 9V battery |
 | **F3** | Extra save slots (with the optional `YokWare.ManualSaves` add-on) |
