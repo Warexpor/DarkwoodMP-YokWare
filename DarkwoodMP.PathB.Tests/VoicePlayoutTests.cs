@@ -10,10 +10,11 @@ public class VoicePlayoutTests
     private const int Rate = VoiceCodec.SampleRate;
 
     [Theory]
-    [InlineData(300.0, 3)]
+    [InlineData(300.0, 2)]       // 24 kHz -> 48 kHz (exact 2:1 fast path)
+    [InlineData(3000.0, 2)]
+    [InlineData(9000.0, 2)]
+    [InlineData(3000.0, 1.8375)] // 24 kHz -> 44.1 kHz
     [InlineData(3000.0, 3)]
-    [InlineData(6000.0, 3)]
-    [InlineData(3000.0, 2.75625)] // 44.1 kHz output
     public void Interpolator_rebuilds_a_tone_between_its_samples(double hz, double ratio)
     {
         var interp = new VoiceInterpolator();
@@ -62,21 +63,21 @@ public class VoicePlayoutTests
     public void Limiter_holds_a_loud_voice_under_the_ceiling_without_bending_it()
     {
         var lim = new VoiceLimiter(Rate);
-        const int n = 16000;
+        int n = Rate;
         var y = new float[n];
         float peak = 0f;
         for (int i = 0; i < n; i++)
         {
             // Quiet, then a sudden shout at twice full scale.
-            double amp = i < 2000 ? 0.2 : 2.0;
+            double amp = i < Rate / 8 ? 0.2 : 2.0;
             y[i] = lim.Process((float)(amp * Math.Sin(2 * Math.PI * 440 * i / Rate)));
             peak = Math.Max(peak, Math.Abs(y[i]));
         }
         Assert.True(peak <= VoiceLimiter.Ceiling * 1.05f, "peak " + peak);
 
-        // Settled, the shout is still a clean tone: fit a sine at 440 Hz and measure what is left.
+        // Settled, the shout is still a clean tone: fit a sine at 440 Hz over an exact half-second (220 cycles).
         double ss = 0, sc = 0, pw = 0;
-        int from = 8000;
+        int from = Rate / 2;
         for (int i = from; i < n; i++)
         {
             double ph = 2 * Math.PI * 440 * i / Rate;
@@ -193,5 +194,70 @@ public class VoicePlayoutTests
             worst = Math.Max(worst, Math.Abs(a - b));
         }
         Assert.True(worst <= 1e-6, $"{outRate} Hz: off by {worst:E2}");
+    }
+
+    [Fact]
+    public void RingBuffer_IsLockFreeFifoAndSkipsCleanly()
+    {
+        var ring = new VoiceRingBuffer(1024);
+        Assert.Equal(0, ring.Buffered);
+        var src = new float[600];
+        for (int i = 0; i < src.Length; i++)
+            src[i] = i + 0.5f;
+        Assert.Equal(600, ring.Write(src, 0, src.Length));
+        Assert.Equal(600, ring.Buffered);
+        Assert.Equal(100, ring.Skip(100));
+        Assert.Equal(500, ring.Buffered);
+        for (int i = 100; i < 600; i++)
+        {
+            Assert.True(ring.TryRead(out float v));
+            Assert.Equal(i + 0.5f, v);
+        }
+        Assert.False(ring.TryRead(out _));
+        Assert.Equal(0, ring.Buffered);
+    }
+
+    [Fact]
+    public void JitterBuffer_ReordersOutOfOrderPacketsWithoutLoss()
+    {
+        var jb = new VoiceJitterBuffer();
+        byte[] p0 = { 10 }, p1 = { 11 }, p2 = { 12 };
+        Assert.True(jb.Push(0, 0, 120, p0, 1, 1.00));
+        // Packet 2 arrives before packet 1.
+        Assert.True(jb.Push(2, 0, 120, p2, 1, 1.02));
+        Assert.True(jb.TryPop(1.02, out var e0, out int m0));
+        Assert.Equal(0, e0.Seq);
+        Assert.Equal(0, m0);
+        // Packet 1 is still within reorder grace: must wait instead of skipping it.
+        Assert.False(jb.TryPop(1.025, out _, out _));
+        // Packet 1 arrives late but within grace -> both 1 and 2 pop in order with zero loss!
+        Assert.True(jb.Push(1, 0, 120, p1, 1, 1.03));
+        Assert.True(jb.TryPop(1.03, out var e1, out int m1));
+        Assert.Equal(1, e1.Seq);
+        Assert.Equal(0, m1);
+        Assert.True(jb.TryPop(1.03, out var e2, out int m2));
+        Assert.Equal(2, e2.Seq);
+        Assert.Equal(0, m2);
+        Assert.InRange(jb.TargetSec, VoiceJitterBuffer.MinTargetSec, VoiceJitterBuffer.MaxTargetSec);
+    }
+
+    [Fact]
+    public void VocalLeveler_LiftsQuietSpeechAndFreezesDuringSilence()
+    {
+        var leveler = new VoiceVocalLeveler();
+        var quiet = new float[VoiceCodec.PacketSamples];
+        for (int p = 0; p < 30; p++)
+        {
+            for (int i = 0; i < quiet.Length; i++)
+                quiet[i] = 0.03f * (float)Math.Sin(2 * Math.PI * 300 * i / Rate);
+            leveler.Process(quiet, quiet.Length, speechActive: true);
+        }
+        // Quiet mic (~-33 dBFS) gets lifted substantially toward -18 dBFS target (capped at +8 dB).
+        Assert.InRange(leveler.CurrentGain, 1.8f, 2.55f);
+        float lifted = leveler.CurrentGain;
+        // Silence freezes/relaxes rather than pumping up room hiss.
+        var silence = new float[VoiceCodec.PacketSamples];
+        leveler.Process(silence, silence.Length, speechActive: false);
+        Assert.True(leveler.CurrentGain <= lifted);
     }
 }

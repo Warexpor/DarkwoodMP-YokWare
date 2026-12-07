@@ -303,6 +303,12 @@ namespace DWMPHorde.Networking
         public byte[] InnerPayload;
 
         public void Serialize(NetWriter w) { w.Put(OriginalPlayerId); w.Put(InnerType); w.Put(InnerPayload); }
+        public static void WriteSlice(NetWriter w, int originalPlayerId, byte innerType, byte[] data, int offset, int length)
+        {
+            w.Put(originalPlayerId);
+            w.Put(innerType);
+            w.Put(data, offset, length);
+        }
         public static RemotePlayerForwardMessage Deserialize(NetReader r) => new RemotePlayerForwardMessage { OriginalPlayerId = r.GetInt(), InnerType = r.GetByte(), InnerPayload = r.GetBytes() };
     }
 

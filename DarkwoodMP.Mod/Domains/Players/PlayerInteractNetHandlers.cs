@@ -109,6 +109,9 @@ namespace DWMPHorde.Networking
             {
                 _net.PlayerInteractHandlers.DragClaims[msg.ObjectName] = msg.ClaimedByPlayerId;
                 _net.PlayerInteractHandlers.DragEndedAt.Remove(msg.ObjectName);
+                _net.PlayerInteractHandlers.DragEndedBy.Remove(msg.ObjectName);
+                if (DragEndedAt.Count > 32)
+                    PruneExpiredDragStops();
             }
 
             // Shared drag: the local player holds this body with its dragger. The dragger's machine
@@ -324,5 +327,30 @@ namespace DWMPHorde.Networking
         private struct DragPoseLog { public float NextAt; public int Count; }
         private readonly System.Collections.Generic.Dictionary<string, DragPoseLog> _dragPoseLog
             = new System.Collections.Generic.Dictionary<string, DragPoseLog>();
+        private readonly System.Collections.Generic.List<string> _expiredDragScratch
+            = new System.Collections.Generic.List<string>(16);
+
+        private void PruneExpiredDragStops()
+        {
+            float now = Time.unscaledTime;
+            _expiredDragScratch.Clear();
+            foreach (var kv in DragEndedAt)
+            {
+                if (now - kv.Value >= DragStopStaleGraceConst * 2f)
+                    _expiredDragScratch.Add(kv.Key);
+            }
+            for (int i = 0; i < _expiredDragScratch.Count; i++)
+            {
+                string key = _expiredDragScratch[i];
+                DragEndedAt.Remove(key);
+                DragEndedBy.Remove(key);
+                if (!DragClaims.ContainsKey(key))
+                {
+                    LastDragSyncPos.Remove(key);
+                    _dragPoseLog.Remove(key);
+                }
+            }
+            _expiredDragScratch.Clear();
+        }
     }
 }

@@ -446,6 +446,7 @@ namespace DWMPHorde
 
             ChatHud.EnsureExists();
             Nameplates.EnsureExists();
+            VoiceHud.EnsureExists();
             Spectator.SpectatorModeController.EnsureExists();
         }
 

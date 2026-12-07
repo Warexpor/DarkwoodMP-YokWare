@@ -32,6 +32,20 @@ namespace DWMPHorde.Networking
         /// <summary>LAN (LiteNetLib) peers by player id.</summary>
         private readonly LanPeerTable _lanPeers = new LanPeerTable();
         private NetworkRole _role = NetworkRole.Offline;
+        /// <summary>
+        /// Connection key active for this session (HostPassword when hosting, JoinPassword when joining;
+        /// preserved across host migration so promoted hosts and reconnecting peers stay aligned).
+        /// </summary>
+        private string _sessionConnectionKey;
+
+        internal string ActiveConnectionKey()
+        {
+            if (!string.IsNullOrEmpty(_sessionConnectionKey))
+                return _sessionConnectionKey;
+            return _role == NetworkRole.Client
+                ? ModConfig.GetJoinConnectionKey()
+                : ModConfig.GetHostConnectionKey();
+        }
         private readonly Dictionary<int, RemotePlayerProxy> _remoteProxies = new Dictionary<int, RemotePlayerProxy>();
 
         internal Dictionary<int, RemotePlayerProxy> RemoteProxies => _remoteProxies;

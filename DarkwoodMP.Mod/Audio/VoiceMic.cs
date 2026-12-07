@@ -8,45 +8,57 @@ using UnityEngine;
 
 namespace DWMPHorde.Audio
 {
+    /// <summary>One processed 20 ms microphone packet paired with its RNNoise neural speech probability.</summary>
+    internal struct VoiceCapturedFrame
+    {
+        internal float[] Samples;
+        /// <summary>RNNoise speech probability (0..1), or -1 when noise suppression is off.</summary>
+        internal float Vad;
+    }
+
     /// <summary>
-    /// This player's microphone, through Unity's own <c>Microphone</c> (any install, no Steam):
-    /// the device chosen in Multiplayer > Settings > Voice (config <c>VoiceMicDevice</c>, empty
-    /// for the system default), recorded at 48 kHz where the device allows, cleaned of noise
-    /// (<see cref="RnNoise"/>, config <c>VoiceNoiseSuppression</c>), brought to the voice
-    /// rate at the chosen mic volume (<c>VoiceMicVolume</c>) and cut into 40 ms packets
-    /// (<see cref="VoiceMicChain"/>). That work runs on a thread of its own, so the game's
-    /// frame only hands the recording over and collects the finished packets a frame later.
-    /// It also keeps the live level for the meter on the Voice screen, and a noise gate for
-    /// an always-on mic that follows the room's own noise floor.
+    /// This player's microphone through Unity's <c>Microphone</c> (any install, no Steam):
+    /// recorded at 48 kHz where supported, high-pass filtered at 85 Hz, cleaned by
+    /// <see cref="RnNoise"/> (with neural VAD), resampled cleanly 2:1 to 24 kHz, speech-gated
+    /// auto-leveled (<see cref="VoiceVocalLeveler"/>), and cut into 20 ms packets on a dedicated
+    /// worker thread. Stays warm across loading screens and clamps stale hitch bursts.
     /// </summary>
     internal static class VoiceMic
     {
         private const int FrameSamples = VoiceCodec.PacketSamples;
-        /// <summary>The gate opens this far over the room's noise floor (dB).</summary>
-        private const float GateOverFloorDb = 12f;
-        private const float GateMinDb = -52f;
-        private const float GateHoldSec = 0.45f;
-        /// <summary>Seconds the looping recording holds.</summary>
+        private const float GateHoldSec = 0.32f;
+        /// <summary>Seconds the looping Unity recording holds.</summary>
         private const int RingSec = 3;
+        /// <summary>Initial startup audio discarded to suppress Windows WASAPI start clicks.</summary>
+        private const float StartupDiscardSec = 0.06f;
+        /// <summary>If a game hitch accumulates more than this much unread audio, skip ahead to fresh samples.</summary>
+        private const float MaxHitchLagSec = 0.25f;
+        private const float HitchKeepSec = 0.08f;
 
         private static AudioClip _clip; // process-scoped: the running recording
         private static string _device; // process-scoped: device the recording runs on ("" default)
         private static string _wanted; // process-scoped: the setting the recording was started for
         private static int _rate; // process-scoped: the recording's own rate
         private static int _readPos; // process-scoped: next unread sample in the looping clip
+        private static bool _primedPos; // process-scoped: true once GetPosition first moves past 0
+        private static int _discardSamples; // process-scoped: startup click samples remaining to drop
         private static Worker _worker; // process-scoped: the running recording's processing thread
-        private static readonly List<float[]> _done = new List<float[]>(8); // process-scoped: scratch
+        private static readonly List<VoiceCapturedFrame> _done = new List<VoiceCapturedFrame>(8); // process-scoped: scratch
         private static bool _warnedSuppression; // process-scoped: log once
-        private static float _floorDb = -60f; // process-scoped: tracked noise floor
-        private static float _gateUntil; // process-scoped: gate hangover
+        private static float _floorDb = -62f; // process-scoped: tracked room noise floor
+        private static float _gateUntil; // process-scoped: open-mic gate hangover
         private static bool _warnedNoDevice; // process-scoped: log once
         private static float _nextRetry; // process-scoped: device retry
 
-        /// <summary>The level of the latest frame, 0..1 (as sent with the packets), for the meter.</summary>
+        /// <summary>Normalized RMS level (0..1) of the latest frame, for the Voice screen meter.</summary>
         internal static float Level { get; private set; }
+        /// <summary>Combined speech activity (0..1) of the latest frame.</summary>
+        internal static float Activity { get; private set; }
+        /// <summary>RNNoise speech probability (0..1) of the latest frame, or -1 if suppression is off.</summary>
+        internal static float LastVad { get; private set; } = -1f;
         /// <summary>The latest frame's loudness in dBFS.</summary>
         internal static float Db { get; private set; } = -120f;
-        /// <summary>The always-on gate is open (speech over the room's noise).</summary>
+        /// <summary>The open-mic gate is open (speech detected above the room floor).</summary>
         internal static bool GateOpen => Time.unscaledTime < _gateUntil;
         internal static bool Running => _clip != null;
         /// <summary>The device the recording runs on, as Unity names it ("" when none is running).</summary>
@@ -62,8 +74,8 @@ namespace DWMPHorde.Audio
             }
         }
 
-        /// <summary>Keep the mic running (or stop it) and turn what it heard into finished frames.</summary>
-        internal static void Tick(bool want, List<float[]> frames)
+        /// <summary>Keep the mic running (or stop it) and collect finished 20 ms frames.</summary>
+        internal static void Tick(bool want, List<VoiceCapturedFrame> frames)
         {
             if (!want)
             {
@@ -72,12 +84,14 @@ namespace DWMPHorde.Audio
             }
             string device = ModConfig.VoiceMicDevice?.Value ?? "";
             if (_clip != null && !string.Equals(device, _wanted, StringComparison.Ordinal))
+            {
                 Stop();
+                _nextRetry = 0f;
+            }
             if (_clip == null && !Start(device))
                 return;
             if (!IsRecording())
             {
-                // The device went away (unplugged): try again in a moment.
                 Stop();
                 return;
             }
@@ -94,7 +108,11 @@ namespace DWMPHorde.Audio
             if (_worker != null)
                 _worker.Stop();
             _worker = null;
+            _primedPos = false;
+            _discardSamples = 0;
             Level = 0f;
+            Activity = 0f;
+            LastVad = -1f;
             Db = -120f;
         }
 
@@ -122,7 +140,6 @@ namespace DWMPHorde.Audio
                 }
                 return false;
             }
-            // A saved device that is not plugged in: the default one instead.
             if (!string.IsNullOrEmpty(device) && Array.IndexOf(devices, device) < 0)
             {
                 if (NetLogThrottle.ShouldLog("voice-mic-missing", 60f, out _))
@@ -135,8 +152,6 @@ namespace DWMPHorde.Audio
                 int rate = VoiceMicChain.ModelRate;
                 if (min > 0 || max > 0)
                     rate = Mathf.Clamp(rate, min > 0 ? min : rate, max > 0 ? max : rate);
-                // A looping recording of RingSec: the frame reads what came since the last one,
-                // so a stall longer than that (a load, a hitch) would lose what was said.
                 AudioClip clip = Microphone.Start(DeviceArg(device), true, RingSec, rate);
                 if (clip == null)
                     return false;
@@ -156,6 +171,8 @@ namespace DWMPHorde.Audio
                 _wanted = wanted;
                 _rate = actualRate;
                 _readPos = 0;
+                _primedPos = false;
+                _discardSamples = Mathf.RoundToInt(actualRate * StartupDiscardSec);
                 _worker = worker;
                 _warnedNoDevice = false;
                 ModLog.Event(LogCat.Audio, "[Voice] microphone '" + (string.IsNullOrEmpty(device) ? devices[0] + "' (default)" : device + "'")
@@ -169,16 +186,47 @@ namespace DWMPHorde.Audio
             }
         }
 
-        private static void Pump(List<float[]> frames)
+        private static void Pump(List<VoiceCapturedFrame> frames)
         {
             int pos = Microphone.GetPosition(DeviceArg(_device));
             int len = _clip.samples;
             if (pos < 0 || len <= 0)
                 return;
+            // Wait until the driver actually begins writing samples, then discard the startup click window.
+            if (!_primedPos)
+            {
+                if (pos == 0)
+                    return;
+                _primedPos = true;
+                _readPos = pos;
+                return;
+            }
             int n = (pos - _readPos + len) % len;
             if (n <= 0)
                 return;
-            // The worker gets a recycled buffer and the count; it gives the buffer back.
+
+            if (_discardSamples > 0)
+            {
+                if (n <= _discardSamples)
+                {
+                    _discardSamples -= n;
+                    _readPos = pos;
+                    return;
+                }
+                _readPos = (_readPos + _discardSamples) % len;
+                n -= _discardSamples;
+                _discardSamples = 0;
+            }
+
+            // Clamp huge freeze/hitch bursts so a game stall never dumps seconds of stale audio.
+            int maxLag = Mathf.RoundToInt(_rate * MaxHitchLagSec);
+            if (n > maxLag)
+            {
+                int keep = Mathf.RoundToInt(_rate * HitchKeepSec);
+                _readPos = (pos - keep + len) % len;
+                n = keep;
+            }
+
             float[] read = _worker.Rent(n);
             ReadClip(read, n, _readPos, len);
             _readPos = pos;
@@ -190,8 +238,6 @@ namespace DWMPHorde.Audio
 
             _done.Clear();
             _worker.Take(_done);
-            // The level is taken after the cleaning: it decides how far the voice carries
-            // and whether the open mic's gate opens.
             for (int i = 0; i < _done.Count; i++)
             {
                 Measure(_done[i]);
@@ -215,15 +261,8 @@ namespace DWMPHorde.Audio
             }
         }
 
-        /// <summary>Power-of-two scratch for <see cref="ReadClip"/>, by size (main thread).</summary>
         private static readonly float[][] _pieces = new float[31][]; // process-scoped: scratch
 
-        /// <summary>
-        /// <paramref name="n"/> samples of the looping clip from <paramref name="from"/> into
-        /// <paramref name="dst"/>. <c>GetData</c> fills the whole array it is given, and the count
-        /// changes every frame: read in power-of-two pieces into kept arrays instead of a new
-        /// array a frame. GetData wraps around the end of the looping clip by itself.
-        /// </summary>
         private static void ReadClip(float[] dst, int n, int from, int len)
         {
             int at = 0;
@@ -239,10 +278,6 @@ namespace DWMPHorde.Audio
             }
         }
 
-        /// <summary>
-        /// The recording's processing on its own thread: the game's frame pushes what the
-        /// microphone recorded and takes the packets that are ready.
-        /// </summary>
         private sealed class Worker
         {
             private struct Chunk
@@ -255,10 +290,10 @@ namespace DWMPHorde.Audio
             }
 
             private readonly VoiceMicChain _chain;
+            private readonly VoiceVocalLeveler _leveler = new VoiceVocalLeveler();
             private readonly Queue<Chunk> _in = new Queue<Chunk>();
-            private readonly List<float[]> _ready = new List<float[]>();
+            private readonly List<VoiceCapturedFrame> _ready = new List<VoiceCapturedFrame>();
             private readonly AutoResetEvent _wake = new AutoResetEvent(false);
-            /// <summary>Hand-over buffers the worker is done with, for the next frames to fill.</summary>
             private readonly Stack<float[]> _free = new Stack<float[]>(4);
             private volatile bool _stop;
             private volatile string _error;
@@ -273,7 +308,6 @@ namespace DWMPHorde.Audio
                 new Thread(Run) { IsBackground = true, Name = "YokWare voice mic" }.Start();
             }
 
-            /// <summary>A buffer for at least <paramref name="n"/> samples.</summary>
             internal float[] Rent(int n)
             {
                 float[] buf = null;
@@ -299,7 +333,7 @@ namespace DWMPHorde.Audio
                 _wake.Set();
             }
 
-            internal void Take(List<float[]> frames)
+            internal void Take(List<VoiceCapturedFrame> frames)
             {
                 lock (_ready)
                 {
@@ -317,6 +351,7 @@ namespace DWMPHorde.Audio
             private void Run()
             {
                 var frames = new List<float[]>(8);
+                var vads = new List<float>(8);
                 try
                 {
                     while (!_stop)
@@ -332,7 +367,7 @@ namespace DWMPHorde.Audio
                                 chunk = _in.Dequeue();
                             }
                             _chain.Strength = chunk.Strength;
-                            _chain.Process(chunk.Data, chunk.Count, chunk.Gain, chunk.Suppress, frames);
+                            _chain.Process(chunk.Data, chunk.Count, chunk.Gain, chunk.Suppress, frames, vads);
                             lock (_free)
                             {
                                 if (_free.Count < 4)
@@ -343,8 +378,20 @@ namespace DWMPHorde.Audio
                             if (frames.Count > 0)
                             {
                                 lock (_ready)
-                                    _ready.AddRange(frames);
+                                {
+                                    for (int i = 0; i < frames.Count; i++)
+                                    {
+                                        float vad = i < vads.Count ? vads[i] : -1f;
+                                        float[] samples = frames[i];
+                                        bool speech = vad >= 0f
+                                            ? vad >= 0.45f
+                                            : VoiceCodec.DbOf(samples, samples.Length) > -42f;
+                                        _leveler.Process(samples, samples.Length, speech);
+                                        _ready.Add(new VoiceCapturedFrame { Samples = samples, Vad = vad });
+                                    }
+                                }
                                 frames.Clear();
+                                vads.Clear();
                             }
                         }
                     }
@@ -359,16 +406,41 @@ namespace DWMPHorde.Audio
             }
         }
 
-        private static void Measure(float[] frame)
+        private static void Measure(VoiceCapturedFrame frame)
         {
-            float db = VoiceCodec.DbOf(frame, frame.Length);
+            float db = VoiceCodec.DbOf(frame.Samples, frame.Samples.Length);
             Db = db;
-            Level = VoiceCodec.LevelOf(frame, frame.Length);
-            // The floor falls at once to a quieter frame and creeps up slowly, so speech never
-            // becomes the floor but a fan switched on does after a while.
+            LastVad = frame.Vad;
+            Level = VoiceCodec.LevelOf(frame.Samples, frame.Samples.Length);
+            Activity = VoiceCodec.ActivityOf(frame.Samples, frame.Samples.Length, frame.Vad);
+
             float dt = FrameSamples / (float)VoiceCodec.SampleRate;
-            _floorDb = db < _floorDb ? db : Mathf.Min(_floorDb + 1.5f * dt, db);
-            if (db > Mathf.Max(_floorDb + GateOverFloorDb, GateMinDb))
+            // Track room noise floor: drop quickly to quiet frames, creep up slowly on non-speech frames.
+            bool likelySpeech = frame.Vad >= 0.55f;
+            if (db < _floorDb)
+                _floorDb = db;
+            else if (!likelySpeech)
+                _floorDb = Mathf.Min(_floorDb + 1.5f * dt, db);
+
+            float sens = Mathf.Clamp01(ModConfig.VoiceOpenMicSensitivity?.Value ?? 0.5f);
+            bool open;
+            if (frame.Vad >= 0f)
+            {
+                // Neural VAD + floor gate: high sensitivity opens easily on quiet whispers; low rejects room chatter.
+                float vadMin = Mathf.Lerp(0.75f, 0.25f, sens);
+                float overFloor = Mathf.Lerp(10f, 3f, sens);
+                float minDb = Mathf.Lerp(-46f, -58f, sens);
+                open = (frame.Vad >= vadMin && db > Mathf.Max(_floorDb + overFloor, minDb))
+                    || db > Mathf.Max(_floorDb + 16f, -34f);
+            }
+            else
+            {
+                float overFloor = Mathf.Lerp(18f, 6f, sens);
+                float minDb = Mathf.Lerp(-44f, -60f, sens);
+                open = db > Mathf.Max(_floorDb + overFloor, minDb);
+            }
+
+            if (open)
                 _gateUntil = Time.unscaledTime + GateHoldSec;
         }
     }

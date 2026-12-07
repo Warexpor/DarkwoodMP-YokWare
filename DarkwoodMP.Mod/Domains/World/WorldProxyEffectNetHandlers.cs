@@ -72,8 +72,87 @@ namespace DWMPHorde.Networking
 
         private int _lastEffectFlags = -1;
         private string _lastSkills;
+        private readonly List<string> _cachedSkillNames = new List<string>(16);
+        private string _cachedSkillsJoined = "";
+        private readonly System.Text.StringBuilder _skillsSb = new System.Text.StringBuilder(128);
         private bool _lastHasHome;
         private Vector3 _lastHome;
+        /// <summary>PlayerEffectSync arrived before proxy existed (late join / pad race).</summary>
+        private readonly Dictionary<int, PlayerEffectSyncMessage> _pendingPlayerEffects =
+            new Dictionary<int, PlayerEffectSyncMessage>();
+
+        /// <summary>Clear cached outbound state on session reset / soft reconnect / migration so the first tick re-publishes.</summary>
+        internal void ResetSendCache()
+        {
+            _lastEffectFlags = -1;
+            _lastSkills = null;
+            _lastHasHome = false;
+            _lastHome = Vector3.zero;
+        }
+
+        internal void ClearPendingPlayerEffects() => _pendingPlayerEffects.Clear();
+
+        internal void ClearPendingPlayerEffectsFor(int playerId)
+        {
+            if (playerId > 0)
+                _pendingPlayerEffects.Remove(playerId);
+        }
+
+        /// <summary>Apply stashed effect state right after <see cref="WorldProxyLifecycleNetHandlers.EnsureRemoteProxy"/>.</summary>
+        internal void FlushPendingPlayerEffects(int playerId)
+        {
+            if (playerId <= 0 || !_pendingPlayerEffects.TryGetValue(playerId, out PlayerEffectSyncMessage pending))
+                return;
+            _pendingPlayerEffects.Remove(playerId);
+            int prevRecv = _net.CurrentReceivePlayerId;
+            _net.AssignCurrentReceivePlayerId(playerId);
+            try { HandlePlayerEffectSync(pending); }
+            finally { _net.AssignCurrentReceivePlayerId(prevRecv); }
+        }
+
+        internal string ReadLearnedSkillNamesCached(Player local)
+        {
+            if (local.skills == null || local.skills.skills == null || local.skills.skills.Count == 0)
+            {
+                if (_cachedSkillNames.Count > 0)
+                {
+                    _cachedSkillNames.Clear();
+                    _cachedSkillsJoined = "";
+                }
+                return "";
+            }
+            var list = local.skills.skills;
+            int valid = 0;
+            bool same = true;
+            for (int i = 0; i < list.Count; i++)
+            {
+                PlayerSkill sk = list[i];
+                if (sk == null || sk.gameObject == null)
+                    continue;
+                if (same && (valid >= _cachedSkillNames.Count
+                    || !string.Equals(_cachedSkillNames[valid], sk.gameObject.name, StringComparison.Ordinal)))
+                    same = false;
+                valid++;
+            }
+            if (same && valid == _cachedSkillNames.Count)
+                return _cachedSkillsJoined;
+
+            _cachedSkillNames.Clear();
+            _skillsSb.Clear();
+            for (int i = 0; i < list.Count; i++)
+            {
+                PlayerSkill sk = list[i];
+                if (sk == null || sk.gameObject == null)
+                    continue;
+                string n = sk.gameObject.name;
+                _cachedSkillNames.Add(n);
+                if (_skillsSb.Length > 0)
+                    _skillsSb.Append('|');
+                _skillsSb.Append(n);
+            }
+            _cachedSkillsJoined = _skillsSb.ToString();
+            return _cachedSkillsJoined;
+        }
 
         internal static string LearnedSkillNames(Player local)
         {
@@ -93,13 +172,17 @@ namespace DWMPHorde.Networking
         }
 
         /// <summary>
-        /// Every tick: a change (ward, ninja, forest skills, ignoreMe) goes out at once, since host
-        /// AI and the night worm act on it; otherwise a keepalive every 2 s for new peers.
+        /// Every tick: a change (ward, ninja, forest skills, ignoreMe, health/darkness, home) goes out
+        /// immediately. Late joiners receive sticky snapshots once on join instead of a 2 s global keepalive.
         /// </summary>
-        internal void SendPlayerEffects(bool keepalive)
+        internal void SendPlayerEffects(bool periodicCheck, int targetPlayerId = -1)
         {
             Player local = Player.Instance;
             if (local == null) return;
+
+            bool forceToTarget = targetPlayerId > 0;
+            if (periodicCheck && !forceToTarget)
+                Patches.PartyHomeMoves.CheckLocalHome(_net);
 
             CharBase localCb = local;
             var msg = new PlayerEffectSyncMessage
@@ -117,7 +200,9 @@ namespace DWMPHorde.Networking
                 Burning = local.GetComponent<Burn>() != null,
                 BurnSpecial = local.effects != null && local.effects.hasEffectType(CharacterEffectType.burnSpecial),
                 InEpilogue = EpilogueNetHandlers.IsLocalInEpilogue(),
-                InPrologue = Sync.PersonalPrologue.LocalInPrologue
+                InPrologue = Sync.PersonalPrologue.LocalInPrologue,
+                Spectating = Spectator.SpectatorModeController.Instance != null
+                    && Spectator.SpectatorModeController.Instance.IsSpectating
             };
             float maxHp = local.maxHealth > 0f ? local.maxHealth : 1f;
             // A player down until morning (or dead in a dream) spectates with a body the spectator
@@ -127,7 +212,7 @@ namespace DWMPHorde.Networking
             msg.HealthPct = down ? (byte)0
                 : (byte)Mathf.Clamp(Mathf.RoundToInt(local.health / maxHp * 100f), 0, 100);
             msg.DarknessPct = (byte)Mathf.Clamp(Mathf.RoundToInt(local.darknessCounter * 100f), 0, 100);
-            string skills = LearnedSkillNames(local);
+            string skills = ReadLearnedSkillNamesCached(local);
             bool skillsChanged = !string.Equals(skills, _lastSkills, System.StringComparison.Ordinal);
             ExperienceMachine home = local.experienceMachine;
             Vector3 homePos = home != null ? home.transform.position : Vector3.zero;
@@ -138,7 +223,7 @@ namespace DWMPHorde.Networking
             bool homeChanged = msg.HasHome != _lastHasHome || (homePos - _lastHome).sqrMagnitude > 0.01f;
             // A move says where it left: a peer that never had this player's old home (its proxy
             // was new, it joined since) still knows who lived there.
-            if (homeChanged && Patches.OvenHomes.ConsumeMovedHome() && _lastHasHome && msg.HasHome)
+            if (!forceToTarget && homeChanged && Patches.OvenHomes.ConsumeMovedHome() && _lastHasHome && msg.HasHome)
             {
                 msg.MovedHome = true;
                 msg.FromX = _lastHome.x;
@@ -147,26 +232,39 @@ namespace DWMPHorde.Networking
                 if (!msg.InPrologue && !msg.InEpilogue)
                     Patches.PartyHomeMoves.Record(_lastHome, homePos);
             }
-            _lastHasHome = msg.HasHome;
-            _lastHome = homePos;
+            if (!forceToTarget)
+            {
+                _lastHasHome = msg.HasHome;
+                _lastHome = homePos;
+            }
             int flags = msg.Flags | (msg.Flags2 << 8) | (msg.HealthPct << 16) | (msg.DarknessPct << 24);
-            if (!keepalive && flags == _lastEffectFlags && !skillsChanged && !homeChanged)
+            if (!forceToTarget && flags == _lastEffectFlags && !skillsChanged && !homeChanged)
                 return;
-            _lastEffectFlags = flags;
-            _lastSkills = skills;
-            if (keepalive)
-                Patches.PartyHomeMoves.CheckLocalHome(_net);
-            // The skill list rides only on a change and the keepalive, not on every health tick.
-            msg.HasSkills = skillsChanged || keepalive;
+            if (!forceToTarget)
+            {
+                _lastEffectFlags = flags;
+                _lastSkills = skills;
+            }
+            // Always carry the full skill list on state changes so the host's sticky snapshot
+            // and pre-proxy pending cache never overwrite a player's skills with an empty delta.
+            msg.HasSkills = true;
             msg.Skills = skills;
-            _net.Broadcast(NetMessageType.PlayerEffectSync, w => msg.Serialize(w), DeliveryMethod.ReliableOrdered);
+            if (forceToTarget)
+                _net.SendToPlayer(targetPlayerId, NetMessageType.PlayerEffectSync, w => msg.Serialize(w), DeliveryMethod.ReliableOrdered);
+            else
+                _net.Broadcast(NetMessageType.PlayerEffectSync, w => msg.Serialize(w), DeliveryMethod.ReliableOrdered, skipLoadingPeers: _net.Role == NetworkRole.Host);
         }
 
         internal void HandlePlayerEffectSync(PlayerEffectSyncMessage msg)
         {
             int playerId = _net.CurrentReceivePlayerId;
             RemotePlayerProxy proxy = _net.GetProxy(playerId);
-            if (proxy == null) return;
+            if (proxy == null)
+            {
+                if (playerId > 0)
+                    _pendingPlayerEffects[playerId] = msg;
+                return;
+            }
 
             proxy.RemoteHasShadowWard = msg.HasShadowWard;
             proxy.RemoteHasForestSpiritWard = msg.HasForestSpiritWard;
@@ -186,6 +284,7 @@ namespace DWMPHorde.Networking
             }
             proxy.RemoteInEpilogue = msg.InEpilogue;
             proxy.RemoteInPrologue = msg.InPrologue;
+            proxy.RemoteSpectating = msg.Spectating;
             bool healthChanged = proxy.RemoteHealthPct != msg.HealthPct;
             proxy.RemoteHealthPct = msg.HealthPct;
             if (healthChanged)

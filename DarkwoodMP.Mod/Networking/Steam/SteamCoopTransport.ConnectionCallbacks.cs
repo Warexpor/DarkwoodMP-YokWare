@@ -48,8 +48,21 @@ namespace DWMPHorde.Networking.Steam
                     else
                     {
                         // Member-list can lag after JoinLobby; park the connection and
-                        // re-check in Poll() before rejecting. This blocks random Steam
-                        // users who are not (and never will be) lobby members.
+                        // re-check in Poll() before rejecting. Cap parked handles and close any
+                        // superseded parked handle for the same SteamID so handles never leak.
+                        if (_pendingHostConnects.TryGetValue(steamId.m_SteamID, out PendingHostConnect prevParked)
+                            && prevParked.Conn != cb.m_hConn)
+                        {
+                            try { SteamNetworkingSockets.CloseConnection(prevParked.Conn, CloseReasonGeneric, "replaced pending", false); }
+                            catch (Exception ex) { ModLog.Swallowed(ex); /* tear */ }
+                        }
+                        else if (!_pendingHostConnects.ContainsKey(steamId.m_SteamID)
+                            && _pendingHostConnects.Count >= MaxPendingHostConnects)
+                        {
+                            try { SteamNetworkingSockets.CloseConnection(cb.m_hConn, CloseReasonRejected, "pending cap", false); }
+                            catch (Exception ex) { ModLog.Swallowed(ex); /* tear */ }
+                            break;
+                        }
                         _pendingHostConnects[steamId.m_SteamID] = new PendingHostConnect
                         {
                             Conn = cb.m_hConn,
@@ -79,6 +92,8 @@ namespace DWMPHorde.Networking.Steam
                         _owner.OnSteamSessionFailed(steamId, closedByPeer: false);
                     }
                     TrackConn(cb.m_hConn, steamId.m_SteamID);
+                    if (_knownLobbyPeers.Count >= MaxKnownLobbyPeers && !_knownLobbyPeers.Contains(steamId.m_SteamID))
+                        _knownLobbyPeers.Clear();
                     _knownLobbyPeers.Add(steamId.m_SteamID);
                     ModLog.Event(LogCat.Network,
                         "Steam SNS peer connected " + steamId.m_SteamID + " — awaiting packets");

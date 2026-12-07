@@ -14,15 +14,11 @@ namespace DWMPHorde.Audio
     /// </summary>
     public static partial class VoiceChatService
     {
-        // ------------------------------------------------------------------
-        // This player's own transmission, out of a nearby player's radio
-        // ------------------------------------------------------------------
-
         private const int SelfEchoId = int.MinValue;
-        private const float SelfPrimeSec = 0.07f;
+        private const float SelfPrimeSec = 0.045f;
 
         private static Speaker _selfEcho; // reset-in: ResetSelfEcho
-        private static float[] _selfBuf; // process-scoped: scratch (the mic frame itself is kept as pre-roll)
+        private static float[] _selfBuf; // process-scoped: scratch
         private static int _selfNearId; // reset-in: ResetSelfEcho
 
         private static void ResetSelfEcho()
@@ -33,12 +29,7 @@ namespace DWMPHorde.Audio
             _selfNearId = 0;
         }
 
-        /// <summary>
-        /// This player keys their walkie with another player's live radio in earshot: that radio
-        /// plays them, as it plays anyone on the channel. Nothing travels over the network for
-        /// this; the frame just sent is put through the same radio a received one goes through.
-        /// </summary>
-        private static void FeedSelfEcho(float[] frame, float level)
+        private static void FeedSelfEcho(float[] frame, float activity, VoiceProjection proj, bool endOfSpurt)
         {
             Speaker s = _selfEcho;
             if (s == null || s.Go == null || _selfNearId == 0 || !s.RadioMode)
@@ -46,15 +37,18 @@ namespace DWMPHorde.Audio
             if (_selfBuf == null || _selfBuf.Length < frame.Length)
                 _selfBuf = new float[frame.Length];
             Array.Copy(frame, _selfBuf, frame.Length);
-            s.Level = level;
+            s.Projection = proj;
+            s.EffRadioGain = VoiceCodec.ProfileFor(proj).RadioGain;
+            s.Activity = activity;
             s.LastData = Time.unscaledTime;
-            WriteVoice(s, _selfBuf, frame.Length);
+            WriteVoice(s, _selfBuf, frame.Length, endOfSpurt);
+            if (endOfSpurt && s.RadioWasActive)
+            {
+                s.RadioWasActive = false;
+                WriteSquelchTail(s);
+            }
         }
 
-        /// <summary>
-        /// Every frame: which radio near this player plays their transmission, how loud, how
-        /// muffled, and its squelch tail and roger beep when they let go of the key.
-        /// </summary>
         private static void UpdateSelfEcho(LanNetworkManager net, float dt)
         {
             Speaker s = _selfEcho;
@@ -65,30 +59,28 @@ namespace DWMPHorde.Audio
                 if (!wanted)
                     return;
                 s = _selfEcho = CreateSpeaker(SelfEchoId);
-                // No network in between: only the mic's own frame pacing to cover. A long
-                // buffer here would play this player's voice back to them noticeably late.
-                s.PrimeSec = SelfPrimeSec;
+                s.FixedPrime = true;
+                s.MinPrimeSec = SelfPrimeSec;
+                if (s.Beh != null)
+                {
+                    s.Beh.PrimeSamples = (int)(VoiceCodec.SampleRate * SelfPrimeSec);
+                    s.Beh.TargetSamples = (int)(VoiceCodec.SampleRate * SelfPrimeSec);
+                }
             }
 
             float since = Time.unscaledTime - s.LastData;
-            lock (s.Lock)
-            {
-                if (s.Priming && s.Buffered > 0 && since > PrimeFlushSec)
-                    s.PrimeRelease = true;
-            }
-            if (s.RadioWasActive && since > 0.3f)
+            FlushShortSpurt(s, since);
+            if (s.RadioWasActive && since > 0.32f)
             {
                 s.RadioWasActive = false;
                 WriteSquelchTail(s);
             }
-            if (!wanted && since > IdleReapSec && s.Buffered == 0)
+            if (!wanted && since > IdleReapSec && s.RingBuf.Buffered == 0)
             {
                 ResetSelfEcho();
                 return;
             }
 
-            // This player's own voice on another player's radio: Voice and Radio volume, the part
-            // above as recorded ahead of the limiter.
             float radioUser = UserRadioVolume;
             s.Boost = Mathf.Max(radioUser, 1f);
             float vol = Mathf.Min(radioUser, 1f);
@@ -111,12 +103,12 @@ namespace DWMPHorde.Audio
                     outVol = Mathf.InverseLerp(range, NearRadioFull, d) * vol * NearRadioVolume * (hand ? 1f : PocketVolume);
                     if (nearId != s.NearRadioId || Time.unscaledTime >= s.NextRadioOcclusionCheck)
                     {
-                        s.NextRadioOcclusionCheck = Time.unscaledTime + 0.15f;
-                        s.RadioOccludedNow = IsOccluded(listen, radioPos);
+                        s.NextRadioOcclusionCheck = Time.unscaledTime + 0.12f;
+                        s.TargetRadioOcclusion = MeasureWallOcclusion(listen, radioPos);
                     }
-                    s.RadioOcclusion = Mathf.MoveTowards(s.RadioOcclusion, s.RadioOccludedNow ? 1f : 0f, dt * 5f);
-                    outVol *= Mathf.Lerp(1f, WallVolume, s.RadioOcclusion);
-                    outCutoff = Mathf.Lerp(hand ? 22000f : PocketCutoff, WallCutoff, s.RadioOcclusion);
+                    s.RadioOcclusion = Mathf.MoveTowards(s.RadioOcclusion, s.TargetRadioOcclusion, dt * 5.5f);
+                    outCutoff = hand ? 22000f : PocketCutoff;
+                    ApplyWallMuffle(s.RadioOcclusion, ref outVol, ref outCutoff);
                     s.RadioQuality = quality;
                     s.FarStatic = FarStaticGain(quality);
                     s.Go.transform.position = radioPos;
@@ -136,11 +128,10 @@ namespace DWMPHorde.Audio
             s.NearRadioId = nearId;
             _selfNearId = nearId;
             s.Mode = HearMode.NearRadio;
-            // Radio processing stays on through the tail, so the squelch closes what it opened.
             bool radioOn = nearId != 0 || s.RadioWasActive;
             s.RadioMode = radioOn;
             s.WalkieActive = radioOn;
-            s.LevelEnv = since > 0.4f ? 0f : s.Level;
+            s.ActivityEnv = since > 0.35f ? 0f : s.Activity;
 
             if (s.Beh != null)
                 s.Beh.Volume = Mathf.Clamp(outVol * VoiceOutLevel, 0f, 2f);
@@ -155,13 +146,9 @@ namespace DWMPHorde.Audio
                 s.Blend = Mathf.MoveTowards(s.Blend, blend, dt * 3f);
                 s.Src.spatialBlend = s.Blend;
             }
+            IdlePause(s);
         }
 
-        // ------------------------------------------------------------------
-        // The knob of a radio another player switches on or off
-        // ------------------------------------------------------------------
-
-        /// <summary>A knob is a small sound: heard this share of the way a radio's speaker is.</summary>
         private const float KnobRangeShare = 0.6f;
 
         private static readonly Dictionary<int, byte> _knobStates = new Dictionary<int, byte>(); // reset-in: Reset
@@ -169,11 +156,6 @@ namespace DWMPHorde.Audio
         private static AudioLowPassFilter _knobMuffle; // process-scoped: with _knobSrc
         private static AudioReverbFilter _knobReverb; // process-scoped: with _knobSrc
 
-        /// <summary>
-        /// A player near this one turns their radio's knob (it turns only in hand, so their
-        /// PlayerState goes between "off" and "on in hand"): the click is heard a short way,
-        /// muffled by a wall and with the room's reverb like any sound they make.
-        /// </summary>
         private static void TickRemoteKnobs(LanNetworkManager net)
         {
             if (net == null || Player.Instance == null)
@@ -227,14 +209,17 @@ namespace DWMPHorde.Audio
                     _knobReverb = go.AddComponent<AudioReverbFilter>();
                     RoomReverb.Setup(_knobReverb);
                 }
-                bool walled = IsOccluded(listen, at);
+                float occ = MeasureWallOcclusion(listen, at);
+                float volScale = 1f;
+                float cut = 22000f;
+                ApplyWallMuffle(occ, ref volScale, ref cut);
                 _knobSrc.transform.position = at;
-                _knobMuffle.cutoffFrequency = walled ? WallCutoff : 22000f;
+                _knobMuffle.cutoffFrequency = cut;
                 RoomReverb.Set(_knobReverb, IsInside(net, proxy.PlayerId));
-                float vol = OneShotLevel(UserRadioVolume * 0.3f * KnobLevel * (walled ? WallVolume : 1f));
+                float vol = OneShotLevel(UserRadioVolume * 0.3f * KnobLevel * volScale);
                 _knobSrc.PlayOneShot(clip, vol);
             }
-            catch (Exception ex) { ModLog.Swallowed(ex); /* audio not ready */ }
+            catch (Exception ex) { ModLog.Swallowed(ex); }
         }
     }
 }

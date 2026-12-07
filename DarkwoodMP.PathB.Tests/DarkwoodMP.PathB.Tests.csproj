@@ -72,5 +72,7 @@
     <Compile Include="..\DarkwoodMP.Mod\Domains\Inventory\PendingActionQueue.cs" Link="Shipped\PendingActionQueue.cs" />
     <Compile Include="..\DarkwoodMP.Mod\Networking\Messages\DesyncMessages.cs" Link="Shipped\DesyncMessages.cs" />
     <Compile Include="..\DarkwoodMP.Mod\Core\DesyncEntries.cs" Link="Shipped\DesyncEntries.cs" />
+    <Compile Include="..\DarkwoodMP.Mod\Networking\LanAddressParser.cs" Link="Shipped\LanAddressParser.cs" />
+    <Compile Include="..\DarkwoodMP.Mod\UI\VanillaMenu\TextEditBuffer.cs" Link="Shipped\TextEditBuffer.cs" />
   </ItemGroup>
 </Project>

@@ -270,6 +270,9 @@ namespace DWMPHorde.Networking
                 PlayerHeldLightApplyHandlers.DestroyRemoteFlareLight(id);
                 PlayerHeldLightApplyHandlers.DestroyRemoteItemLight(id);
                 _remotePlayers.Remove(id);
+                PlayerPositionManager.RemovePlayer(id);
+                Nameplates.RemovePlayer(id);
+                Sync.PeerPush.ClearPlayer(id);
             }
 
             // Force WorldGrid to re-cull around local player (join load can leave a fat active set).
@@ -300,7 +303,7 @@ namespace DWMPHorde.Networking
             _hostPlayerId = electHostId > 0 ? electHostId : _hostPlayerId;
             _net = CreateNetManager();
             _net.Start();
-            string key = Config.ModConfig.GetConnectionKey();
+            string key = ActiveConnectionKey();
             NetPeer peer = _net.Connect(address, port, key);
             int hostKey = _hostPlayerId > 0 ? _hostPlayerId : 1;
             _lanPeers.Set(hostKey, peer);

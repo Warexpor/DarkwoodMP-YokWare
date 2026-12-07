@@ -92,8 +92,9 @@ namespace DWMPHorde.Networking
                         $"[Light] applied pending state for p{playerId} after proxy create");
                 }
 
-                // Anim library may have arrived before the proxy existed (equip race / late join).
+                // Anim library and effect state may have arrived before the proxy existed (late join / race).
                 _net.PlayerFXHandlers?.FlushPendingAnimLibrary(playerId);
+                _net.WorldProxyEffectHandlers?.FlushPendingPlayerEffects(playerId);
             }
         }
 

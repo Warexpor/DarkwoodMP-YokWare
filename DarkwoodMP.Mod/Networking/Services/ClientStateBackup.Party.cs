@@ -76,9 +76,23 @@ namespace DWMPHorde.Networking
             return true;
         }
 
+        private static string _partyCacheKey; // process-scoped: dir|campaign cache key for stored party backups
+        private static float _partyCacheAt = -999f; // process-scoped: with _partyCacheKey
+        private static List<ClientStateBackupData> _partyCache; // process-scoped: cached party character list
+        private const float PartyCacheTtlSec = 10f;
+
+        private static void InvalidatePartyCache()
+        {
+            _partyCacheKey = null;
+            _partyCache = null;
+            _partyCacheAt = -999f;
+        }
+
         /// <summary>
         /// Host: every character this copy of the world stores for the current campaign (one per
         /// player, the newest of its files) and the host's own, identity stamped.
+        /// Cached briefly in memory (and invalidated on any backup write/discard) so concurrent
+        /// late-joins do not re-scan and re-parse the backup directory O(N^2) times.
         /// </summary>
         internal static List<ClientStateBackupData> CollectStoredPartyCharacters()
         {
@@ -86,9 +100,14 @@ namespace DWMPHorde.Networking
             string campaign = SanitizeCampaignIdForPath(CoopWorldCopyMeta.TryGetCampaignIdForCurrentProfile());
             if (string.IsNullOrEmpty(campaign))
                 return result;
+            string dir = GetProfileBackupDirectory();
+            string cacheKey = (dir ?? "") + "|" + campaign;
+            float now = UnityEngine.Time.unscaledTime;
+            if (_partyCache != null && string.Equals(_partyCacheKey, cacheKey, StringComparison.Ordinal)
+                && now - _partyCacheAt < PartyCacheTtlSec)
+                return _partyCache;
             try
             {
-                string dir = GetProfileBackupDirectory();
                 foreach (string f in Directory.GetFiles(dir, "client_backup_*_" + campaign + ".json"))
                 {
                     string name = Path.GetFileName(f);
@@ -142,6 +161,9 @@ namespace DWMPHorde.Networking
                 ModRuntime.Log?.LogWarning("[PartyCharacter] own character: " + ex.Message);
             }
             result.RemoveAll(d => !MatchesCurrentCampaign(d) || !HasMeaningfulProgress(d) || LooksLikeStaleBackupOnFreshWorld(d));
+            _partyCacheKey = cacheKey;
+            _partyCache = result;
+            _partyCacheAt = now;
             return result;
         }
 

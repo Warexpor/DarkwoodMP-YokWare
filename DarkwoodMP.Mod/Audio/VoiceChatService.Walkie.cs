@@ -114,20 +114,10 @@ namespace DWMPHorde.Audio
         /// <summary>Every frame in a game: the knob, the battery, the low-battery chirp.</summary>
         private static void TickWalkie(bool talking, bool receiving)
         {
-            string keyText = ModConfig.VoiceRadioPowerKey?.Value ?? "B";
-            if (!string.Equals(keyText, _powerKeyText, StringComparison.Ordinal))
-            {
-                _powerKeyText = keyText;
-                try { _powerKey = (KeyCode)Enum.Parse(typeof(KeyCode), keyText, ignoreCase: true); }
-                catch
-                {
-                    ModLog.Warn(LogCat.Audio, "Bad VoiceRadioPowerKey — using B");
-                    _powerKey = KeyCode.B;
-                }
-            }
+            RefreshKey(ModConfig.VoiceRadioPowerKey?.Value ?? "B", KeyCode.B, "VoiceRadioPowerKey", ref _powerKeyText, ref _powerKey);
 
             // The knob is on the radio: it turns only with the radio in hand, while playing.
-            if ((Input.GetKeyDown(_powerKey) || PadAction(PadKnobAction, down: true)) && HoldingWalkie() && WalkieTxAllowed())
+            if (((_powerKey != KeyCode.None && Input.GetKeyDown(_powerKey)) || PadAction(PadKnobAction, down: true)) && HoldingWalkie() && WalkieTxAllowed())
             {
                 _radioOn = !_radioOn;
                 bool live = _radioOn && Charge() > 0f;

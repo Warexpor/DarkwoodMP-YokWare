@@ -63,7 +63,7 @@ namespace DWMPHorde.Networking
                     return;
                 }
 
-                request.AcceptIfKey(ModConfig.GetConnectionKey());
+                request.AcceptIfKey(ActiveConnectionKey());
                 ModLog.Event(LogCat.Network, $"Connection accepted (will be peer #{_lanPeers.Count + 1})");
             }
             else
@@ -79,6 +79,7 @@ namespace DWMPHorde.Networking
         internal void ResetSessionNetworkState()
         {
             _session = new SessionState();
+            _sessionConnectionKey = null;
             // Location heartbeat edge state is per session: kept, a world-map player's first tick
             // after a chapter / session change sent a stale LocationExit that snapped its proxy.
             _previousInOutsideLocation = false;
@@ -104,6 +105,8 @@ namespace DWMPHorde.Networking
             GameEventHandlers?.ClearPendingGameEvents();
             LockHandlers?.ClearPendingLocks();
             CombatFxImpactHandlers?.ClearMeleeHitDebounce();
+            WorldProxyEffectHandlers?.ResetSendCache();
+            Nameplates.ClearAll();
         }
     }
 }

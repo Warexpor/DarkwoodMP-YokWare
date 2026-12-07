@@ -9,6 +9,8 @@ namespace DWMPHorde.Networking
     internal sealed class PlayerStateNetHandlers
     {
         private readonly LanNetworkManager _net;
+        private static PlayerStateMessage _relayStateOut; // process-scoped: cached state for host BroadcastHot relay
+        private static readonly System.Action<NetWriter> WriteRelayStateOut = w => _relayStateOut.Serialize(w); // process-scoped: cached writer
 
         internal PlayerStateNetHandlers(LanNetworkManager net)
         {
@@ -66,8 +68,9 @@ namespace DWMPHorde.Networking
                     // loads a location, but the peers that do must keep seeing it.
                     // PlayerId is the transport peer (authoritative), never the embedded one.
                     state.PlayerId = playerId;
-                    _net.BroadcastHot(NetMessageType.PlayerState, w => state.Serialize(w),
-                        excludePlayerId: playerId);
+                    _relayStateOut = state;
+                    try { _net.BroadcastHot(NetMessageType.PlayerState, WriteRelayStateOut, excludePlayerId: playerId); }
+                    finally { _relayStateOut = default; }
 
                     _net.EnsureRemoteProxy(playerId);
                     RemotePlayerProxy proxy = _net.GetProxy(playerId);

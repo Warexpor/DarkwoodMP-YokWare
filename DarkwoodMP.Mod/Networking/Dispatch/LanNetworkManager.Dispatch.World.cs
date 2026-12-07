@@ -63,21 +63,21 @@ namespace DWMPHorde.Networking
             On(NetMessageType.MapPinEvent, MapPinEventMessage.Deserialize, m => MapHandlers.HandleMapPinEvent(m));
             On(NetMessageType.MapElementDiscovered, MapElementDiscoveredMessage.Deserialize, m => MapHandlers.HandleMapElementDiscovered(m));
             On(NetMessageType.DoorOpen, DoorOpenMessage.Deserialize, m => DoorHandlers.HandleDoorOpen(m));
-            OnRaw(NetMessageType.LocationEnter, payload =>
+            OnRaw(NetMessageType.LocationEnter, reader =>
             {
-                var enter = LocationEnterMessage.Deserialize(new NetReader(payload));
+                var enter = LocationEnterMessage.Deserialize(reader);
                 bool stamp = _role == NetworkRole.Host && _currentReceivePlayerId > 0;
                 if (stamp) enter.PlayerId = _currentReceivePlayerId;
                 LocationEnterExitHandlers.HandleLocationEnter(enter);
-                if (stamp) RelayStamped(w => enter.Serialize(w));
+                if (stamp) enter.Serialize(BeginRelayStamped());
             });
-            OnRaw(NetMessageType.LocationExit, payload =>
+            OnRaw(NetMessageType.LocationExit, reader =>
             {
-                var exit = LocationExitMessage.Deserialize(new NetReader(payload));
+                var exit = LocationExitMessage.Deserialize(reader);
                 bool stamp = _role == NetworkRole.Host && _currentReceivePlayerId > 0;
                 if (stamp) exit.PlayerId = _currentReceivePlayerId;
                 LocationEnterExitHandlers.HandleLocationExit(exit);
-                if (stamp) RelayStamped(w => exit.Serialize(w));
+                if (stamp) exit.Serialize(BeginRelayStamped());
             });
             On(NetMessageType.EntitySpawn, EntitySpawnMessage.Deserialize, m => LocationEntityTrapHandlers.HandleEntitySpawn(m));
             On(NetMessageType.TrapTriggered, TrapTriggeredMessage.Deserialize, m => LocationEntityTrapHandlers.HandleTrapTriggered(m));

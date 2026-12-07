@@ -342,6 +342,36 @@ namespace DWMPHorde.Sync
             _s.LastMoveTime[id] = Time.time;
         }
 
+        private static int _proxyScanStart; // process-scoped: round-robin start offset so late proxies never starve at 256 cap
+        private static readonly List<Vector3> _proxyScanScratch = new List<Vector3>(16); // process-scoped: scratch for rotated proxy scan
+        private static readonly List<float> _scanCenterRadii = new List<float>(32); // process-scoped: merged scan radius per cluster
+
+        /// <summary>
+        /// Add a scan center, merging into an existing center within 6 units and expanding that
+        /// cluster's radius by the exact offset so huddled players share one OverlapCapsuleNonAlloc
+        /// with zero loss of coverage.
+        /// </summary>
+        private static void AddMergedScanCenter(Vector3 pos)
+        {
+            const float mergeDistSq = 6f * 6f;
+            for (int i = 0; i < _s.ScanCenters.Count; i++)
+            {
+                Vector3 c = _s.ScanCenters[i];
+                float dx = pos.x - c.x;
+                float dz = pos.z - c.z;
+                float dSq = dx * dx + dz * dz;
+                if (dSq <= mergeDistSq)
+                {
+                    float need = _scanRadius + Mathf.Sqrt(dSq);
+                    if (need > _scanCenterRadii[i])
+                        _scanCenterRadii[i] = need;
+                    return;
+                }
+            }
+            _s.ScanCenters.Add(pos);
+            _scanCenterRadii.Add(_scanRadius);
+        }
+
         public static bool TryBuildWorldSnapshot(out PhysicsStateMessage msg)
         {
             msg = default;
@@ -358,21 +388,35 @@ namespace DWMPHorde.Sync
             // Scan around the local player and, on the host, every remote proxy so
             // free bodies / traps near a far client enter the snapshot (3+ / split map).
             _s.ScanCenters.Clear();
-            _s.ScanCenters.Add(local.transform.position);
+            _scanCenterRadii.Clear();
+            AddMergedScanCenter(local.transform.position);
             if (net != null && net.Role == NetworkRole.Host)
             {
+                _proxyScanScratch.Clear();
                 foreach (var proxy in net.GetAllProxies())
                 {
                     if (proxy != null)
-                        _s.ScanCenters.Add(proxy.transform.position);
+                        _proxyScanScratch.Add(proxy.transform.position);
+                }
+                int pc = _proxyScanScratch.Count;
+                if (pc > 0)
+                {
+                    int start = _proxyScanStart % pc;
+                    _proxyScanStart = (start + 1) % pc;
+                    for (int k = 0; k < pc; k++)
+                        AddMergedScanCenter(_proxyScanScratch[(start + k) % pc]);
                 }
                 // A body a repeating event turns is sent from where it stands, not only when a
                 // player is next to it (the dream carousel is seen from far off).
                 ScriptedSpin.AddScanCenters(_s.ScanCenters);
                 AddMovingCreatureCenters(net);
                 DoorSwing.AddScanCenters(_s.ScanCenters);
+                while (_scanCenterRadii.Count < _s.ScanCenters.Count)
+                    _scanCenterRadii.Add(_scanRadius);
             }
             AddRecentMoverCenters();
+            while (_scanCenterRadii.Count < _s.ScanCenters.Count)
+                _scanCenterRadii.Add(_scanRadius);
 
             _s.ScannedObjectIds.Clear();
             // Scan around a locally dragged body first so neighbours shoved by its far end are
@@ -387,7 +431,7 @@ namespace DWMPHorde.Sync
                 ScanPhysicsAround(dragCenter, net, _scanRadius + dragExtent, fromLocalDrag: true);
             }
             for (int cIdx = 0; cIdx < _s.ScanCenters.Count; cIdx++)
-                ScanPhysicsAround(_s.ScanCenters[cIdx], net);
+                ScanPhysicsAround(_s.ScanCenters[cIdx], net, _scanCenterRadii[cIdx]);
 
             // Doors, traps, and generators are host-authoritative.
             // Clients still send free physics objects (pushables) and drag uses DragSync.

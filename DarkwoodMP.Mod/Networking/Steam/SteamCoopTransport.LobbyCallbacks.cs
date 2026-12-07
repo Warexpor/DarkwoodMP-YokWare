@@ -21,6 +21,9 @@ namespace DWMPHorde.Networking.Steam
             if (_owner.Role != NetworkRole.Offline)
             {
                 ModLog.Event(LogCat.Session, "Steam invite ignored — already in a session.");
+                MainMenuMultiplayerInject.Flash("Already in a game — disconnect first");
+                if (!GameScreen.AtTitle)
+                    ChatHud.AddSystemLine(Loc.T("Already in a game — disconnect first"));
                 return;
             }
             ModLog.Event(LogCat.Network, "Steam invite → join lobby " + req.m_steamIDLobby.m_SteamID);
@@ -44,6 +47,11 @@ namespace DWMPHorde.Networking.Steam
                         | EChatMemberStateChange.k_EChatMemberStateChangeBanned)) != 0;
                 if (!clientLeft || gone == LocalSteamId())
                     return;
+                bool kickedOrBanned = (upd.m_rgfChatMemberStateChange
+                    & (uint)(EChatMemberStateChange.k_EChatMemberStateChangeKicked
+                        | EChatMemberStateChange.k_EChatMemberStateChangeBanned)) != 0;
+                if (kickedOrBanned)
+                    _knownLobbyPeers.Remove(gone.m_SteamID);
                 if (_pendingHostConnects.TryGetValue(gone.m_SteamID, out PendingHostConnect parked))
                 {
                     _pendingHostConnects.Remove(gone.m_SteamID);
@@ -193,6 +201,21 @@ namespace DWMPHorde.Networking.Steam
             }
             SteamMatchmaking.SetLobbyData(_lobbyId, LobbyKeyName, name ?? "Host");
             SteamMatchmaking.SetLobbyJoinable(_lobbyId, true);
+            UpdateRichPresenceForLobby();
+        }
+
+        private void UpdateRichPresenceForLobby()
+        {
+            if (!_lobbyId.IsValid())
+                return;
+            try
+            {
+                if (ResolveLobbyType() == ELobbyType.k_ELobbyTypePrivate)
+                    SteamFriends.SetRichPresence("connect", "");
+                else
+                    SteamFriends.SetRichPresence("connect", "+connect_lobby " + _lobbyId.m_SteamID);
+            }
+            catch (Exception ex) { ModLog.Swallowed(ex); }
         }
 
     }

@@ -166,7 +166,7 @@ namespace YokWare.VanillaMenu
             VmScreen s = Current;
             if (s == null || s.Root == null || !s.Root.activeInHierarchy)
                 return false;
-            if (VmTextField.Editing != null)
+            if (VmTextField.ConsumeEsc || VmKeyField.ConsumeEsc || VmPadField.ConsumeEsc)
                 return true;
             if (s.ConfirmUp)
             {
@@ -185,6 +185,8 @@ namespace YokWare.VanillaMenu
         public static GameObject ValueSource(MainMenu m) => FindChild(m.VideoMenu != null ? m.VideoMenu.transform : null, "FullscreenBtn");
         public static GameObject ItemSource(MainMenu m) => m.profilesMenuBack != null ? m.profilesMenuBack.gameObject : null;
         public static GameObject ReturnSource(MainMenu m) => FindChild(m.OptionsMenu != null ? m.OptionsMenu.transform : null, "ReturnBtn");
+        public static GameObject TabSource(MainMenu m) =>
+            m != null && m.VideoMenu != null && m.VideoMenu.Button != null ? m.VideoMenu.Button.gameObject : ReturnSource(m);
         public static GameObject SliderSource(MainMenu m) => m.AudioMenu != null && m.AudioMenu.soundSlider != null ? m.AudioMenu.soundSlider.gameObject : null;
 
         private static bool _warnedMenuFallback; // process-scoped: log once per process when vanilla pieces are renamed
@@ -886,6 +888,45 @@ namespace YokWare.VanillaMenu
             return Wire(tm, onFire);
         }
 
+        /// <summary>
+        /// A vanilla Options-style horizontal tab bar (like Video / Audio / Controls), centred on the
+        /// screen at <paramref name="z"/>. The active tab stays white and selected; inactive tabs are
+        /// grey and highlight on hover.
+        /// </summary>
+        public Button[] Tabs(float z, int activeIndex, params (string LabelEnglish, Action OnSelect)[] tabs)
+        {
+            if (tabs == null || tabs.Length == 0)
+                return Array.Empty<Button>();
+            MainMenu m = Vm.Menu;
+            GameObject src = null;
+            try { src = Vm.TabSource(m); } catch (Exception ex) { ModLog.Swallowed(ex); }
+            if (src == null)
+                src = Vm.AnyMenuTextSource(m);
+
+            var buttons = new Button[tabs.Length];
+            for (int i = 0; i < tabs.Length; i++)
+            {
+                bool active = i == activeIndex;
+                tk2dTextMesh tm = Text(src, "Tab", 0f, z, Vm.T(tabs[i].LabelEnglish));
+                if (tm == null)
+                    continue;
+                tm.color = active ? Color.white : Vm.Grey;
+                tm.Commit();
+                Button b = Wire(tm, active ? null : tabs[i].OnSelect);
+                if (b != null)
+                {
+                    b.baseColor = active ? Color.white : Vm.Grey;
+                    b.rolloverColor = Color.white;
+                    b.selected = active;
+                    b.rolledOver = active;
+                    b.rolledOut = !active;
+                }
+                buttons[i] = b;
+            }
+            CentreRow(buttons);
+            return buttons;
+        }
+
         /// <summary>A setting's grey name, right-aligned at <paramref name="x"/> (Video tab).</summary>
         public tk2dTextMesh Name(string english, float z, float x = Vm.NameX)
         {
@@ -960,14 +1001,28 @@ namespace YokWare.VanillaMenu
         }
 
         /// <summary>A setting row that takes the next key pressed (the Controls page).</summary>
-        public VmKeyField KeyField(string name, float z, Func<string> get, Action<string> set, bool enabled = true)
+        public VmKeyField KeyField(string name, float z, Func<string> get, Action<string> set, bool enabled = true, bool allowClear = true)
         {
             Name(name, z);
             Button b = Value("", z, null, enabled: enabled);
             if (b == null)
                 return null;
             VmKeyField f = b.gameObject.AddComponent<VmKeyField>();
-            f.Init(b, get, set);
+            f.Init(b, get, set, allowClear);
+            b.OnFire = f.Begin;
+            return f;
+        }
+
+        /// <summary>A setting row that captures the next controller button or chord pressed.</summary>
+        public VmPadField PadField(string name, float z, Func<string> get, Action<string> set,
+            Func<string, string> label, VmPadPoll poll, Action resetCapture = null, bool enabled = true)
+        {
+            Name(name, z);
+            Button b = Value("", z, null, enabled: enabled);
+            if (b == null)
+                return null;
+            VmPadField f = b.gameObject.AddComponent<VmPadField>();
+            f.Init(b, get, set, label, poll, resetCapture);
             b.OnFire = f.Begin;
             return f;
         }
@@ -1192,6 +1247,29 @@ namespace YokWare.VanillaMenu
             });
         }
 
+        /// <summary>
+        /// Switch to another settings tab, prompting first if an <see cref="VmSetting.Ask"/>
+        /// setting on this tab was changed without applying (matching vanilla Options tab switches).
+        /// </summary>
+        public void LeaveTo(VmScreen target)
+        {
+            if (target == null || target == _screen)
+                return;
+            if (!AnyChanged(true))
+            {
+                Remember();
+                Vm.Open(target);
+                return;
+            }
+            _screen.Confirm(Vm.Vanilla("ApplySettingsBox_title"), yes =>
+            {
+                if (!yes)
+                    PutBackAsking();
+                Remember();
+                Vm.Open(target);
+            });
+        }
+
         private void Close()
         {
             if (_screen.Parent != null)
@@ -1205,6 +1283,8 @@ namespace YokWare.VanillaMenu
     public sealed class VmTextField : MonoBehaviour
     {
         public static VmTextField Editing { get; private set; } // process-scoped: menu UI state
+        private static int _stoppedFrame = -1; // process-scoped: menu UI state
+        public static bool ConsumeEsc => Editing != null || Time.frameCount == _stoppedFrame;
 
         private Button _button;
         private Func<string> _get;
@@ -1212,7 +1292,7 @@ namespace YokWare.VanillaMenu
         private int _max;
         private bool _masked;
         private Func<char, bool> _accept;
-        private string _buffer;
+        private readonly TextEditBuffer _editor = new TextEditBuffer();
         private int _startedFrame;
 
         public void Init(Button b, Func<string> get, Action<string> set, int max, bool masked, Func<char, bool> accept)
@@ -1244,7 +1324,7 @@ namespace YokWare.VanillaMenu
                 return;
             CancelEditing();
             Editing = this;
-            _buffer = _get != null ? (_get() ?? "") : "";
+            _editor.Reset(_get != null ? (_get() ?? "") : "");
             _startedFrame = Time.frameCount;
             Vm.EditLock?.Invoke(true);
             Render();
@@ -1256,6 +1336,7 @@ namespace YokWare.VanillaMenu
             if (f == null)
                 return;
             Editing = null;
+            _stoppedFrame = Time.frameCount;
             Vm.EditLock?.Invoke(false);
             if (f != null && f._button != null)
                 f.Show();
@@ -1263,7 +1344,7 @@ namespace YokWare.VanillaMenu
 
         private void Commit()
         {
-            string v = (_buffer ?? "").Trim();
+            string v = (_editor.Text ?? "").Trim();
             Editing = null;
             Vm.EditLock?.Invoke(false);
             try { _set?.Invoke(v); }
@@ -1276,8 +1357,7 @@ namespace YokWare.VanillaMenu
         private void Render()
         {
             bool caret = ((int)(Time.unscaledTime * 2f) & 1) == 0;
-            string text = _masked ? new string('*', _buffer.Length) : _buffer;
-            Vm.SetText(_button.textMesh, text + (caret ? "_" : " "));
+            Vm.SetText(_button.textMesh, _editor.Render(caret, _masked));
             if (_button.textMesh != null)
             {
                 _button.textMesh.color = Color.white;
@@ -1294,43 +1374,16 @@ namespace YokWare.VanillaMenu
                 CancelEditing();
                 return;
             }
-            if (Input.GetKeyDown(KeyCode.Escape))
+            TextEditInput.Result r = TextEditInput.Poll(_editor, _max, _accept, allowCopy: !_masked);
+            if (r.Cancelled)
             {
                 CancelEditing();
                 return;
             }
-            if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter))
+            if (r.Submitted)
             {
                 Commit();
                 return;
-            }
-            bool ctrl = Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl)
-                || Input.GetKey(KeyCode.LeftCommand) || Input.GetKey(KeyCode.RightCommand);
-            if (ctrl && Input.GetKeyDown(KeyCode.V))
-            {
-                string paste = GUIUtility.systemCopyBuffer ?? "";
-                foreach (char c in paste)
-                    Append(c);
-            }
-            else
-            {
-                foreach (char c in Input.inputString)
-                {
-                    if (c == '\b')
-                    {
-                        if (_buffer.Length > 0)
-                            _buffer = _buffer.Substring(0, _buffer.Length - 1);
-                    }
-                    else if (c == '\n' || c == '\r')
-                    {
-                        Commit();
-                        return;
-                    }
-                    else
-                    {
-                        Append(c);
-                    }
-                }
             }
             // A click anywhere else keeps what was typed.
             if (Input.GetMouseButtonDown(0) && Time.frameCount != _startedFrame && !_button.rolledOver)
@@ -1339,15 +1392,6 @@ namespace YokWare.VanillaMenu
                 return;
             }
             Render();
-        }
-
-        private void Append(char c)
-        {
-            if (char.IsControl(c) || _buffer.Length >= _max)
-                return;
-            if (_accept != null && !_accept(c))
-                return;
-            _buffer += c;
         }
 
         private void OnDisable()
@@ -1360,18 +1404,23 @@ namespace YokWare.VanillaMenu
     /// <summary>Waits for the next key pressed, like rebinding on the Controls page.</summary>
     public sealed class VmKeyField : MonoBehaviour
     {
+        public static bool Waiting { get; private set; } // process-scoped: menu rebind state
+        private static int _stoppedFrame = -1; // process-scoped: suppresses same-frame Esc/Back
+        public static bool ConsumeEsc => Waiting || Time.frameCount == _stoppedFrame;
         private Button _button;
         private Func<string> _get;
         private Action<string> _set;
+        private bool _allowClear;
         private bool _waiting;
         private int _startedFrame;
         private static KeyCode[] _keys; // process-scoped: enum list
 
-        public void Init(Button b, Func<string> get, Action<string> set)
+        public void Init(Button b, Func<string> get, Action<string> set, bool allowClear = true)
         {
             _button = b;
             _get = get;
             _set = set;
+            _allowClear = allowClear;
             Show();
         }
 
@@ -1383,6 +1432,9 @@ namespace YokWare.VanillaMenu
         /// <summary>A Unity KeyCode name as players know it: the mouse buttons by name, the side ones as Mouse 4 and 5.</summary>
         public static string Label(string keyCode)
         {
+            if (string.IsNullOrEmpty(keyCode) || string.Equals(keyCode, "None", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(keyCode, "Off", StringComparison.OrdinalIgnoreCase))
+                return Vm.T("Off");
             switch (keyCode)
             {
                 case "Mouse1": return Vm.T("Right mouse");
@@ -1398,6 +1450,7 @@ namespace YokWare.VanillaMenu
         public void Begin()
         {
             _waiting = true;
+            Waiting = true;
             _startedFrame = Time.frameCount;
             Vm.EditLock?.Invoke(true);
             Vm.SetText(_button.textMesh, Vm.T("Press a key"));
@@ -1406,6 +1459,8 @@ namespace YokWare.VanillaMenu
         private void Stop()
         {
             _waiting = false;
+            Waiting = false;
+            _stoppedFrame = Time.frameCount;
             Vm.EditLock?.Invoke(false);
             Show();
         }
@@ -1419,6 +1474,13 @@ namespace YokWare.VanillaMenu
                 Stop();
                 return;
             }
+            if (_allowClear && (Input.GetKeyDown(KeyCode.Backspace) || Input.GetKeyDown(KeyCode.Delete)))
+            {
+                try { _set?.Invoke("None"); }
+                catch (Exception ex) { Debug.LogError("[YokWare menu] key clear: " + ex); }
+                Stop();
+                return;
+            }
             if (!Input.anyKeyDown)
                 return;
             if (_keys == null)
@@ -1426,7 +1488,11 @@ namespace YokWare.VanillaMenu
             for (int i = 0; i < _keys.Length; i++)
             {
                 KeyCode k = _keys[i];
-                if (k == KeyCode.None || k == KeyCode.Mouse0 || k == KeyCode.Escape)
+                if (k == KeyCode.None || k == KeyCode.Mouse0 || k == KeyCode.Escape
+                    || (_allowClear && (k == KeyCode.Backspace || k == KeyCode.Delete)))
+                    continue;
+                // Ignore Unity JoystickButton codes here; controller buttons use VmPadField (Rewired).
+                if (k >= KeyCode.JoystickButton0)
                     continue;
                 if (!Input.GetKeyDown(k))
                     continue;
@@ -1434,6 +1500,106 @@ namespace YokWare.VanillaMenu
                 catch (Exception ex) { Debug.LogError("[YokWare menu] key: " + ex); }
                 Stop();
                 return;
+            }
+        }
+
+        private void OnDisable()
+        {
+            if (_waiting)
+                Stop();
+        }
+    }
+
+    public delegate bool VmPadPoll(out string token, out bool cancelled, out bool cleared);
+
+    /// <summary>Waits for the next controller button or chord pressed (polled via Rewired).</summary>
+    public sealed class VmPadField : MonoBehaviour
+    {
+        public static bool Waiting { get; private set; } // process-scoped: menu rebind state
+        private static int _stoppedFrame = -1; // process-scoped: suppresses same-frame Esc/B
+        public static bool ConsumeEsc => Waiting || Time.frameCount == _stoppedFrame;
+        private Button _button;
+        private Func<string> _get;
+        private Action<string> _set;
+        private Func<string, string> _label;
+        private VmPadPoll _poll;
+        private Action _resetCapture;
+        private bool _waiting;
+        private int _startedFrame;
+
+        public void Init(Button b, Func<string> get, Action<string> set, Func<string, string> label, VmPadPoll poll, Action resetCapture)
+        {
+            _button = b;
+            _get = get;
+            _set = set;
+            _label = label;
+            _poll = poll;
+            _resetCapture = resetCapture;
+            Show();
+        }
+
+        private void Show()
+        {
+            string val = _get != null ? (_get() ?? "") : "";
+            string text = _label != null ? _label(val) : (string.IsNullOrEmpty(val) ? Vm.T("Off") : val);
+            Vm.SetText(_button.textMesh, text);
+        }
+
+        public void Begin()
+        {
+            _waiting = true;
+            Waiting = true;
+            _startedFrame = Time.frameCount;
+            _resetCapture?.Invoke();
+            Vm.EditLock?.Invoke(true);
+            Vm.SetText(_button.textMesh, Vm.T("Press a button"));
+        }
+
+        private void Stop()
+        {
+            _waiting = false;
+            Waiting = false;
+            _stoppedFrame = Time.frameCount;
+            _resetCapture?.Invoke();
+            Vm.EditLock?.Invoke(false);
+            Show();
+        }
+
+        private void Update()
+        {
+            if (!_waiting || Time.frameCount == _startedFrame)
+                return;
+            if (Input.GetKeyDown(KeyCode.Escape))
+            {
+                Stop();
+                return;
+            }
+            if (Input.GetKeyDown(KeyCode.Backspace) || Input.GetKeyDown(KeyCode.Delete))
+            {
+                try { _set?.Invoke("Off"); }
+                catch (Exception ex) { Debug.LogError("[YokWare menu] pad clear: " + ex); }
+                Stop();
+                return;
+            }
+            if (_poll == null)
+                return;
+            if (_poll(out string token, out bool cancelled, out bool cleared))
+            {
+                try { _set?.Invoke(token); }
+                catch (Exception ex) { Debug.LogError("[YokWare menu] pad: " + ex); }
+                Stop();
+                return;
+            }
+            if (cleared)
+            {
+                try { _set?.Invoke("Off"); }
+                catch (Exception ex) { Debug.LogError("[YokWare menu] pad clear: " + ex); }
+                Stop();
+                return;
+            }
+            if (cancelled)
+            {
+                Stop();
             }
         }
 

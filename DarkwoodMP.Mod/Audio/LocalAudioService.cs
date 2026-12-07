@@ -104,6 +104,12 @@ namespace DWMPHorde.Audio
             return DistanceToListenerXz(worldPosition) <= maxDistance + PeerHearHysteresis;
         }
 
+        public static void ForgetPeer(int peerId)
+        {
+            if (peerId > 0)
+                _peerHearOpen.Remove(peerId);
+        }
+
         public static void ResetPeerHearGates()
         {
             _peerHearOpen.Clear();

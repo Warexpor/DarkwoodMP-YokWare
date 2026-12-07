@@ -63,6 +63,27 @@ namespace DWMPHorde
                 + ") — join timeout armed.");
         }
 
+        /// <summary>Steam invite / Join Game began a client join: arm the timer and open Join progress now.</summary>
+        internal static void NotifyExternalSteamJoinStarted()
+        {
+            if (_joinPending)
+                return;
+            _joinViaSteam = true;
+            BeginJoinTimer();
+            MultiplayerScreens.OpenJoinProgress();
+        }
+
+        /// <summary>Steam invite / Join Game could not start: show the reason instead of failing silently.</summary>
+        internal static void NotifySteamInviteFailed(string statusText)
+        {
+            string msg = FailureText(statusText, "Could not join the Steam lobby");
+            Flash(msg);
+            if (GameScreen.AtTitle)
+                MultiplayerScreens.OpenJoinProgress();
+            else
+                ChatHud.AddSystemLine(Loc.T(msg));
+        }
+
         // ------------------------------------------------------------------
         // Short-lived status line (HOST/JOIN failures, "lobby id copied")
         // ------------------------------------------------------------------

@@ -53,6 +53,29 @@ public class WireSymmetryTests
         Assert.True(MessageTypes().Count() >= 100, "found only " + MessageTypes().Count() + " message types");
     }
 
+    [Fact]
+    public void PooledNetReader_ResetSliceAndEmptyTail_MatchFreshReader()
+    {
+        var w = new NetWriter();
+        w.Put((byte)NetMessageType.RemotePlayerForward);
+        byte[] inner = new byte[] { 11, 22, 33, 44 };
+        RemotePlayerForwardMessage.WriteSlice(w, 7, (byte)NetMessageType.PlayerAudio, inner, 1, 2);
+        byte[] raw = w.CopyData();
+
+        var pooled = new NetReader();
+        // Skip the leading message type byte, matching OnNetworkReceiveBody's raw slice.
+        pooled.Reset(raw, 1, raw.Length - 1);
+        var fwd = RemotePlayerForwardMessage.Deserialize(pooled);
+        Assert.Equal(7, fwd.OriginalPlayerId);
+        Assert.Equal((byte)NetMessageType.PlayerAudio, fwd.InnerType);
+        Assert.Equal(new byte[] { 22, 33 }, fwd.InnerPayload);
+        Assert.Equal(0, pooled.AvailableBytes);
+
+        // Zero-length body at the exact end of the buffer (e.g. 1-byte framed empty message).
+        pooled.Reset(raw, raw.Length, 0);
+        Assert.Equal(0, pooled.AvailableBytes);
+    }
+
     [Theory]
     [MemberData(nameof(AllMessages))]
     public void SerializeDeserialize_IsSymmetric(string typeName)

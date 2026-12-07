@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using DWMPHorde;
 using DWMPHorde.Audio;
@@ -57,11 +58,14 @@ namespace DWMPHorde.Networking
             On(NetMessageType.WorldSaveEnd, WorldSaveEndMessage.Deserialize, m => _worldSaveShare?.HandleEnd(m));
             On(NetMessageType.WorldRequest, WorldRequestMessage.Deserialize, m => HandleWorldRequest(m));
             On(NetMessageType.HostWorldReady, HostWorldReadyMessage.Deserialize, m => HandleHostWorldReady(m));
-            OnRaw(NetMessageType.ChatMessage, payload =>
+            OnRaw(NetMessageType.ChatMessage, reader =>
             {
-                var chat = ChatMessagePayload.Deserialize(new NetReader(payload));
+                var chat = ChatMessagePayload.Deserialize(reader);
                 if (_role == NetworkRole.Host && _currentReceivePlayerId > 0)
+                {
                     chat.SenderId = _currentReceivePlayerId;
+                    chat.SenderName = PlayerNames.ForRoster(this, _currentReceivePlayerId);
+                }
                 // Sanitize peer input (Yokyy had no length/content clamp)
                 if (chat.Message != null && chat.Message.Length > 160)
                     chat.Message = chat.Message.Substring(0, 160);
@@ -80,17 +84,187 @@ namespace DWMPHorde.Networking
                 // Relay the sanitised, host-stamped body, not the raw payload (client-claimed
                 // SenderId, no length clamp).
                 if (_role == NetworkRole.Host && _currentReceivePlayerId > 0)
-                    RelayStamped(w => chat.Serialize(w));
+                    chat.Serialize(BeginRelayStamped());
             });
-            OnRaw(NetMessageType.VoiceData, payload =>
+            OnRaw(NetMessageType.VoiceData, reader =>
             {
-                var voice = VoiceDataMessage.Deserialize(new NetReader(payload));
+                var voice = VoiceDataMessage.Deserialize(reader);
                 if (_role == NetworkRole.Host && _currentReceivePlayerId > 0)
-                    voice.PlayerId = _currentReceivePlayerId;
+                {
+                    int sender = _currentReceivePlayerId;
+                    voice.PlayerId = sender;
+                    Audio.VoiceChatService.OnVoiceData(voice);
+                    SuppressRelay();
+                    RelayVoiceToAudiblePeers(sender, ref voice);
+                    return;
+                }
                 Audio.VoiceChatService.OnVoiceData(voice);
-                if (_role == NetworkRole.Host && _currentReceivePlayerId > 0)
-                    RelayStamped(w => voice.Serialize(w));
             });
+        }
+
+        private static VoiceDataMessage _voiceRelayOut; // process-scoped: voice packet being routed to audible peers
+        private static readonly Action<NetWriter> WriteVoiceRelayOut = w => _voiceRelayOut.Serialize(w); // process-scoped: cached writer
+
+        /// <summary>
+        /// Host: route a client's 50 Hz voice frame only to peers who can actually hear it
+        /// (skipping LoadingWorld peers and distant non-walkie peers, while preserving full proximity,
+        /// walkie, nearby-radio, and spectator audibility).
+        /// </summary>
+        private void RelayVoiceToAudiblePeers(int senderId, ref VoiceDataMessage voice)
+        {
+            IPeerTable peers = Peers;
+            IReadOnlyList<int> ids = peers.Ids;
+            if (ids.Count == 0)
+                return;
+
+            bool isWalkie = (voice.Flags & VoiceDataMessage.FlagWalkie) != 0;
+            bool endOfSpurt = (voice.Flags & VoiceDataMessage.FlagEndOfSpurt) != 0;
+            bool hasTalkerPos = TryGetPeerPositionForRouting(senderId, out Vector3 talkerPos);
+            VoiceProjection proj = (VoiceProjection)VoiceDataMessage.UnpackProjection(voice.Flags);
+            float hostScale = Mathf.Clamp((Config.ModConfig.VoiceMaxDistance?.Value ?? 2000f) / 2000f, 0.25f, 4f);
+            float maxDist = VoiceCodec.ProfileFor(proj).MaxDist * Mathf.Max(hostScale, 1.5f) + 400f;
+            float maxDistSq = maxDist * maxDist;
+
+            // Build the framed voice packet once in the pooled writer.
+            _voiceRelayOut = voice;
+            NetWriter packet = BuildPacket(NetMessageType.VoiceData, WriteVoiceRelayOut);
+            _voiceRelayOut = default;
+            try
+            {
+                byte[] buf = packet.RawBuffer;
+                int len = packet.Length;
+                for (int i = 0; i < ids.Count; i++)
+                {
+                    int peerId = ids[i];
+                    if (peerId == senderId || !peers.IsRoutable(peerId) || IsRejectedPeer(peerId)
+                        || _session.Link.LoadingWorld.Contains(peerId))
+                        continue;
+
+                    if (!endOfSpurt && hasTalkerPos && !CanPeerHearVoice(peerId, talkerPos, maxDistSq, isWalkie))
+                        continue;
+
+                    peers.Send(peerId, buf, len, DeliveryMethod.Unreliable);
+                }
+            }
+            finally
+            {
+                ReturnPacket(packet);
+            }
+        }
+
+        /// <summary>
+        /// Host: route the host's own 50 Hz voice frame only to peers who can actually hear it
+        /// (same earshot/walkie/spectator rules as client voice relays, skipping LoadingWorld peers).
+        /// </summary>
+        internal void SendHostVoiceToAudiblePeers(Action<NetWriter> writeBody, byte flags)
+        {
+            if (_role != NetworkRole.Host)
+            {
+                Broadcast(NetMessageType.VoiceData, writeBody, DeliveryMethod.Unreliable);
+                return;
+            }
+            if (Sync.PersonalPads.BlocksSend(NetMessageType.VoiceData, _role))
+                return;
+
+            IPeerTable peers = Peers;
+            IReadOnlyList<int> ids = peers.Ids;
+            if (ids.Count == 0)
+                return;
+
+            bool isWalkie = (flags & VoiceDataMessage.FlagWalkie) != 0;
+            bool endOfSpurt = (flags & VoiceDataMessage.FlagEndOfSpurt) != 0;
+            bool hasTalkerPos = Player.Instance != null;
+            Vector3 talkerPos = hasTalkerPos ? Player.Instance.transform.position : Vector3.zero;
+            VoiceProjection proj = (VoiceProjection)VoiceDataMessage.UnpackProjection(flags);
+            float hostScale = Mathf.Clamp((Config.ModConfig.VoiceMaxDistance?.Value ?? 2000f) / 2000f, 0.25f, 4f);
+            float maxDist = VoiceCodec.ProfileFor(proj).MaxDist * Mathf.Max(hostScale, 1.5f) + 400f;
+            float maxDistSq = maxDist * maxDist;
+
+            NetWriter packet = BuildPacket(NetMessageType.VoiceData, writeBody);
+            try
+            {
+                byte[] buf = packet.RawBuffer;
+                int len = packet.Length;
+                for (int i = 0; i < ids.Count; i++)
+                {
+                    int peerId = ids[i];
+                    if (!peers.IsRoutable(peerId) || IsRejectedPeer(peerId)
+                        || _session.Link.LoadingWorld.Contains(peerId))
+                        continue;
+
+                    if (!endOfSpurt && hasTalkerPos && !CanPeerHearVoice(peerId, talkerPos, maxDistSq, isWalkie))
+                        continue;
+
+                    peers.Send(peerId, buf, len, DeliveryMethod.Unreliable);
+                }
+            }
+            finally
+            {
+                ReturnPacket(packet);
+            }
+        }
+
+        private bool TryGetPeerPositionForRouting(int playerId, out Vector3 pos)
+        {
+            if (RemoteProxies.TryGetValue(playerId, out var proxy) && proxy != null)
+            {
+                pos = proxy.transform.position;
+                return true;
+            }
+            return PlayerPositionManager.TryGetRemote(playerId, out pos, out _, maxAge: 10f);
+        }
+
+        private bool CanPeerHearVoice(int peerId, Vector3 talkerPos, float proxDistSq, bool isWalkie)
+        {
+            // Dead or spectating peers may be listening at a distant teammate's position.
+            if (DeathStateTracker.IsRemoteDown(peerId))
+                return true;
+            if (RemoteProxies.TryGetValue(peerId, out var proxy) && proxy != null)
+            {
+                if (proxy.RemoteSpectating)
+                    return true;
+                if (proxy.CachedCharBase != null && (!proxy.CachedCharBase.alive || proxy.CachedCharBase.invisible))
+                    return true;
+            }
+            if (!TryGetPeerPositionForRouting(peerId, out Vector3 peerPos))
+                return true;
+
+            float dx = peerPos.x - talkerPos.x;
+            float dz = peerPos.z - talkerPos.z;
+            if (dx * dx + dz * dz <= proxDistSq)
+                return true;
+
+            if (!isWalkie)
+                return false;
+
+            // Own walkie is live.
+            if (RemotePlayers.TryGetValue(peerId, out var peerState) && peerState != null
+                && WalkieStates.Live(peerState.WalkieState))
+                return true;
+
+            // Near another live walkie carrier (host or another remote peer).
+            const float nearRadioMarginSq = 620f * 620f; // NearRadioRange (320) + generous margin
+            if (WalkieStates.Live(Audio.VoiceChatService.LocalWalkieState) && Player.Instance != null)
+            {
+                Vector3 hp = Player.Instance.transform.position;
+                float hdx = peerPos.x - hp.x;
+                float hdz = peerPos.z - hp.z;
+                if (hdx * hdx + hdz * hdz <= nearRadioMarginSq)
+                    return true;
+            }
+            foreach (var kv in RemotePlayers)
+            {
+                if (kv.Key == peerId || kv.Value == null || !WalkieStates.Live(kv.Value.WalkieState))
+                    continue;
+                if (TryGetPeerPositionForRouting(kv.Key, out Vector3 carrierPos))
+                {
+                    float cdx = peerPos.x - carrierPos.x;
+                    float cdz = peerPos.z - carrierPos.z;
+                    if (cdx * cdx + cdz * cdz <= nearRadioMarginSq)
+                        return true;
+                }
+            }
+            return false;
         }
     }
 }

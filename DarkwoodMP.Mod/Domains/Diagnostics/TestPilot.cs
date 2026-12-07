@@ -248,7 +248,7 @@ namespace DWMPHorde.Sync
                             Out("solo: offline, not hosting");
                         else
                         {
-                            net.StartHost(ModConfig.GetConnectPort());
+                            net.StartHost(ModConfig.GetHostPort());
                             Out("StartHost → " + net.Role + " (" + net.StatusText + ")");
                         }
                         _menuStep = 0;

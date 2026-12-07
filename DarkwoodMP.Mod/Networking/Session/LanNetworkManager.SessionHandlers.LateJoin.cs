@@ -141,9 +141,10 @@ namespace DWMPHorde.Networking
             LateJoinStep(playerId, "dreamSession", () => DreamHandlers.SendDreamSessionBulkTo(playerId));
             LateJoinStep(playerId, "clientBackup", () => SendStoredClientBackupTo(playerId));
             LateJoinStep(playerId, "partyCharacters", () => SaveHandlers.SendPartyCharactersTo(playerId));
-            LateJoinStep(playerId, "hostLight", () => SyncCurrentLightState());
-            LateJoinStep(playerId, "hostAnimLibrary", () => SyncCurrentAnimLibrary());
-            // Other clients' light state / anim library (the host's own went out just above).
+            LateJoinStep(playerId, "hostLight", () => WorldSendHandlers.SyncCurrentLightState(onlyIfChanged: false, targetPlayerId: playerId));
+            LateJoinStep(playerId, "hostAnimLibrary", () => WorldSendHandlers.SyncCurrentAnimLibrary(targetPlayerId: playerId));
+            LateJoinStep(playerId, "hostEffects", () => WorldProxyEffectHandlers.SendPlayerEffects(periodicCheck: false, targetPlayerId: playerId));
+            // Other clients' light state / anim library / effect state (the host's own went out just above).
             LateJoinStep(playerId, "clientLightAnim", () => ReplayStickyPlayerStateTo(playerId));
             LateJoinStep(playerId, "worldLights", () => WorldLateJoinHandlers.SyncExistingWorldLightsTo(playerId));
             LateJoinStep(playerId, "lightsOff", () => Sync.WorldPhysicsSyncService.SendLightsOffSinceSaveTo(this, playerId));
@@ -295,7 +296,8 @@ namespace DWMPHorde.Networking
                         ModLog.Warn(LogCat.Session,
                             "[BulkSync] heavy phase " + phase + " (" + HeavyPhaseName(phase) + ") p" + playerId
                             + " failed (attempt " + failures + "/" + HeavyPhaseMaxAttempts + "), retrying: " + ex.Message);
-                        return;
+                        // Do not stall other pending joiners behind one peer's transient failure.
+                        continue;
                     }
                     _session.Link.HeavyPhaseFailures.Remove(playerId);
                     ModLog.Error(LogCat.Session,

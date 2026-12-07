@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Text;
 using DWMPHorde.Config;
@@ -21,6 +22,8 @@ namespace DWMPHorde.Sync
         private static readonly Dictionary<int, string> _reported = new Dictionary<int, string>(); // reset-in: Reset
         /// <summary>Everyone's name from the latest roster (host and clients alike).</summary>
         private static readonly Dictionary<int, string> _roster = new Dictionary<int, string>(); // reset-in: Reset
+        /// <summary>Stable per-player tags (e.g. s:&lt;steamId&gt;) from the latest roster for volume keying.</summary>
+        private static readonly Dictionary<int, string> _stableTags = new Dictionary<int, string>(); // reset-in: Reset
         /// <summary>The name last told to the host (client) or put in the roster (host).</summary>
         private static string _sent; // reset-in: Reset
         private static readonly Dictionary<int, string> _fallbackCache = new Dictionary<int, string>(8); // reset-in: Reset
@@ -30,6 +33,7 @@ namespace DWMPHorde.Sync
         {
             _reported.Clear();
             _roster.Clear();
+            _stableTags.Clear();
             _sent = null;
             _fallbackCache.Clear();
             _fallbackRu = false;
@@ -98,10 +102,8 @@ namespace DWMPHorde.Sync
         {
             var net = ModRuntime.Network;
             string name = null;
-            if (net != null && playerId == net.LocalPlayerId)
+            if (!_roster.TryGetValue(playerId, out name) && net != null && playerId == net.LocalPlayerId)
                 name = LocalName();
-            else
-                _roster.TryGetValue(playerId, out name);
             if (string.IsNullOrEmpty(name) || name == "Player")
             {
                 bool ru = Loc.Russian;
@@ -184,16 +186,69 @@ namespace DWMPHorde.Sync
             return _roster.TryGetValue(playerId, out name) ? name : "";
         }
 
+        /// <summary>Host: append (2), (3) to duplicate player names in PlayerId order.</summary>
+        internal static void DisambiguateRosterNames(List<PeerRosterEntry> entries)
+        {
+            if (entries == null || entries.Count < 2)
+                return;
+            var order = new List<int>(entries.Count);
+            for (int i = 0; i < entries.Count; i++)
+                order.Add(i);
+            order.Sort((a, b) => entries[a].PlayerId.CompareTo(entries[b].PlayerId));
+
+            var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            for (int k = 0; k < order.Count; k++)
+            {
+                int idx = order[k];
+                PeerRosterEntry e = entries[idx];
+                string baseName = Clean(e.Name);
+                if (string.IsNullOrEmpty(baseName) || string.Equals(baseName, "Player", StringComparison.OrdinalIgnoreCase))
+                    continue;
+                string candidate = baseName;
+                if (!used.Add(candidate))
+                {
+                    int n = 2;
+                    while (true)
+                    {
+                        string suffix = " (" + n + ")";
+                        int maxBase = Math.Max(1, MaxLength - suffix.Length);
+                        string trimmed = baseName.Length > maxBase ? baseName.Substring(0, maxBase).TrimEnd() : baseName;
+                        candidate = trimmed + suffix;
+                        if (used.Add(candidate))
+                            break;
+                        n++;
+                    }
+                    e.Name = candidate;
+                    entries[idx] = e;
+                }
+            }
+        }
+
+        /// <summary>Stable per-player key for saved voice volumes (SteamID tag when available, else shown name).</summary>
+        internal static string StableVolumeKey(int playerId)
+        {
+            if (_stableTags.TryGetValue(playerId, out string tag) && !string.IsNullOrEmpty(tag))
+                return tag;
+            return Shown(playerId);
+        }
+
         /// <summary>Host and clients: the names in the roster just applied.</summary>
         internal static void ApplyRoster(PeerRosterEntry[] entries)
         {
             _roster.Clear();
+            _stableTags.Clear();
             if (entries == null)
                 return;
             for (int i = 0; i < entries.Length; i++)
             {
-                if (entries[i].PlayerId > 0 && !string.IsNullOrEmpty(entries[i].Name))
-                    _roster[entries[i].PlayerId] = Clean(entries[i].Name);
+                int pid = entries[i].PlayerId;
+                if (pid <= 0)
+                    continue;
+                if (!string.IsNullOrEmpty(entries[i].Name))
+                    _roster[pid] = Clean(entries[i].Name);
+                string addr = entries[i].Address;
+                if (!string.IsNullOrEmpty(addr) && ulong.TryParse(addr, out ulong sid) && sid >= 76561197960265728UL)
+                    _stableTags[pid] = "s:" + sid;
             }
         }
     }

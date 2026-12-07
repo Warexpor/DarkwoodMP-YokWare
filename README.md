@@ -4,9 +4,9 @@ Host-authoritative co-op multiplayer mod for **Darkwood** (vanilla 1.4.2 and Reo
 
 | | |
 |---|---|
-| Product | YokWare Branch **0.9.36-RO** |
-| Wire | Horde protocol **92** |
-| Players | Up to 8 by default (`MaxPlayers`, host included) |
+| Product | YokWare Branch **0.9.37-RO** |
+| Wire | Horde protocol **93** |
+| Players | Up to 16 (`MaxPlayers`, default 8, host included) |
 | Transport | LAN (LiteNetLib) or Steam lobbies (SteamNetworkingSockets) |
 | Loaders | BepInEx 5.x or MelonLoader 0.7.x |
 | License | GPLv3 ([LICENSE](LICENSE)) |
@@ -21,7 +21,7 @@ All players in a session must run the same mod version; joining with a mismatch 
 - **Shared world, host authority.** The host runs the simulation, AI, story, clock, and world save. Items are unique, containers and doors open for everyone, and story choices, journal entries, NPCs, and workbenches are shared.
 - **Personal characters.** Each player keeps their own inventory, health, skills, level, recipes, home hideout, and trader reputation.
 - **Adapted single-player rules.** Menus protect the player instead of pausing the world (the world pauses only when everyone opens the pause menu). Dying at night lets you spectate until morning instead of ending the night for everyone. Each player plays their own prologue; dreams pull the whole party together.
-- **Built-in voice, radio, and chat.** Proximity voice chat works over both LAN and Steam without needing a Steam client, plus craftable walkie-talkies (level 1 workbench: 2 junk, 1 nail) and text chat.
+- **Built-in voice, radio, and chat.** Proximity voice chat works over both LAN and Steam without needing a Steam client, plus craftable walkie-talkies (level 3 workbench by default: 2 scrap, 1 wire) and text chat.
 
 See [docs/HOW_COOP_WORKS.md](docs/HOW_COOP_WORKS.md) for the full co-op rulebook.
 
@@ -64,6 +64,8 @@ Open **MULTIPLAYER** from the title screen or pause menu:
 | **Esc** | Pause menu & **MULTIPLAYER** settings |
 | **F4** | Spectate other players (while alive or dead at night) |
 | **Ctrl+C** | Text chat (`Enter` sends, `Esc` closes) |
+| **RMB / wheel / double-click** (on map) | Place/erase map pin, cycle mark, write label |
+| **Middle mouse** (on map) | Ping location for the party |
 | **V** | Push-to-talk voice chat |
 | **Right mouse** (holding walkie-talkie) | Talk on radio (rebindable) |
 | **B** / **R** (holding walkie-talkie) | Toggle radio power / replace 9V battery |

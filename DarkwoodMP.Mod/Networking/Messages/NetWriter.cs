@@ -115,6 +115,21 @@ namespace DWMPHorde.Networking
             _inner = new LiteNetLib.Utils.NetDataReader(data);
         }
 
+        internal NetReader()
+        {
+            _inner = new LiteNetLib.Utils.NetDataReader();
+        }
+
+        /// <summary>Rebind this pooled reader to a slice of an existing buffer with zero allocation.</summary>
+        internal void Reset(byte[] data, int offset, int length)
+        {
+            if (data == null)
+                throw new InvalidDataException("Packet payload is null.");
+            if (offset < 0 || length < 0 || offset + length > data.Length)
+                throw new InvalidDataException("Packet slice out of bounds.");
+            _inner.SetSource(data, offset, offset + length);
+        }
+
         public byte GetByte() { Require(1, "byte"); return _inner.GetByte(); }
         public short GetShort() { Require(2, "short"); return _inner.GetShort(); }
         public int GetInt() { Require(4, "int"); return _inner.GetInt(); }
@@ -201,7 +216,7 @@ namespace DWMPHorde.Networking
             int len = GetInt();
             if (len < 0)
                 throw new InvalidDataException("Byte array length cannot be negative.");
-            if (len == 0) return new byte[0];
+            if (len == 0) return Array.Empty<byte>();
             if (len > MaxBlobBytes)
                 throw new InvalidDataException("Byte array exceeds " + MaxBlobBytes + " bytes.");
             Require(len, "byte array");

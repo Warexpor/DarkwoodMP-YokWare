@@ -222,13 +222,28 @@ namespace DWMPHorde.Networking
         {
             StopTransportOnly(reason, leaveSteamLobby);
             foreach (int id in new System.Collections.Generic.List<int>(_remoteProxies.Keys))
+            {
                 WorldProxyLifecycleHandlers.DestroyRemoteProxy(id);
+                DestroyRemoteFlareLight(id);
+                DestroyRemoteItemLight(id);
+            }
+            foreach (var state in _remotePlayers.Values)
+            {
+                if (state.FlareLight != null)
+                    DestroyRemoteFlareLight(state.PlayerId);
+                if (state.ItemLight != null)
+                    DestroyRemoteItemLight(state.PlayerId);
+            }
             _remoteProxies.Clear();
             _remotePlayers.Clear();
+            PlayerPositionManager.Clear();
+            Nameplates.ClearAll();
+            WorldProxyEffectHandlers?.ResetSendCache();
             // Proxies gone — drop sticky membership so host LocationEnter re-places.
             LocationEnterExitHandlers?.ClearMembershipForSoftReconnect();
             PlayerLightFxApplyHandlers?.ClearPendingPlayerLights();
             PlayerFXHandlers?.ClearAllPendingAnimLibraries();
+            WorldProxyEffectHandlers?.ClearPendingPlayerEffects();
             // Optimistic container marks the host never saw must not survive the new link:
             // a PlaceItem in flight would otherwise shield a ghost stack no snapshot wipes.
             ContainerPendingHandlers?.ClearPendingContainerState();

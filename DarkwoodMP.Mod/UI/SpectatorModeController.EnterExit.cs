@@ -321,21 +321,30 @@ namespace DWMPHorde.Spectator
             ModRuntime.LegacyInfo("[Spectate] Force exited (follow target lost)");
         }
 
-        /// <summary>Switch camera to the lowest-PlayerId living remote proxy.</summary>
+        /// <summary>Switch camera to the lowest-PlayerId living remote proxy (zero-allocation scan).</summary>
         private bool TryRetargetLivingProxy()
         {
             if (!NetGuard.Connected(out var net)) return false;
 
             bool dreamDead = FinalDreamsceneManager.IsLocalDead;
-            var living = net.GetAllProxies()
-                .Where(p => IsPresent(p) && p.GetComponent<CharBase>()?.alive != false
-                    && (!dreamDead || (FinalDreamsceneManager.IsLiveRemoteDreamer(p.PlayerId)
-                        && !DreamExit.HasLeft(p.PlayerId))))
-                .OrderBy(p => p.PlayerId)
-                .ToList();
-            if (living.Count == 0) return false;
+            RemotePlayerProxy best = null;
+            int bestId = int.MaxValue;
+            foreach (RemotePlayerProxy p in net.GetAllProxies())
+            {
+                if (!IsPresent(p) || p.PlayerId >= bestId)
+                    continue;
+                CharBase cb = p.CachedCharBase ?? p.GetComponent<CharBase>();
+                if (cb != null && !cb.alive)
+                    continue;
+                if (dreamDead && (!FinalDreamsceneManager.IsLiveRemoteDreamer(p.PlayerId)
+                    || DreamExit.HasLeft(p.PlayerId)))
+                    continue;
+                best = p;
+                bestId = p.PlayerId;
+            }
+            if (best == null) return false;
 
-            Transform t = living[0].transform;
+            Transform t = best.transform;
             if (_followTarget == t) return true;
 
             if (_spectateTargetIndex < 0)
@@ -344,7 +353,7 @@ namespace DWMPHorde.Spectator
                 SwitchToTarget(t);
 
             _spectateTargetIndex = 0;
-            ModRuntime.LegacyInfo($"[Spectate] Retargeted to living player {living[0].PlayerId}");
+            ModRuntime.LegacyInfo($"[Spectate] Retargeted to living player {best.PlayerId}");
             return true;
         }
 

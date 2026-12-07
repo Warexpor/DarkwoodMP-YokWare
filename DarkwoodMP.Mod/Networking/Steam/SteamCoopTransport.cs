@@ -52,9 +52,15 @@ namespace DWMPHorde.Networking.Steam
         /// Comfortably above a full world-share package.
         /// </summary>
         private const long MaxReliableOutboxBytes = 96L * 1024 * 1024;
+        /// <summary>Global ceiling across all parked Steam outboxes so N stalled peers cannot OOM the host.</summary>
+        private const long MaxTotalReliableOutboxBytes = 192L * 1024 * 1024;
+        private const int MaxPendingHostConnects = 64;
+        private const int MaxKnownLobbyPeers = 256;
+        private const int MaxDrainBatchesPerPoll = 8;
 
         private readonly Dictionary<uint, ReliableOutbox> _reliableOutbox =
             new Dictionary<uint, ReliableOutbox>();
+        private long _totalReliableOutboxBytes;
 
         private Callback<GameLobbyJoinRequested_t> _cbLobbyJoinRequested;
         private Callback<LobbyChatUpdate_t> _cbLobbyChatUpdate;
@@ -115,6 +121,9 @@ namespace DWMPHorde.Networking.Steam
         {
             public string Name;
             public ulong LobbyId;
+            public int Members;
+            public int MaxMembers;
+            public string Version;
         }
 
         /// <summary>
@@ -123,7 +132,7 @@ namespace DWMPHorde.Networking.Steam
         /// </summary>
         public static List<FriendLobby> FindFriendLobbies(int max)
         {
-            var found = new List<FriendLobby>(max);
+            var found = new List<FriendLobby>(Math.Min(max, 16));
             if (!IsSteamReady(out _))
                 return found;
             try
@@ -144,7 +153,26 @@ namespace DWMPHorde.Networking.Steam
                     if (seen)
                         continue;
                     string name = SteamFriends.GetFriendPersonaName(friend);
-                    found.Add(new FriendLobby { Name = string.IsNullOrEmpty(name) ? lobby.ToString() : name, LobbyId = lobby });
+                    int members = 0;
+                    int maxMembers = 0;
+                    string version = "";
+                    try
+                    {
+                        members = SteamMatchmaking.GetNumLobbyMembers(info.m_steamIDLobby);
+                        maxMembers = SteamMatchmaking.GetLobbyMemberLimit(info.m_steamIDLobby);
+                        version = SteamMatchmaking.GetLobbyData(info.m_steamIDLobby, LobbyKeyVersion) ?? "";
+                        if (string.IsNullOrEmpty(version) && members == 0)
+                            SteamMatchmaking.RequestLobbyData(info.m_steamIDLobby);
+                    }
+                    catch (Exception ex) { ModLog.Swallowed(ex); }
+                    found.Add(new FriendLobby
+                    {
+                        Name = string.IsNullOrEmpty(name) ? lobby.ToString() : name,
+                        LobbyId = lobby,
+                        Members = members,
+                        MaxMembers = maxMembers,
+                        Version = version
+                    });
                 }
             }
             catch (Exception ex)
@@ -214,6 +242,12 @@ namespace DWMPHorde.Networking.Steam
             ulong id = _pendingLaunchLobby;
             _pendingLaunchLobby = 0;
             return id;
+        }
+
+        internal void SetPendingLaunchLobby(ulong lobbyId)
+        {
+            if (lobbyId != 0)
+                _pendingLaunchLobby = lobbyId;
         }
 
         public void EnsureCallbacks()
@@ -455,6 +489,11 @@ namespace DWMPHorde.Networking.Steam
 
             if (leaveLobby)
             {
+                if (steamReady)
+                {
+                    try { SteamFriends.ClearRichPresence(); }
+                    catch (Exception ex) { ModLog.Swallowed(ex); /* tear */ }
+                }
                 if (steamReady && _lobbyId.IsValid())
                 {
                     try { SteamMatchmaking.LeaveLobby(_lobbyId); }
@@ -472,6 +511,7 @@ namespace DWMPHorde.Networking.Steam
             _clientTransportReady = false;
             _clientConnectStartedUtc = DateTime.MinValue;
             _reliableOutbox.Clear();
+            _totalReliableOutboxBytes = 0;
             _stalledSteamIds.Clear();
             _pendingHostConnects.Clear();
             _knownLobbyPeers.Clear();

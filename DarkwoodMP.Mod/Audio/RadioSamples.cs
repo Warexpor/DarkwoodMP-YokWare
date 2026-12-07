@@ -33,10 +33,21 @@ namespace DWMPHorde.Audio
             float[] data = Open(file, out int channels, out int rate);
             if (data == null)
                 return null;
-            if (channels != 1 || rate != expectedRate || data.Length == 0)
+            if (channels != 1 || rate <= 0 || data.Length == 0)
             {
-                ModLog.Warn(LogCat.Audio, "Radio sound " + file + " is not mono " + expectedRate + " Hz");
+                ModLog.Warn(LogCat.Audio, "Radio sound " + file + " is not mono PCM");
                 return null;
+            }
+            if (rate != expectedRate)
+            {
+                int targetLen = Math.Max(1, (int)((long)data.Length * expectedRate / rate));
+                var resampled = new System.Collections.Generic.List<float>(targetLen + 32);
+                var rs = new VoiceResampler(rate, expectedRate);
+                rs.Process(data, data.Length, resampled, 1f);
+                rs.Process(new float[32], 32, resampled, 1f);
+                if (resampled.Count > targetLen)
+                    resampled.RemoveRange(targetLen, resampled.Count - targetLen);
+                return resampled.ToArray();
             }
             return data;
         }

@@ -26,9 +26,9 @@ In game:
   `VoiceMicVolume`, `VoiceNoiseSuppression`, `VoiceNoiseSuppressionStrength`, `VoiceVolume` and `VoiceRadioVolume`; **Voice > Players** edits `VoicePlayerVolumes`.
 - **Multiplayer > Host settings** edits `FriendlyFireEnabled`, `LootShareMode` (with
   `DoubleItemsEnabled`), `NightMonsterMultiplier`, `VoiceAlertsEnemies`, `WalkieAlertsEnemies`,
-  `MapPingRequiresNav` and `MapPingNearDistance`, and before hosting `MaxPlayers`, `SteamLobbyType`, `ConnectPort` and `HostPassword`.
-- **Multiplayer > Host** edits `HostAddress` and `ConnectPort`.
-- **Multiplayer > Join** edits `ConnectAddress`, `ConnectPort`, `HostPassword` and
+  `MapPingRequiresNav` and `MapPingNearDistance`, and before hosting `MaxPlayers`, `SteamLobbyType`, `HostPort` and `HostPassword`.
+- **Multiplayer > Host** edits `HostAddress` and `HostPort`.
+- **Multiplayer > Join** edits `ConnectAddress`, `ConnectPort`, `JoinPassword` and
   `SteamLobbyId`.
 
 A change applies at once and is written to the file. Each settings screen has **Apply**
@@ -41,18 +41,26 @@ changes are kept without asking.
 
 | Key | Default | Meaning |
 |-----|---------|---------|
-| `ConnectAddress` | `127.0.0.1` | Host address of Multiplayer > Join (Address), used by Connect. |
+| `ConnectAddress` | `127.0.0.1` | Host IP address or hostname of Multiplayer > Join (Address), used by Connect. Accepts optional `:port` (overrides `ConnectPort`). |
 | `HostAddress` | empty | LAN host: the IPv4 address the other players reach this computer at (a VPN adapter, a forwarded public address), typed in Multiplayer > Host (Address). Shown as "Your address" and handed to the players for reconnects. Empty means it is found from the network cards. The host listens on every address either way. |
-| `ConnectPort` | `7788` | Default UDP port for hosting and joining on LAN (1-65535; out-of-range values are clamped with a warning). |
-| `HostPassword` | empty | Optional join password. Empty means open LAN. Host and every client must match. Also used as the Steam lobby connection key. |
+| `ConnectPort` | `7788` | Default UDP port for joining LAN games (1-65535; out-of-range values are clamped with a warning). |
+| `HostPort` | `7788` | Default UDP port this computer listens on when hosting a LAN game (1-65535; out-of-range values are clamped with a warning). |
+| `HostPassword` | empty | Host: optional password required from joining players. Empty means open LAN. Also gates Steam lobby joins. |
+| `JoinPassword` | empty | Client: optional password sent when joining a passworded host (separate from `HostPassword` so joining a friend does not overwrite your own host password). |
 | `SteamLobbyId` | empty | Steam lobby id (ulong) for Multiplayer > Join > Steam friends > Join the lobby. The host fills it in when creating a Steam lobby. Friends can also join through the Steam invite overlay. |
 | `SteamLobbyType` | `friends` | Steam host lobby visibility: `friends`, `public` or `private`. |
 | `PlayerName` | `Player` | Name the other players see: over your character, in chat and on map pins. Left at `Player`, a Steam player goes by their Steam name. |
-| `ChatEnabled` | `true` | Co-op text chat. Ctrl+C opens the input, Enter sends, Esc closes. Gameplay input (movement, hotbar, walkie) is held while typing. |
+| `ChatEnabled` | `true` | Co-op text chat. Opens with `ChatKey` (default Ctrl+C), Enter sends, Esc closes. Gameplay input (movement, hotbar, walkie) is held while typing. |
+| `ChatKey` | `Ctrl+C` | Key to open co-op text chat (default `Ctrl+C`, or any Unity KeyCode name such as `T` or `Y`). Also in Multiplayer > Settings > Text chat. |
+| `ChatLineLifetime` | `14` | Seconds each chat line stays visible before fading out (`3..30`). Also in Multiplayer > Settings > Text chat. |
+| `ChatFadeSeconds` | `2.5` | Seconds each chat line takes to fade out (`0.2..5`). Also in Multiplayer > Settings > Text chat. |
+| `ChatMaxLines` | `8` | Maximum chat lines visible on screen at once (`4..16`). Also in Multiplayer > Settings > Text chat. |
+| `ChatTextScale` | `1` | Chat HUD text size multiplier (`0.75..1.5`). Also in Multiplayer > Settings > Text chat. |
+| `ChatOpacity` | `1` | Chat HUD text opacity (`0.3..1`). Also in Multiplayer > Settings > Text chat. |
 | `StuckRecoveryButton` | `false` | Shows "Back to my hideout" in the pause menu's Multiplayer screen, which puts the player at its hideout's bed when stuck where it cannot walk out (an empty location copy). Off by default so it is not a free trip home; turn on in Multiplayer > Settings ("Stuck button") when needed. |
 | `ShowPlayerNames` | `pointed` | When other players' names show over them: `pointed` (when the cursor is on them), `always` (while you can see them) or `off`. |
 | `ShowPlayerHealth` | `true` | Pointing the cursor at another player shows their health in the vanilla hover health bar (the one creatures, doors and barricades get), within reach and in sight. Multiplayer > Settings, "Players' health". |
-| `MaxPlayers` | `8` | Maximum players including the host. |
+| `MaxPlayers` | `8` | Maximum players including the host (2-16 in Host settings). |
 | `AllowJoinDuringDream` | `true` | A player joining (or rejoining after a drop) while a dream runs is pulled onto its pad. When false, joins are rejected until the dream ends. Joins during a dream's entry (movie, prepare) are always rejected. |
 | `AllowJoinDuringDreamDefaultApplied` | `false` | Internal. Set once when `AllowJoinDuringDream` is switched to its new default (true) in a cfg written while the default was false; after that the player's own value is kept. |
 | `HostMigrationEnabled` | `true` | When the host crashes or times out, the survivors elect the lowest remaining player id as the new host (LAN and Steam) and reconnect to it. |
@@ -94,34 +102,43 @@ changes are kept without asking.
 
 ## Voice
 
-Voice is recorded with the game's own microphone input and sent as Opus (16 kHz, about
-30 kbit/s, managed code inside the mod: no extra file), so it needs no Steam client and
-works in LAN and Steam sessions alike. A packet lost on the way is filled in from the next one. Most of these are
-set in Multiplayer > Settings > Voice.
+Voice is recorded with the game's own microphone input and sent as super-wideband Opus (24 kHz,
+20 ms packets, about 36 kbit/s, managed code inside the mod: no extra file), so it needs no Steam
+client and works in LAN and Steam sessions alike. Packets pass through an 8-slot reorder and
+adaptive jitter buffer with in-band FEC and lock-free playout. Most of these are set in
+Multiplayer > Settings > Voice (plus Voice controls, Audio & HUD, and Players).
 
 | Key | Default | Meaning |
 |-----|---------|---------|
 | `VoiceEnabled` | `true` | Proximity and walkie voice chat. |
-| `VoiceMode` | `ptt` | `ptt` is push-to-talk (`VoicePttKey`); `open` sends whenever you speak (a gate that follows the room's own noise). |
-| `VoicePttKey` | `V` | Unity `KeyCode` name for push-to-talk. |
-| `VoicePadTalkButton` | `DpadLeft` | Push to talk on a controller, held: `DpadLeft`, `DpadRight`, `LeftStick`, `RightStick` or `Off`. Every controller button has a vanilla action in play, so the button also does its own (by the default layout: next thing under the cursor, next skill, reload, dodge). Settings > Voice > Controller talk button. |
-| `VoiceVolume` | `1` | How loud other players' voices are heard, as a multiplier: 0 muted, 1 as recorded, up to about 16 (+24 dB). The Voice screen's slider is in dB: left end muted, middle 0 dB, right end +24 dB, 1 dB steps. Above 1 the voice is raised ahead of its limiter, so it gets louder with its peaks still under full scale. |
+| `VoiceMode` | `ptt` | `ptt` is push-to-talk (`VoicePttKey`); `open` sends whenever the RNNoise VAD / floor gate detects speech. |
+| `VoiceDefaultLevel` | `Normal` | Starting voice projection level: `Whisper`, `Normal`, or `Shout`. |
+| `VoicePttKey` | `V` | Unity `KeyCode` name for push-to-talk (`None` disables). |
+| `VoicePadTalkButton` | `DpadLeft` | Controller button or chord for push-to-talk, press-to-bind in Settings > Voice > Voice controls (`Off` disables). |
+| `VoiceLevelKey` | `Z` | Unity `KeyCode` name to cycle voice projection (`Whisper -> Normal -> Shout -> Whisper`; `None` disables). |
+| `VoicePadLevelButton` | `DpadRight` | Controller button or chord to cycle voice projection (`Off` disables). Press-to-bind in Settings > Voice > Voice controls. |
+| `VoiceMuteKey` | `None` | Optional Unity `KeyCode` name to toggle microphone self-mute (`None` disables). |
+| `VoicePadMuteButton` | `None` | Optional controller button or chord to toggle microphone self-mute (`Off`/`None` disables). |
+| `VoiceOpenMicSensitivity` | `0.5` | Open-mic voice gate sensitivity (`0` strict .. `1` sensitive for quiet speech). Settings > Voice > Audio & HUD. |
+| `VoiceHudMode` | `auto` | Subtle center-bottom fade text when switching voice level or mute (and radio caller): `auto` or `off`. |
+| `VoiceVolume` | `1` | How loud other players' voices are heard, as a multiplier: 0 muted, 1 calibrated default, up to about 16 (+24 dB). The Voice screen's slider is in dB: left end muted, middle 0 dB, right end +24 dB, 1 dB steps. Above 1 the voice is raised ahead of its limiter, so peaks stay under full scale. |
 | `VoiceRadioVolume` | `1` | How loud walkies are, on top of `VoiceVolume`: talk heard on a radio, its static, beeps, squelch and knob clicks. Same scale and slider as `VoiceVolume`. |
-| `VoiceGain` | `1.4` | Gain applied to received voice, on top of the built-in level (loud peaks are soft-limited, not clipped). |
-| `VoiceRadioTalkKey` | `Mouse1` | Unity `KeyCode` name for talking on the walkie, held with it in hand. `Mouse1` is right mouse, `Mouse3` and `Mouse4` the side buttons. Settings > Voice > Radio talk key. On a controller the game's Aim talks. |
+| `VoiceGain` | `1.4` | Gain applied to received voice, on top of the calibrated speech-leveled baseline (loud peaks and close shouts are look-ahead limited, not clipped). |
+| `VoiceRadioTalkKey` | `Mouse1` | Unity `KeyCode` name for talking on the walkie, held with it in hand. `Mouse1` is right mouse, `Mouse3` and `Mouse4` the side buttons. Settings > Voice > Voice controls. On a controller the game's Aim talks. |
 | `VoiceRadioPowerKey` | `B` | Unity `KeyCode` name for the walkie's on/off knob; it turns only with the walkie in hand. On a controller the game's Attack turns it. |
 | `VoiceMicDevice` | empty | Microphone to talk into, by the name the game lists it under; empty for the system default. A device that is not plugged in falls back to the default. |
-| `VoiceMicVolume` | `1` | Microphone volume, as a multiplier: 0 muted, 1 as recorded, up to about 16 (+24 dB); the Voice screen's slider is in dB like `VoiceVolume`. Turned far up, peaks are bent under full scale (soft ceiling) and sound harsher. It is also how loud you count for how far your voice carries. |
-| `VoiceNoiseSuppression` | `true` | Clean your microphone before it is sent, with RNNoise 0.2: a trained model that tells speech from noise, in managed code (no extra file, the same on every install). Fans, hum, hiss and the room's tone go down by 60 dB and more within the first second; keys, clicks and clatter in pauses nearly as far, and under speech they are cut between the voice's harmonics. It works on the mic at 48 kHz before the mic volume, on a thread of its own (about a tenth of one CPU core while the mic runs), and adds about 30 ms of delay. Limit: another person's voice or a television is speech to it and passes. Off: the mic as recorded. Settings > Voice > Noise suppression. |
-| `VoiceNoiseSuppressionStrength` | `1.5` | How hard the noise suppression cuts, 0.25 to 3 (Voice > "Suppression strength", in steps of 0.25). Each band's cut in dB is this many times what the model gives: 1 is the model as trained, higher takes out more (keys, clicks, noise that leaks through while you talk) and makes quiet speech thinner, lower is gentler. |
+| `VoiceMicVolume` | `1` | Microphone volume, as a multiplier: 0 muted, 1 as recorded, up to about 16 (+24 dB); the Voice screen's slider is in dB like `VoiceVolume`. No longer alters how far your voice carries or creature alert radii. |
+| `VoiceNoiseSuppression` | `true` | Clean your microphone before it is sent, with RNNoise 0.2 (48 kHz managed code): suppresses fans, hum, hiss, keys and clicks while supplying neural speech probability to the open-mic gate and vocal leveler. Settings > Voice > Audio & HUD. |
+| `VoiceNoiseSuppressionStrength` | `1.0` | How hard the noise suppression cuts, 0.25 to 3 (Audio & HUD > "Suppression strength", in steps of 0.25). 1.0 is the model as trained (keeps whispers intact); higher cuts more aggressively, lower is gentler. |
+| `VoiceNoiseStrengthTuned` | `false` | Internal: lowers an untouched old default suppression strength (`1.5`) to the trained default (`1.0`) once so whispers stay clear. Leave as is. |
 | `VoiceRadioWorldSounds` | `true` | Your keyed walkie also sends the sounds around you, each as loud as it reaches you; music, menu sounds and voice chat are left out. Off: your voice only. What other players' radios send is always played. |
 | `VoicePlayerVolumes` | empty | How loud each other player is heard, by the name they go by: `name=volume` entries (0 muted, 1 as recorded, up to about 16 = +24 dB) separated by `|`. Set in Settings > Voice > Players, a dB slider like `VoiceVolume`. |
-| `VoiceFullVolumeDistance` | `450` | Distance (game units; a body is about 40 across) within which a shout is at full volume; quieter speech a shorter way. |
-| `VoiceMaxDistance` | `2000` | Distance (game units) a shout carries before it is silent. Normal speech carries about three quarters of it, a whisper about a third (the loudness is measured on the talker's machine). |
+| `VoiceFullVolumeDistance` | `450` | Scale reference for full-volume voice distance (default `450` = 1x of Whisper 110 / Normal 380 / Shout 700). |
+| `VoiceMaxDistance` | `2000` | Scale reference for max voice carry distance (default `2000` = 1x of Whisper 420 / Normal 1550 / Shout 3500). |
 | `VoiceRangeDoubled` | `false` | Set by the mod once a file holding the old voice range defaults (150 / 650) was moved to the wider ones. Leave as is. |
 | `VoiceRangeExtended` | `false` | Set by the mod once a file holding the old voice range defaults (300 / 1300) was moved to 450 / 2000. Leave as is. |
 | `WalkieItemName` | `walkie_talkie` | Inventory item type for the walkie radio. Hold it and hold `VoiceRadioTalkKey` (right mouse by default) to transmit (not while a menu, container, dialogue, map, journal or chat box is open); switched on and charged, it receives anywhere it is carried, and other live walkies play the talk out loud for players near their carriers. |
-| `VoiceAlertsEnemies` | `true` | Host: creatures hear players talk. Speech louder than a murmur is a sound at the talker's position (vanilla `Character.alertInArea`): normal speech about as far as a walking step, a shout farther than running; a whisper is not heard. A walkie playing radio talk is a small sound (160 units) where its carrier stands. Also in Host settings. |
+| `VoiceAlertsEnemies` | `true` | Host: creatures hear players talk when actively speaking, using their chosen voice level (`Whisper` = unheard, `Normal` = 170 units, `Shout` = 520 units). Silent push-to-talk holds do not alert creatures. Also in Host settings. |
 | `WalkieAlertsEnemies` | `true` | Host: a walkie playing radio talk is a sound where its carrier stands (about 160 units in hand, 100 in a pocket). Needs `VoiceAlertsEnemies` too. Off: walkies are silent to creatures. Also in Host settings. |
 
 ## Logging

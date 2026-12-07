@@ -194,6 +194,8 @@ namespace DWMPHorde.Networking
         internal int MinUnreliablePacketBytes(bool gameplayReadyOnly, bool skipLoadingPeers = false,
             int excludePlayerId = 0)
         {
+            if (IsSteamSession)
+                return PeerCount > 0 ? SteamUnreliableChunkBytes : DefaultUnreliableChunkBytes;
             int min = int.MaxValue;
             IPeerTable peers = Peers;
             IReadOnlyList<int> ids = peers.Ids;
@@ -208,15 +210,9 @@ namespace DWMPHorde.Networking
                     continue;
                 if (skipLoadingPeers && _session.Link.LoadingWorld.Contains(peerId))
                     continue;
-                int budget;
-                if (IsSteamSession)
-                    budget = SteamUnreliableChunkBytes;
-                else
-                {
-                    budget = _lanPeers.MaxSinglePacketSize(peerId, DeliveryMethod.Unreliable);
-                    if (budget <= 0)
-                        budget = DefaultUnreliableChunkBytes;
-                }
+                int budget = _lanPeers.MaxSinglePacketSize(peerId, DeliveryMethod.Unreliable);
+                if (budget <= 0)
+                    budget = DefaultUnreliableChunkBytes;
                 if (budget < min)
                     min = budget;
             }

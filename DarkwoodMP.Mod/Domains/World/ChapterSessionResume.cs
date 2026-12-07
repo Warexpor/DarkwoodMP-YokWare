@@ -128,12 +128,19 @@ namespace DWMPHorde.Sync
             }
 
             _wasHost = net.Role == NetworkRole.Host;
-            _port = ModConfig.GetConnectPort();
-            _hostAddress = ModConfig.ConnectAddress != null
+            _port = _wasHost ? ModConfig.GetHostPort() : ModConfig.GetConnectPort();
+            string rawAddress = ModConfig.ConnectAddress != null
                 ? (ModConfig.ConnectAddress.Value ?? "127.0.0.1").Trim()
                 : "127.0.0.1";
-            if (string.IsNullOrEmpty(_hostAddress))
-                _hostAddress = "127.0.0.1";
+            if (!_wasHost && LanAddressParser.TryParse(rawAddress, _port, out string parsedHost, out int parsedPort, out _))
+            {
+                _hostAddress = parsedHost;
+                _port = parsedPort;
+            }
+            else
+            {
+                _hostAddress = string.IsNullOrEmpty(rawAddress) ? "127.0.0.1" : rawAddress;
+            }
 
             // A dropped client link has already lost its backend; the last Steam lobby id survives.
             ulong lastClientLobby = _wasHost ? 0UL : net.LastClientSteamLobbyId;

@@ -33,6 +33,7 @@ namespace DWMPHorde.Networking
                 e.Name = PlayerNames.ForRoster(this, e.PlayerId);
                 list[i] = e;
             }
+            PlayerNames.DisambiguateRosterNames(list);
             var msg = new PeerRosterMessage
             {
                 HostPlayerId = _localPlayerId,
@@ -187,60 +188,95 @@ namespace DWMPHorde.Networking
             return false;
         }
 
+        private readonly HashSet<int> _rosterAliveScratch = new HashSet<int>();
+        private readonly List<int> _rosterGoneScratch = new List<int>(8);
+
         /// <summary>
-        /// Drop client proxies whose player ids vanished from the roster (disconnect /
-        /// PeerLeft). Never destroys the local player. Clears RemoteOutsideLocation too.
+        /// Client: tear down every per-player resource held for a departed peer (proxy, lights,
+        /// position/voice state, drag/talk leases, nameplate, pending state). Safe to call even
+        /// if the proxy was already destroyed or never spawned.
+        /// </summary>
+        internal void CleanupDepartedClientPeer(int id)
+        {
+            if (id <= 0 || id == _localPlayerId)
+                return;
+            DeathStateTracker.OnRemotePeerGone(id);
+            // Belt: clear stuck drag claims if host STOP was lost (host already
+            // broadcast on disconnect; clients must still drop local claim maps).
+            PlayerInteractHandlers?.ReleaseDragClaimsForDisconnectedPlayer(
+                id, broadcastStop: false);
+            // Host already broadcast DialogNpcLock release; clients still drop
+            // local lease maps so talk is not blocked until 90s expiry.
+            Sync.NpcDialogueLock.ReleaseAllForPlayer(id);
+            WorldProxyLifecycleHandlers.DestroyRemoteProxy(id);
+            DestroyRemoteFlareLight(id);
+            DestroyRemoteItemLight(id);
+            _session.RemoteOutsideLocation.Remove(id);
+            _remotePlayers.Remove(id);
+            PlayerPositionManager.RemovePlayer(id);
+            PlayerLightFxApplyHandlers?.ClearPendingPlayerLightsFor(id);
+            PlayerFXHandlers?.ClearPendingAnimLibrary(id);
+            WorldProxyEffectHandlers?.ClearPendingPlayerEffectsFor(id);
+            Nameplates.RemovePlayer(id);
+            Sync.PeerPush.ClearPlayer(id);
+            Sync.DreamForestSpiritAggro.ClearIfOwner(id);
+        }
+
+        /// <summary>
+        /// Drop client proxies and per-peer state whose player ids vanished from the roster (disconnect /
+        /// PeerLeft). Never destroys the local player. Scans all per-peer maps, not only _remoteProxies,
+        /// so peers whose proxy never spawned or was already destroyed by LocationExit do not leak.
         /// </summary>
         private void PruneRemoteProxiesMissingFromRoster()
         {
-            if (_remoteProxies == null || _remoteProxies.Count == 0)
+            if ((_remoteProxies == null || _remoteProxies.Count == 0)
+                && _remotePlayers.Count == 0
+                && _session.RemoteOutsideLocation.Count == 0)
                 return;
 
-            var alive = new HashSet<int>();
-            alive.Add(_localPlayerId);
+            _rosterAliveScratch.Clear();
+            _rosterAliveScratch.Add(_localPlayerId);
             for (int i = 0; i < _peerRoster.Count; i++)
             {
                 int pid = _peerRoster[i].PlayerId;
-                if (pid > 0) alive.Add(pid);
+                if (pid > 0) _rosterAliveScratch.Add(pid);
             }
             // Host: transport slots are authoritative between roster ticks.
             if (_role == NetworkRole.Host)
             {
                 foreach (int id in EnumeratePeerIds())
-                    alive.Add(id);
+                    _rosterAliveScratch.Add(id);
             }
 
-            List<int> gone = null;
-            foreach (int id in _remoteProxies.Keys)
+            _rosterGoneScratch.Clear();
+            if (_remoteProxies != null)
             {
-                if (alive.Contains(id)) continue;
-                if (gone == null) gone = new List<int>();
-                gone.Add(id);
+                foreach (int id in _remoteProxies.Keys)
+                {
+                    if (!_rosterAliveScratch.Contains(id))
+                        _rosterGoneScratch.Add(id);
+                }
             }
-            if (gone == null) return;
-
-            for (int i = 0; i < gone.Count; i++)
+            foreach (int id in _remotePlayers.Keys)
             {
-                int id = gone[i];
-                DeathStateTracker.OnRemotePeerGone(id);
-                // Belt: clear stuck drag claims if host STOP was lost (host already
-                // broadcast on disconnect; clients must still drop local claim maps).
-                PlayerInteractHandlers?.ReleaseDragClaimsForDisconnectedPlayer(
-                    id, broadcastStop: false);
-                // Host already broadcast DialogNpcLock release; clients still drop
-                // local lease maps so talk is not blocked until 90s expiry.
-                Sync.NpcDialogueLock.ReleaseAllForPlayer(id);
-                WorldProxyLifecycleHandlers.DestroyRemoteProxy(id);
-                _session.RemoteOutsideLocation.Remove(id);
-                _remotePlayers.Remove(id);
-                PlayerPositionManager.RemovePlayer(id);
-                DestroyRemoteFlareLight(id);
-                DestroyRemoteItemLight(id);
-                PlayerFXHandlers?.ClearPendingAnimLibrary(id);
-                Sync.DreamForestSpiritAggro.ClearIfOwner(id);
+                if (!_rosterAliveScratch.Contains(id) && !_rosterGoneScratch.Contains(id))
+                    _rosterGoneScratch.Add(id);
+            }
+            foreach (int id in _session.RemoteOutsideLocation.Keys)
+            {
+                if (!_rosterAliveScratch.Contains(id) && !_rosterGoneScratch.Contains(id))
+                    _rosterGoneScratch.Add(id);
+            }
+            if (_rosterGoneScratch.Count == 0) return;
+
+            for (int i = 0; i < _rosterGoneScratch.Count; i++)
+            {
+                int id = _rosterGoneScratch[i];
+                CleanupDepartedClientPeer(id);
                 ModLog.Event(LogCat.Network,
-                    "PeerRoster prune destroyed proxy p" + id);
+                    "PeerRoster prune cleaned up departed p" + id);
             }
+            _rosterGoneScratch.Clear();
         }
 
         private static string GetCachedPrimaryLanIPv4()

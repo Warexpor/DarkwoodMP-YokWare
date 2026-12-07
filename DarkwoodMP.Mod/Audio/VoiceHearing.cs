@@ -6,31 +6,22 @@ using UnityEngine;
 namespace DWMPHorde.Audio
 {
     /// <summary>
-    /// Host: creatures hear players talk. Twice a second, each player who spoke louder than a
-    /// murmur in that half second makes a sound where they stand, through vanilla's own
-    /// <c>Character.alertInArea</c> (the call a footstep, a door or a shot makes): normal speech
-    /// carries about as far as a walking step, a shout farther than running. Whispering stays
-    /// unheard. The loudness is what the talker's own client measured
-    /// (<see cref="VoiceDataMessage.Level"/>), so the host needs no Steam for it.
-    /// Radio talk also plays out loud from every other player's live walkie (PlayerState
-    /// <c>WalkieState</c>), a small sound where that player stands, whispers included; a radio
-    /// howling with feedback is heard much farther.
-    /// Config <c>[Voice] VoiceAlertsEnemies</c> (host's setting) plus
-    /// <c>[Voice] WalkieAlertsEnemies</c> for the radio speaker.
+    /// Host: creatures hear players talk. Twice a second, each player who spoke (above speech
+    /// presence threshold) makes a sound where they stand through vanilla's
+    /// <c>Character.alertInArea</c>. The alert radius comes from the player's explicit projection
+    /// level (Whisper = unheard, Normal = 170, Shout = 520) rather than microphone hardware gain.
+    /// Live walkie-talkies receiving a transmission also emit a small sound where their carrier
+    /// stands (<c>WalkieAlertsEnemies</c>).
     /// </summary>
     internal static class VoiceHearing
     {
         private const float WindowSec = 0.5f;
-        /// <summary>Below this loudness (0..1) talk is a whisper nothing hears.</summary>
-        private const float Murmur = VoiceCodec.NormalMinLevel;
-        private const float NearRange = 80f;
-        private const float ShoutRange = 450f;
-        /// <summary>A walkie playing a transmission: anything above silence, heard this far around it.</summary>
-        private const float RadioSilence = 0.15f;
+        /// <summary>A walkie playing a transmission alerts creatures around the receiver.</summary>
+        private const float RadioSilence = 0.08f;
         private const float RadioRange = 160f;
         private const float RadioPocketRange = 100f;
 
-        private static readonly Dictionary<int, float> _peak = new Dictionary<int, float>(); // reset-in: Reset
+        private static readonly Dictionary<int, float> _peakRange = new Dictionary<int, float>(); // reset-in: Reset
         /// <summary>Who talked on the radio this half second (their own radio does not play it).</summary>
         private static readonly HashSet<int> _radioTalkers = new HashSet<int>(); // reset-in: Reset
         private static readonly List<int> _ids = new List<int>(); // process-scoped: scratch
@@ -38,29 +29,34 @@ namespace DWMPHorde.Audio
 
         internal static void Reset()
         {
-            _peak.Clear();
+            _peakRange.Clear();
             _radioTalkers.Clear();
             _nextWindow = 0f;
         }
 
         internal static void Forget(int playerId)
         {
-            _peak.Remove(playerId);
+            _peakRange.Remove(playerId);
             _radioTalkers.Remove(playerId);
         }
 
-        /// <summary>A packet of <paramref name="playerId"/>'s voice at loudness <paramref name="level"/> (0..1).</summary>
-        internal static void Heard(int playerId, float level, bool walkie)
+        /// <summary>
+        /// Records one packet of <paramref name="playerId"/>'s voice in <paramref name="projection"/>
+        /// with speech activity <paramref name="activity"/> (0..1).
+        /// </summary>
+        internal static void Heard(int playerId, VoiceProjection projection, float activity, bool walkie)
         {
             var net = ModRuntime.Network;
             if (net == null || net.Role != NetworkRole.Host || playerId <= 0 || !Enabled)
                 return;
-            if (walkie && level >= RadioSilence && WalkieEnabled)
+            if (walkie && activity >= RadioSilence && WalkieEnabled)
                 _radioTalkers.Add(playerId);
-            if (level < Murmur)
+
+            float range = VoiceCodec.EnemyAlertRangeFor(projection, activity);
+            if (range <= 0f)
                 return;
-            if (!_peak.TryGetValue(playerId, out float peak) || level > peak)
-                _peak[playerId] = level;
+            if (!_peakRange.TryGetValue(playerId, out float peak) || range > peak)
+                _peakRange[playerId] = range;
         }
 
         private static bool Enabled => ModConfig.VoiceAlertsEnemies == null || ModConfig.VoiceAlertsEnemies.Value;
@@ -71,18 +67,18 @@ namespace DWMPHorde.Audio
         {
             if (net == null || net.Role != NetworkRole.Host)
             {
-                _peak.Clear();
+                _peakRange.Clear();
                 _radioTalkers.Clear();
                 return;
             }
             if (Time.unscaledTime < _nextWindow)
                 return;
             _nextWindow = Time.unscaledTime + WindowSec;
-            if (_peak.Count == 0 && _radioTalkers.Count == 0)
+            if (_peakRange.Count == 0 && _radioTalkers.Count == 0)
                 return;
             if (!Enabled || Core.loadingGame || Core.mainMenu)
             {
-                _peak.Clear();
+                _peakRange.Clear();
                 _radioTalkers.Clear();
                 return;
             }
@@ -95,61 +91,51 @@ namespace DWMPHorde.Audio
             }
 
             _ids.Clear();
-            _ids.AddRange(_peak.Keys);
+            _ids.AddRange(_peakRange.Keys);
             foreach (int id in _ids)
             {
-                float level = _peak[id];
-                if (TryPosition(net, id, out Vector3 pos))
-                {
-                    float range = VoiceCodec.EnemyAlertRangeFor(level, NearRange, ShoutRange);
-                    if (range > 0f)
-                        Character.alertInArea(pos, range, dangerousSound: false, 1f);
-                }
+                float range = _peakRange[id];
+                if (range > 0f && TryPosition(net, id, out Vector3 pos))
+                    Character.alertInArea(pos, range, dangerousSound: false, 1f);
             }
-            _peak.Clear();
+            _peakRange.Clear();
         }
 
-        /// <summary>
-        /// Every live walkie but the talker's own plays the transmission out loud where its
-        /// carrier stands (voice near, static far): louder in hand than in a pocket, and not
-        /// at all where no signal passes (a dream on one side) or the radio is off or flat.
-        /// </summary>
         private static void AlertRadios(LanNetworkManager net)
         {
-            bool onlyTalker(int id) => _radioTalkers.Count == 1 && _radioTalkers.Contains(id);
-            int talker = 0;
-            foreach (int t in _radioTalkers)
-            {
-                if (TryPosition(net, t, out _))
-                {
-                    talker = t;
-                    break;
-                }
-            }
-            if (talker == 0)
-            {
-                _radioTalkers.Clear();
+            if (_radioTalkers.Count == 0)
                 return;
-            }
 
-            AlertRadio(net, net.LocalPlayerId, VoiceChatService.LocalWalkieState, talker, onlyTalker(net.LocalPlayerId));
+            AlertRadio(net, net.LocalPlayerId, VoiceChatService.LocalWalkieState);
             foreach (KeyValuePair<int, RemotePlayerState> kv in net.RemotePlayers)
             {
                 if (kv.Value != null)
-                    AlertRadio(net, kv.Key, kv.Value.WalkieState, talker, onlyTalker(kv.Key));
+                    AlertRadio(net, kv.Key, kv.Value.WalkieState);
             }
             _radioTalkers.Clear();
         }
 
-        private static void AlertRadio(LanNetworkManager net, int id, byte state, int talker, bool isTalker)
+        private static void AlertRadio(LanNetworkManager net, int id, byte state)
         {
-            if (isTalker || !WalkieStates.Live(state) || !VoiceChatService.RadioLinked(talker, id) || !TryPosition(net, id, out Vector3 pos))
+            if (!WalkieStates.Live(state) || !TryPosition(net, id, out Vector3 pos))
+                return;
+            bool linked = false;
+            foreach (int t in _radioTalkers)
+            {
+                if (t == id)
+                    continue;
+                if (TryPosition(net, t, out _) && VoiceChatService.RadioLinked(t, id))
+                {
+                    linked = true;
+                    break;
+                }
+            }
+            if (!linked)
                 return;
             float range = WalkieStates.InHand(state) ? RadioRange : RadioPocketRange;
             Character.alertInArea(pos, range, dangerousSound: false, 1f);
         }
 
-        /// <summary>Where a living player stands: the host's own body, or a client's stand-in.</summary>
         private static bool TryPosition(LanNetworkManager net, int id, out Vector3 pos)
         {
             pos = Vector3.zero;

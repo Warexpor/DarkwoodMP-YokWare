@@ -67,6 +67,14 @@ namespace DWMPHorde.Audio
         public static void Reset()
         {
             EnableTaps(false);
+            // Drop stale scene AudioSource instance IDs while keeping live persistent taps tracked.
+            _seen.Clear();
+            for (int i = 0; i < _tapList.Count; i++)
+            {
+                Tap t = _tapList[i];
+                if (t != null && t.gameObject != null)
+                    _seen.Add(t.gameObject.GetInstanceID());
+            }
             _active = false;
             _nextSweep = 0f;
         }

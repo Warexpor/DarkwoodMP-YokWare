@@ -32,6 +32,25 @@ namespace DWMPHorde.Patches
         private static readonly AccessTools.FieldRef<Sniffer, float> TimeStartedSniffing =
             AccessTools.FieldRefAccess<Sniffer, float>("timeStartedSniffing");
 
+        private static readonly List<Sniffer> _deadSniffersScratch = new List<Sniffer>(16); // process-scoped: scratch for dead sniffer pruning
+
+        private static void PruneDeadSniffers()
+        {
+            _deadSniffersScratch.Clear();
+            foreach (Sniffer s in _sniffTargetPlayerId.Keys)
+            {
+                if (s == null)
+                    _deadSniffersScratch.Add(s);
+            }
+            for (int i = 0; i < _deadSniffersScratch.Count; i++)
+            {
+                Sniffer dead = _deadSniffersScratch[i];
+                _sniffTargetPlayerId.Remove(dead);
+                _sniffTargetRadius.Remove(dead);
+            }
+            _deadSniffersScratch.Clear();
+        }
+
         public static void Reset()
         {
             _sniffTargetPlayerId.Clear();
@@ -109,6 +128,8 @@ namespace DWMPHorde.Patches
                 if (!PlayerTargetArbiter.PickSmelled(charComponent, radius, out int sniffedId))
                     return false;
 
+                if (_sniffTargetPlayerId.Count >= 32)
+                    PruneDeadSniffers();
                 _sniffTargetPlayerId[__instance] = sniffedId; // -1 = host
                 _sniffTargetRadius[__instance] = radius;
 

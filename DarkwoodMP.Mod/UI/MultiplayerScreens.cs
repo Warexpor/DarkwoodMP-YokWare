@@ -42,12 +42,13 @@ namespace DWMPHorde
             _root = new VmScreen("Multiplayer") { Build = BuildRoot, Signature = RootSignature, Tick = TickStatus };
             _host = new VmScreen("MultiplayerHost") { Build = BuildHost, Parent = _root, Tick = TickStatus };
             _join = new VmScreen("MultiplayerJoin") { Build = BuildJoin, Signature = JoinSignature, Parent = _root, Tick = TickStatus };
-            _friends = new VmScreen("MultiplayerSteamFriends") { Build = BuildFriends, Signature = JoinSignature, Parent = _join, Tick = TickStatus };
-            _settings = new VmScreen("MultiplayerSettings") { Build = BuildSettings, Signature = SettingsSignature, Parent = _root };
+            _friends = new VmScreen("MultiplayerSteamFriends") { Build = BuildFriends, Signature = JoinSignature, Parent = _join, Tick = TickFriends };
+            _settings = new VmScreen("MultiplayerSettings") { Build = BuildSettings, Parent = _root };
             _hostSettings = new VmScreen("MultiplayerHostSettings") { Build = BuildHostSettings, Signature = HostSettingsSignature, Parent = _root };
             _settingsPage = new VmSettingsPage(_settings, SettingsEntries);
             _hostSettingsPage = new VmSettingsPage(_hostSettings, HostSettingsEntries);
             EnsureVoice();
+            EnsureExtra();
             _picker = new VmScreen("MultiplayerWorldCopy") { Build = BuildPicker, Parent = _join, Tick = TickStatus, OnBack = PickerBack };
             _nightmare = new VmScreen("MultiplayerNightmare") { Build = BuildNightmare };
         }
@@ -237,7 +238,14 @@ namespace DWMPHorde
                 }
                 return _hostLine;
             }
-            return MainMenuMultiplayerInject.JoinStatusLine();
+            string joinLine = MainMenuMultiplayerInject.JoinStatusLine();
+            if (joinLine == "Connected" && net.Role == NetworkRole.Client)
+            {
+                int ping = net.GetHostPingMs();
+                if (ping >= 0)
+                    return "Connected (" + ping + " ms)";
+            }
+            return joinLine;
         }
 
         // ------------------------------------------------------------------
@@ -277,7 +285,14 @@ namespace DWMPHorde
                 {
                     items.Add(Entry("Choose a profile", ChooseHostProfile));
                     if (net != null && net.IsSteamSession)
+                    {
                         items.Add(Entry("Invite friends", InviteFriends));
+                        items.Add(Entry("Copy lobby id", CopyLobbyId));
+                    }
+                    else if (net != null)
+                    {
+                        items.Add(Entry("Copy address", CopyLanAddress));
+                    }
                 }
                 else
                 {
@@ -293,9 +308,18 @@ namespace DWMPHorde
                 if (role == NetworkRole.Offline)
                     items.Add(Entry("Host this game", () => Vm.Open(_host)));
                 if (role == NetworkRole.Host && net != null && net.IsSteamSession)
+                {
                     items.Add(Entry("Invite friends", InviteFriends));
+                    items.Add(Entry("Copy lobby id", CopyLobbyId));
+                }
+                else if (role == NetworkRole.Host && net != null)
+                {
+                    items.Add(Entry("Copy address", CopyLanAddress));
+                }
                 if (role == NetworkRole.Host)
                     items.Add(Entry("Send the world again", ResendWorld));
+                if (role != NetworkRole.Offline)
+                    items.Add(Entry("Party", () => { _partyPage = 0; Vm.Open(_party); }));
                 if (role == NetworkRole.Client && CanRestoreSelf(out _))
                     items.Add(Entry("Restore my character", ConfirmRestoreSelf));
                 if (ModConfig.StuckRecoveryButton != null && ModConfig.StuckRecoveryButton.Value && Sync.StuckRecovery.CanUse())
@@ -308,27 +332,31 @@ namespace DWMPHorde
             if (role != NetworkRole.Offline)
                 items.Add(Entry("Disconnect", ConfirmDisconnect));
 
+            float step = items.Count >= 7 ? 38f : items.Count >= 6 ? 44f : Vm.ItemStep;
             for (int i = 0; i < items.Count; i++)
-                b.Item(items[i].Key, Vm.ItemTopZ - Vm.ItemStep * i, items[i].Value);
+                b.Item(items[i].Key, Vm.ItemTopZ - step * i, items[i].Value);
             b.Back();
             // A LAN host has nothing to hand out but this: the address the others type in.
             if (role == NetworkRole.Host && net != null && !net.IsSteamSession)
-                b.Label(Loc.T("Your address") + ": " + LanAddressText(), 0f, -215f, TextAnchor.MiddleCenter, Vm.Grey, 560);
-            b.Label(PluginInfo.Name + " " + PluginInfo.Version, 0f, -250f, TextAnchor.MiddleCenter, Vm.Dim);
+                b.Label(Loc.T("Your address") + ": " + LanAddressText(), 0f, -215f, TextAnchor.MiddleCenter, Vm.Grey, 760);
+            b.Label(PluginInfo.Name + " " + PluginInfo.Version, 0f, -265f, TextAnchor.MiddleCenter, Vm.Dim);
         }
 
         private static string _lanAddress; // process-scoped: menu text, refreshed every few seconds
+        private static string _lanCopyAddress; // process-scoped: clipboard text paired with _lanAddress
         private static float _lanAddressAt = -100f; // process-scoped: menu text timer
+        private static int _lanAddressPort = -1; // process-scoped: host port _lanAddress was built for
 
-        /// <summary>This computer's local network addresses and the host port ("192.168.1.5:7788").</summary>
-        private static string LanAddressText()
+        private static void RefreshLanAddressCache()
         {
-            if (ModConfig.TryGetHostAddress(out System.Net.IPAddress typed))
-                return typed + ":" + ModConfig.GetConnectPort();
-            if (_lanAddress != null && Time.realtimeSinceStartup - _lanAddressAt < 5f)
-                return _lanAddress;
+            int port = ModConfig.GetHostPort();
+            if (_lanAddress != null && _lanAddressPort == port && Time.realtimeSinceStartup - _lanAddressAt < 5f)
+                return;
             _lanAddressAt = Time.realtimeSinceStartup;
-            var found = new List<string>(2);
+            _lanAddressPort = port;
+            var display = new List<string>(4);
+            var rawIps = new List<string>(4);
+            var seen = new HashSet<string>(StringComparer.Ordinal);
             try
             {
                 foreach (var nic in System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces())
@@ -343,10 +371,13 @@ namespace DWMPHorde
                             continue;
                         string text = ip.ToString();
                         // 169.254.x.x: a card with no network behind it.
-                        if (text.StartsWith("169.254.", StringComparison.Ordinal) || found.Contains(text))
+                        if (text.StartsWith("169.254.", StringComparison.Ordinal) || !seen.Add(text))
                             continue;
-                        if (found.Count < 2)
-                            found.Add(text);
+                        string nicName = (nic.Name ?? "").Trim();
+                        display.Add(string.IsNullOrEmpty(nicName)
+                            ? text + ":" + port
+                            : nicName + ": " + text + ":" + port);
+                        rawIps.Add(text + ":" + port);
                     }
                 }
             }
@@ -354,9 +385,65 @@ namespace DWMPHorde
             {
                 ModLog.Warn(LogCat.Session, "LAN address lookup failed: " + ex.Message);
             }
-            int port = ModConfig.GetConnectPort();
-            _lanAddress = found.Count == 0 ? "?:" + port : string.Join(" / ", found.ToArray()) + ":" + port;
+            if (display.Count == 0)
+            {
+                _lanAddress = "?:" + port;
+                _lanCopyAddress = "";
+            }
+            else
+            {
+                _lanAddress = string.Join(" / ", display.ToArray());
+                _lanCopyAddress = rawIps.Count == 1 ? rawIps[0] : _lanAddress;
+            }
+        }
+
+        /// <summary>This computer's local network addresses and the host port.</summary>
+        private static string LanAddressText()
+        {
+            if (ModConfig.TryGetHostAddress(out System.Net.IPAddress typed))
+                return typed + ":" + ModConfig.GetHostPort();
+            RefreshLanAddressCache();
             return _lanAddress;
+        }
+
+        private static string LanCopyAddressText()
+        {
+            if (ModConfig.TryGetHostAddress(out System.Net.IPAddress typed))
+                return typed + ":" + ModConfig.GetHostPort();
+            RefreshLanAddressCache();
+            return _lanCopyAddress;
+        }
+
+        private static void CopyToClipboard(string text)
+        {
+            if (string.IsNullOrEmpty(text))
+                return;
+            try { GUIUtility.systemCopyBuffer = text; }
+            catch (Exception ex) { ModLog.Swallowed(ex); }
+        }
+
+        private static void CopyLanAddress()
+        {
+            string addr = LanCopyAddressText();
+            if (string.IsNullOrEmpty(addr))
+            {
+                MainMenuMultiplayerInject.Flash("No local network address found");
+                return;
+            }
+            CopyToClipboard(addr);
+            MainMenuMultiplayerInject.Flash("Address copied");
+        }
+
+        private static void CopyLobbyId()
+        {
+            var net = Net;
+            if (net == null || !net.IsSteamSession || string.IsNullOrEmpty(net.SteamLobbyIdText))
+            {
+                MainMenuMultiplayerInject.Flash("Steam lobby is not ready yet");
+                return;
+            }
+            CopyToClipboard(net.SteamLobbyIdText);
+            MainMenuMultiplayerInject.Flash("Lobby id copied");
         }
 
         private static KeyValuePair<string, Action> Entry(string english, Action a) => new KeyValuePair<string, Action>(english, a);
@@ -374,7 +461,7 @@ namespace DWMPHorde
             var net = Net;
             if (net == null || !net.IsSteamSession || string.IsNullOrEmpty(net.SteamLobbyIdText))
                 return;
-            Networking.Steam.SteamBackend.CopyToClipboard(net.SteamLobbyIdText);
+            CopyToClipboard(net.SteamLobbyIdText);
             net.InviteSteamFriends();
             MainMenuMultiplayerInject.Flash(Networking.Steam.SteamBackend.OverlayEnabled()
                 ? "Lobby id copied — invite friends in the Steam overlay"
@@ -427,7 +514,7 @@ namespace DWMPHorde
         {
             ModLog.Event(LogCat.UI, "Host screen built (title=" + GameScreen.AtTitle + ")");
             b.Header("Host");
-            StatusLabel(b);
+            StatusLabel(b, -145f);
             bool steam = Networking.Steam.SteamBackend.IsSteamReady(out _);
             b.Label(Loc.T(GameScreen.AtTitle
                     ? "Choose a profile next. Other players join once you are in the game."
@@ -439,9 +526,10 @@ namespace DWMPHorde
             // found from its network cards; a VPN or forwarded address has to be typed.
             b.TextField("Address", Vm.ItemTopZ - Vm.ItemStep * 2 - 45f, () => ModConfig.HostAddress?.Value ?? "", SetHostAddress, 15,
                 accept: c => char.IsDigit(c) || c == '.');
-            b.TextField("Port", Vm.ItemTopZ - Vm.ItemStep * 2 - 85f, () => ModConfig.GetConnectPort().ToString(), SetPort, 5, accept: char.IsDigit);
-            b.Label(Loc.T("Your address") + ": " + LanAddressText(), 0f, Vm.ItemTopZ - Vm.ItemStep * 2 - 125f, TextAnchor.MiddleCenter, Vm.Grey, 560);
+            b.TextField("Port", Vm.ItemTopZ - Vm.ItemStep * 2 - 85f, () => ModConfig.GetHostPort().ToString(), SetHostPort, 5, accept: char.IsDigit);
+            b.Item("Copy address", Vm.ItemTopZ - Vm.ItemStep * 2 - 135f, CopyLanAddress);
             b.Back();
+            b.Label(Loc.T("Your address") + ": " + LanAddressText(), 0f, -218f, TextAnchor.MiddleCenter, Vm.Grey, 760);
         }
 
         private static void SetHostAddress(string v)
@@ -490,9 +578,9 @@ namespace DWMPHorde
                 // Options-style rows; the Options menu sits 100 units above the centre.
                 b.TextField("Address", 100f + 60f, () => ModConfig.ConnectAddress?.Value ?? "",
                     v => { if (ModConfig.ConnectAddress != null) ModConfig.ConnectAddress.Value = v; }, 64);
-                b.TextField("Port", 100f + 20f, () => ModConfig.GetConnectPort().ToString(), SetPort, 5, accept: char.IsDigit);
-                b.TextField("Password", 100f - 20f, () => ModConfig.HostPassword?.Value ?? "",
-                    v => { if (ModConfig.HostPassword != null) ModConfig.HostPassword.Value = v; }, 64, masked: true);
+                b.TextField("Port", 100f + 20f, () => ModConfig.GetConnectPort().ToString(), SetConnectPort, 5, accept: char.IsDigit);
+                b.TextField("Password", 100f - 20f, () => ModConfig.JoinPassword?.Value ?? "",
+                    v => { if (ModConfig.JoinPassword != null) ModConfig.JoinPassword.Value = v; }, 64, masked: true);
                 b.Item("Connect", 100f - 70f, MainMenuMultiplayerInject.JoinLan);
 
                 bool steam = Networking.Steam.SteamBackend.IsSteamReady(out _);
@@ -526,16 +614,30 @@ namespace DWMPHorde
         // Join > Steam friends
         // ------------------------------------------------------------------
 
-        private const int MaxFriendRows = 3;
+        private const int MaxFriendRowsPerPage = 3;
+        private const int MaxFriendLobbiesFetched = 64;
+
+        private static void TickFriends()
+        {
+            TickStatus();
+            if (Role == NetworkRole.Offline && !MainMenuMultiplayerInject.JoinPending
+                && Vm.Current == _friends && VmTextField.Editing == null
+                && Time.realtimeSinceStartup >= _friendsRefreshAt)
+            {
+                _friendsRefreshAt = Time.realtimeSinceStartup + 5f;
+                _friends.Rebuild();
+            }
+        }
 
         /// <summary>
-        /// Friends who are in a lobby of this game right now, each one click to join. Joining used
-        /// to need the host's lobby id typed in, or an invite found in the Steam overlay.
+        /// Friends who are in a lobby of this game right now, each one click to join, with paging
+        /// and 5-second auto-refresh.
         /// </summary>
         private static void BuildFriends(VmBuilder b)
         {
+            _friendsRefreshAt = Time.realtimeSinceStartup + 5f;
             b.Header("Steam friends");
-            StatusLabel(b);
+            StatusLabel(b, -160f);
             if (Role != NetworkRole.Offline || MainMenuMultiplayerInject.JoinPending)
             {
                 // The join is under way: its progress and buttons are the Join screen's.
@@ -545,30 +647,53 @@ namespace DWMPHorde
             }
 
             List<Networking.Steam.SteamBackend.SteamFriendLobby> lobbies =
-                Networking.Steam.SteamBackend.FindFriendLobbies(MaxFriendRows);
-            float z = Vm.ItemTopZ;
+                Networking.Steam.SteamBackend.FindFriendLobbies(MaxFriendLobbiesFetched);
+            float z = Vm.ItemTopZ + 12f;
+            const float step = 36f;
             if (lobbies.Count == 0)
             {
                 b.Label(Loc.T("No friend is hosting right now. Ask the host for an invite, or type in the lobby id."),
                     0f, z, TextAnchor.MiddleCenter, Vm.Grey, 560);
-                z -= Vm.ItemStep;
+                z -= step;
             }
-            for (int i = 0; i < lobbies.Count; i++)
+            else
             {
-                ulong id = lobbies[i].LobbyId;
-                b.Item(lobbies[i].Name, z, () => JoinFriendLobby(id));
-                z -= Vm.ItemStep;
+                int totalPages = (lobbies.Count + MaxFriendRowsPerPage - 1) / MaxFriendRowsPerPage;
+                _friendsPage = Mathf.Clamp(_friendsPage, 0, Math.Max(0, totalPages - 1));
+                int start = _friendsPage * MaxFriendRowsPerPage;
+                int end = Math.Min(lobbies.Count, start + MaxFriendRowsPerPage);
+                for (int i = start; i < end; i++)
+                {
+                    var f = lobbies[i];
+                    ulong id = f.LobbyId;
+                    string label = f.Name;
+                    if (f.Members > 0 && f.MaxMembers > 0)
+                        label += " (" + f.Members + "/" + f.MaxMembers + ")";
+                    if (!string.IsNullOrEmpty(f.Version) && !string.Equals(f.Version, PluginInfo.Version, StringComparison.Ordinal))
+                        label += " [" + f.Version + "]";
+                    b.Item(label, z, () => JoinFriendLobby(id));
+                    z -= step;
+                }
+                if (totalPages > 1)
+                {
+                    b.Item(Loc.T("Next page") + " (" + (_friendsPage + 1) + "/" + totalPages + ")", z, () =>
+                    {
+                        _friendsPage = (_friendsPage + 1) % totalPages;
+                        _friends.Rebuild();
+                    });
+                    z -= step;
+                }
             }
             // Steam's own friends list: "Join Game" on a friend there, or an invite in the chat,
             // lands in the same join as a row above.
             b.Item("Open Steam friends list", z, OpenSteamFriends);
-            z -= Vm.ItemStep;
+            z -= step;
             b.Item("Refresh", z, () => Vm.Current?.Rebuild());
 
-            b.TextField("Steam lobby", -100f, () => ModConfig.SteamLobbyId?.Value ?? "",
+            b.TextField("Steam lobby", -72f, () => ModConfig.SteamLobbyId?.Value ?? "",
                 v => { if (ModConfig.SteamLobbyId != null) ModConfig.SteamLobbyId.Value = v; }, 24, accept: char.IsDigit,
                 enabled: true);
-            b.Item("Join the lobby", -140f, JoinTypedLobby);
+            b.Item("Join the lobby", -114f, JoinTypedLobby);
             b.Back();
         }
 
@@ -593,7 +718,7 @@ namespace DWMPHorde
                 Vm.Open(_join);
         }
 
-        private static void SetPort(string v)
+        private static void SetConnectPort(string v)
         {
             if (ModConfig.ConnectPort == null)
                 return;
@@ -601,11 +726,29 @@ namespace DWMPHorde
                 ModConfig.ConnectPort.Value = Mathf.Clamp(p, ModConfig.MinPort, ModConfig.MaxPort);
         }
 
+        private static void SetHostPort(string v)
+        {
+            if (ModConfig.HostPort == null)
+                return;
+            if (int.TryParse(v, out int p))
+                ModConfig.HostPort.Value = Mathf.Clamp(p, ModConfig.MinPort, ModConfig.MaxPort);
+            _lanAddress = null;
+            Vm.Current?.Rebuild();
+        }
+
         // ------------------------------------------------------------------
         // Settings
         // ------------------------------------------------------------------
 
-        private static string SettingsSignature() => VoiceIndex().ToString();
+        private const float SettingsTabsZ = 178f + 115f;
+
+        private static void BuildSettingsTabs(VmBuilder b, int activeTab, VmSettingsPage page)
+        {
+            b.Tabs(SettingsTabsZ, activeTab,
+                ("General", () => page.LeaveTo(_settings)),
+                ("Voice", () => page.LeaveTo(_voice)),
+                ("Text chat", () => page.LeaveTo(_chatSettings)));
+        }
 
         private static string HostSettingsSignature() => Role.ToString();
 
@@ -616,17 +759,17 @@ namespace DWMPHorde
         private static readonly string[] LobbyChoices = { "Friends only", "Public", "Invite only" };
         private static readonly string[] LobbyValues = { "friends", "public", "private" };
         private static readonly string[] LootChoices = { "Off", "Grows with the party" };
-    private static readonly string[] BenchChoices = { "1", "2", "3" };
-    private static readonly int[] BenchValues = { 1, 2, 3 };
-    private static readonly string[] PingDistanceChoices = { "650", "1300", "2600" };
-    private static readonly float[] PingDistanceValues = { 650f, 1300f, 2600f };
+        private static readonly string[] BenchChoices = { "1", "2", "3" };
+        private static readonly int[] BenchValues = { 1, 2, 3 };
+        private static readonly string[] PingDistanceChoices = { "650", "1300", "2600" };
+        private static readonly float[] PingDistanceValues = { 650f, 1300f, 2600f };
         private static readonly string[] NightMonsterChoices = { "x1", "x1.5", "x2", "x3", "x4", "x5", "x7", "x10" };
         private static readonly float[] NightMonsterValues = { 1f, 1.5f, 2f, 3f, 4f, 5f, 7f, 10f };
 
-        /// <summary>This player's own settings; voice has a screen of its own.</summary>
+        /// <summary>This player's own settings; General / Voice / Text chat share a vanilla Options-style tab bar.</summary>
         private static void BuildSettings(VmBuilder b)
         {
-            b.Header("Settings", 178f + 100f);
+            BuildSettingsTabs(b, 0, _settingsPage);
             float z = 100f + 80f;
             const float step = Vm.RowStep;
 
@@ -639,13 +782,6 @@ namespace DWMPHorde
             z -= step;
             b.Choice("Players' health", z, YesNo, () => ModConfig.ShowPlayerHealth == null || ModConfig.ShowPlayerHealth.Value ? 1 : 0,
                 i => { if (ModConfig.ShowPlayerHealth != null) ModConfig.ShowPlayerHealth.Value = i == 1; });
-            z -= step;
-            b.Choice("Text chat", z, YesNo, () => ModConfig.ChatEnabled != null && ModConfig.ChatEnabled.Value ? 1 : 0,
-                i => { if (ModConfig.ChatEnabled != null) ModConfig.ChatEnabled.Value = i == 1; });
-            z -= step;
-            // Its own screen: mode, key, microphone, levels and each player's volume.
-            b.Name("Voice chat", z);
-            b.Value(Loc.T(VoiceChoices[VoiceIndex()]) + " ...", z, () => Vm.Open(_voice));
             z -= step;
             b.Slider("Other players' steps", z, () => ModConfig.PeerMovementVolume?.Value ?? 0.85f,
                 t => { if (ModConfig.PeerMovementVolume != null) ModConfig.PeerMovementVolume.Value = Mathf.Round(t * 20f) / 20f; });
@@ -684,7 +820,6 @@ namespace DWMPHorde
             yield return Setting(ModConfig.PlayerName, ask: true);
             yield return Setting(ModConfig.ShowPlayerNames);
             yield return Setting(ModConfig.ShowPlayerHealth);
-            yield return Setting(ModConfig.ChatEnabled);
             yield return Setting(ModConfig.WalkieWorkbenchLevel);
             yield return Setting(ModConfig.PeerMovementVolume);
             yield return Setting(ModConfig.StuckRecoveryButton);
@@ -711,7 +846,7 @@ namespace DWMPHorde
             yield return Setting(ModConfig.MapPingNearDistance, ask: !offline);
             yield return Setting(ModConfig.MaxPlayers, offline);
             yield return Setting(ModConfig.SteamLobbyType, offline);
-            yield return Setting(ModConfig.ConnectPort, offline);
+            yield return Setting(ModConfig.HostPort, offline);
             yield return Setting(ModConfig.HostPassword, offline);
         }
 
@@ -722,8 +857,8 @@ namespace DWMPHorde
         private static void BuildHostSettings(VmBuilder b)
         {
             b.Header("Host settings", 178f + 100f);
-            float z = 196f;
-            const float step = 29f;
+            float z = 204f;
+            const float step = 27f;
             bool offline = Role == NetworkRole.Offline;
 
             b.Choice("Friendly fire", z, YesNo, () => ModConfig.FriendlyFireEnabled == null || ModConfig.FriendlyFireEnabled.Value ? 1 : 0,
@@ -763,12 +898,15 @@ namespace DWMPHorde
                 i => { if (ModConfig.SteamLobbyType != null) ModConfig.SteamLobbyType.Value = LobbyValues[i]; },
                 enabled: offline);
             z -= step;
-            b.TextField("Port", z, () => ModConfig.GetConnectPort().ToString(), SetPort, 5, accept: char.IsDigit,
+            b.TextField("Port", z, () => ModConfig.GetHostPort().ToString(), SetHostPort, 5, accept: char.IsDigit,
                 enabled: offline);
             z -= step;
             b.TextField("Password", z, () => ModConfig.HostPassword?.Value ?? "",
                 v => { if (ModConfig.HostPassword != null) ModConfig.HostPassword.Value = v; }, 64, masked: true,
                 enabled: offline);
+            z -= step;
+            b.Name("More host rules", z);
+            b.Value(Loc.T("Open") + " ...", z, () => Vm.Open(_hostSettingsMore));
             b.Return();
             _hostSettingsPage.Buttons(b);
         }
@@ -784,7 +922,8 @@ namespace DWMPHorde
             return 1;
         }
 
-        private static readonly string[] PlayerChoices = { "2", "3", "4", "5", "6", "7", "8" };
+        private static readonly string[] PlayerChoices =
+            { "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16" };
 
         private static int VoiceIndex()
         {

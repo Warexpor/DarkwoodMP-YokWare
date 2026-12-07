@@ -68,10 +68,11 @@ namespace DWMPHorde.Networking
 
             if (_net.Role == NetworkRole.Client)
             {
-                var psw = System.Diagnostics.Stopwatch.StartNew();
+                long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
                 Sync.WorldPhysicsSyncService.ApplySnapshot(state, fromPeer);
-                psw.Stop();
-                ClientPerfProbe.NotePhysApply(oc, psw.Elapsed.TotalMilliseconds);
+                double elapsedMs = (System.Diagnostics.Stopwatch.GetTimestamp() - t0) * 1000.0
+                    / System.Diagnostics.Stopwatch.Frequency;
+                ClientPerfProbe.NotePhysApply(oc, elapsedMs);
             }
             else
             {
@@ -130,7 +131,7 @@ namespace DWMPHorde.Networking
             int kept = KeepHostResolvedObjects(ref state);
             if (kept == 0)
                 return;
-            _net.SendPhysicsStateStream(state, excludePlayerId: _net.CurrentReceivePlayerId);
+            _net.SendPhysicsStateStream(state, skipLoadingPeers: true, excludePlayerId: _net.CurrentReceivePlayerId);
         }
 
         /// <summary>

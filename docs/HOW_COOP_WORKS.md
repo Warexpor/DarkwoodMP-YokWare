@@ -261,10 +261,11 @@ shared copy.
   Steam lobby also carry the mod version, so the joiner reads which version the host has
   and which they have, and the host gets a chat line that someone was turned away.
 - A GOG copy has no Steam, so a Steam host and a GOG client must use LAN.
-- An optional `HostPassword` gates both transports. On Steam it is checked in the
+- An optional `HostPassword` gates both transports (clients enter it in Join > Password,
+  stored separately as `JoinPassword`). On Steam it is checked in the
   handshake (lobby data is public to anyone who can see the lobby), and a lobby
   member that never proves it is dropped after 20 seconds.
-- Up to `MaxPlayers` players including the host (default 8).
+- Up to 16 players including the host (`MaxPlayers`, default 8).
 
 ### Hosting
 
@@ -1159,18 +1160,27 @@ party events.
   selected), from the health that player's own game reports. A downed or dead player shows
   none. Per player, Multiplayer > Settings "Players' health".
 - **Voice chat** (any install, LAN or Steam; the game's own microphone input, carried as
-  Opus by code inside the mod, no Steam client needed; a lost packet is filled in from the
-  next one). Mic, mic volume, voice volume, radio volume and each
-  player's volume are in Settings > Voice, as sliders in dB (left muted, middle as
-  recorded, right up to +24 dB):
-  - Proximity voice comes from where the talker stands (panned toward them) and
-    carries as far as they spoke loud: a shout to 1300 units, normal speech about three
-    quarters of that, a whisper about a third. Muffled through walls.
-  - Creatures hear it too (host rules, on by default): talk louder than a murmur is a
-    sound at the talker's position, like a step or a door. Whispering is safe. A walkie
-    playing radio talk is heard the same way where its carrier stands
-    (`WalkieAlertsEnemies`, needs `VoiceAlertsEnemies`); switching the walkie off
-    keeps it silent.
+  24 kHz / 20 ms super-wideband Opus by code inside the mod, no Steam client needed; adaptive
+  jitter buffering, in-band FEC, speech-gated vocal leveling, and lock-free playout). Mic,
+  live loopback test ("Test microphone"), voice/radio/mic volumes, controls, audio/HUD, and
+  per-player volumes live in Settings > Voice:
+  - Proximity voice comes from where the talker stands (panned toward them) and travels by
+    their chosen voice projection level (cycled with `Z` on keyboard or `D-pad right` on
+    controller, rebindable in Settings > Voice > Voice controls; shows subtle snappy fade text
+    at the center bottom with no icons or switch sound):
+    - **Whisper:** carries up to 420 units (full to 110), intimate level (`-3.5 dB`), unheard
+      by creatures.
+    - **Normal:** carries up to 1550 units (full to 380), balanced default level.
+    - **Shout:** carries up to 3500 units (full to 700) with a long outdoor tail so it can be
+      heard from far away, while close-range gain is strictly capped (`+1.5 dB` through the
+      look-ahead limiter) so shouting next to a friend never clips or hurts ears.
+    - Multi-wall doorway-friendly muffling: 1 wall softens gently while staying intelligible;
+      2+ walls muffle deeply.
+  - Creatures hear it too (host rules, on by default): when actively speaking (silent PTT
+    holds do not trigger alerts), `Whisper` is silent to creatures, `Normal` alerts out to 170
+    units (around a walking step), and `Shout` alerts out to 520 units. A walkie playing radio
+    talk is heard where its carrier stands (`WalkieAlertsEnemies`, needs `VoiceAlertsEnemies`);
+    switching the walkie off keeps it silent.
   - Walkie-talkie: hold a `walkie_talkie` and hold the radio talk key (right mouse by default, rebindable in Settings > Voice) to transmit. Carrying one
     lets you hear the radio from anywhere: a narrow, slightly distorted band, the caller's
     beep at the start and a squelch tail at the end (played by the listener's radio the

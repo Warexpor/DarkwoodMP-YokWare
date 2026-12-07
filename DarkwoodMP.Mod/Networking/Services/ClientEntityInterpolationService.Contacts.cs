@@ -50,19 +50,35 @@ namespace DWMPHorde.Networking
                 _contactHookInstalled = true;
             }
 
-            var driven = new HashSet<int>();
+            HashSet<int> prevDriven = _drivenBodyIds;
+            int drivenCount = 0;
+            bool drivenChanged = false;
             foreach (KeyValuePair<short, EntityInterpState> kv in _states)
             {
                 Rigidbody rb = kv.Value.CachedRb;
                 if (rb == null)
                     continue;
-                driven.Add(rb.GetInstanceID());
-                if (_modifiableSet.Add(rb.GetInstanceID()))
+                int id = rb.GetInstanceID();
+                drivenCount++;
+                if (!prevDriven.Contains(id))
+                    drivenChanged = true;
+                if (_modifiableSet.Add(id))
                 {
                     foreach (Collider col in rb.GetComponentsInChildren<Collider>(true))
                         if (col != null && !col.isTrigger)
                             col.hasModifiableContacts = true;
                 }
+            }
+            if (drivenChanged || drivenCount != prevDriven.Count)
+            {
+                var driven = new HashSet<int>();
+                foreach (KeyValuePair<short, EntityInterpState> kv in _states)
+                {
+                    Rigidbody rb = kv.Value.CachedRb;
+                    if (rb != null)
+                        driven.Add(rb.GetInstanceID());
+                }
+                _drivenBodyIds = driven;
             }
 
             if (now >= _nextFurnitureRefresh)
@@ -87,7 +103,6 @@ namespace DWMPHorde.Networking
                 }
                 _furnitureBodyIds = furniture;
             }
-            _drivenBodyIds = driven;
         }
 
         /// <summary>Physics thread: drop a driven copy's contacts with a piece of furniture.</summary>

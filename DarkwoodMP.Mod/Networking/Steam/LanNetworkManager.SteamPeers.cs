@@ -205,7 +205,7 @@ namespace DWMPHorde.Networking
                     StableClientKey = lanKey,
                     CampaignId = worldCampaignId,
                     ChapterId = worldChapterId,
-                    ConnectionKey = IsSteamSession ? Config.ModConfig.GetConnectionKey() : string.Empty,
+                    ConnectionKey = IsSteamSession ? ActiveConnectionKey() : string.Empty,
                     WorldGeneratedLocally = alreadyInWorld && (Patches.ClientChapterWorld.GeneratedLocally
                         || Sync.ChapterSessionResume.AwaitingAuthoritativeChapter > 0),
                     Edition = InstalledGame.Edition,
@@ -247,7 +247,7 @@ namespace DWMPHorde.Networking
                 ClientPerfProbe.NotePacketRx(type);
             try
             {
-                ProcessInboundMessage(type, body, deliveryMethod);
+                ProcessInboundMessage(type, body, 0, body.Length, deliveryMethod);
             }
             finally
             {

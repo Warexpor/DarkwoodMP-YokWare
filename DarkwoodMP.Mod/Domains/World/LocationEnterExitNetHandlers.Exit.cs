@@ -52,9 +52,9 @@ namespace DWMPHorde.Networking
                 && _net.PeerRosterCount > 0
                 && !_net.IsPlayerListedInPeerRoster(playerId))
             {
-                _net.WorldProxyLifecycleHandlers.DestroyRemoteProxy(playerId);
+                _net.CleanupDepartedClientPeer(playerId);
                 ModRuntime.LegacyInfo(
-                    $"[LocationSync] player {playerId} left session → destroyed proxy (was loc={leftLoc ?? "-"})");
+                    $"[LocationSync] player {playerId} left session → cleaned up peer (was loc={leftLoc ?? "-"})");
                 return;
             }
 

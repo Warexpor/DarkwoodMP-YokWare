@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using YokWare.VanillaMenu;
 
 namespace DWMPHorde.Sync
 {
@@ -28,9 +29,11 @@ namespace DWMPHorde.Sync
         private string _hintCacheKey;
         private string _hintCacheText;
         private bool _hintCacheRu;
-        private string _draft = "";
+        private readonly TextEditBuffer _editor = new TextEditBuffer();
         private string _draftShownFrom; // the draft _draftShown was made from
+        private int _draftShownCaretPos = -1;
         private bool _draftShownCaret;
+        private bool _draftShownSelectAll;
         private string _draftShown; // draft plus caret, made on change (not per frame)
         private int _openedFrame = -1;
 
@@ -45,7 +48,7 @@ namespace DWMPHorde.Sync
         internal static void BeginEdit(string current)
         {
             EnsureExists();
-            _instance._draft = current ?? "";
+            _instance._editor.Reset(current ?? "");
             _instance._openedFrame = Time.frameCount;
         }
 
@@ -56,55 +59,18 @@ namespace DWMPHorde.Sync
             UiInputLock.Set(LockOwner, Editing);
             if (!Editing || Time.frameCount == _openedFrame)
                 return;
-            if (Input.GetKeyDown(KeyCode.Escape))
-            {
+            TextEditInput.Result r = TextEditInput.Poll(_editor, MapPinBoard.MaxLabelLength, replaceNewlinesWithSpace: true);
+            if (r.Cancelled)
                 Cancel();
-                return;
-            }
-            if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter))
-            {
+            else if (r.Submitted)
                 Commit();
-                return;
-            }
-            bool ctrl = Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl)
-                || Input.GetKey(KeyCode.LeftCommand) || Input.GetKey(KeyCode.RightCommand);
-            if (ctrl && Input.GetKeyDown(KeyCode.V))
-            {
-                foreach (char c in GUIUtility.systemCopyBuffer ?? "")
-                    Append(c == '\n' || c == '\r' || c == '\t' ? ' ' : c);
-                return;
-            }
-            foreach (char c in Input.inputString)
-            {
-                if (c == '\b')
-                {
-                    if (_draft.Length > 0)
-                        _draft = _draft.Substring(0, _draft.Length - 1);
-                }
-                else if (c == '\n' || c == '\r')
-                {
-                    Commit();
-                    return;
-                }
-                else if (!ctrl)
-                {
-                    Append(c);
-                }
-            }
-        }
-
-        private void Append(char c)
-        {
-            if (char.IsControl(c) || _draft.Length >= MapPinBoard.MaxLabelLength)
-                return;
-            _draft += c;
         }
 
         private void Commit()
         {
             int id = MapPinView.EditingId;
             MapPin pin = MapPinBoard.Find(id);
-            string label = MapPinBoard.SanitizeLabel(_draft);
+            string label = MapPinBoard.SanitizeLabel(_editor.Text);
             if (pin != null && label != (pin.Label ?? ""))
                 MapPinBoard.RequestSetLabel(id, label);
             Cancel();
@@ -113,7 +79,7 @@ namespace DWMPHorde.Sync
         private void Cancel()
         {
             MapPinView.EditingId = 0;
-            _draft = "";
+            _editor.Clear();
             // Release now so the Esc frame is stamped for UiInputLock's Esc swallow (the map stays open).
             UiInputLock.Set(LockOwner, false);
         }
@@ -171,11 +137,15 @@ namespace DWMPHorde.Sync
             if (_draftText == null)
                 _draftText = Create("YokWare_MapPinDraft", 2f);
             bool caret = ((int)(Time.unscaledTime * 2f) & 1) == 0;
-            if (_draftShown == null || !ReferenceEquals(_draft, _draftShownFrom) || caret != _draftShownCaret)
+            string draft = _editor.Text;
+            if (_draftShown == null || !ReferenceEquals(draft, _draftShownFrom) || caret != _draftShownCaret
+                || _editor.Caret != _draftShownCaretPos || _editor.SelectAll != _draftShownSelectAll)
             {
-                _draftShownFrom = _draft;
+                _draftShownFrom = draft;
                 _draftShownCaret = caret;
-                _draftShown = _draft + (caret ? "_" : " ");
+                _draftShownCaretPos = _editor.Caret;
+                _draftShownSelectAll = _editor.SelectAll;
+                _draftShown = _editor.Render(caret);
             }
             Show(_draftText, _draftShown, DraftColor, at.x, at.y - LabelDrop * s, depth);
         }
@@ -262,7 +232,7 @@ namespace DWMPHorde.Sync
         {
             if (_instance != null)
             {
-                _instance._draft = "";
+                _instance._editor.Clear();
                 _instance.HideAll();
             }
             UiInputLock.Set(LockOwner, false);
