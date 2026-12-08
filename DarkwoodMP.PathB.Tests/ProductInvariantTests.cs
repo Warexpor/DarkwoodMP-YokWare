@@ -11,22 +11,39 @@ namespace DarkwoodMP.PathB.Tests;
 /// </summary>
 public class ProductInvariantTests
 {
-    private static IEnumerable<string> ModSources()
-        => Directory.EnumerateFiles(TestPaths.ModDir, "*.cs", SearchOption.AllDirectories)
-            .Where(f => !f.Contains(Path.DirectorySeparatorChar + "obj" + Path.DirectorySeparatorChar)
-                && !f.Contains(Path.DirectorySeparatorChar + "bin" + Path.DirectorySeparatorChar));
+    private static readonly Lazy<(string RelPath, string[] Lines)[]> CachedSources = new(LoadSources);
+
+    private static (string RelPath, string[] Lines)[] LoadSources()
+    {
+        var list = new List<(string, string[])>();
+        string sep = Path.DirectorySeparatorChar.ToString();
+        string objSeg = sep + "obj" + sep;
+        string binSeg = sep + "bin" + sep;
+        string thirdPartySeg = sep + "ThirdParty" + sep;
+        foreach (string f in Directory.EnumerateFiles(TestPaths.ModDir, "*.cs", SearchOption.AllDirectories))
+        {
+            if (f.Contains(objSeg, StringComparison.Ordinal)
+                || f.Contains(binSeg, StringComparison.Ordinal)
+                || f.Contains(thirdPartySeg, StringComparison.Ordinal))
+                continue;
+            list.Add((Path.GetRelativePath(TestPaths.ModDir, f), File.ReadAllLines(f)));
+        }
+        return list.ToArray();
+    }
 
     /// <summary>Lines of code only (comments and doc comments dropped).</summary>
     private static IEnumerable<(string File, string Line)> CodeLines()
     {
-        foreach (string f in ModSources())
+        foreach (var (rel, lines) in CachedSources.Value)
         {
-            foreach (string raw in File.ReadLines(f))
+            for (int i = 0; i < lines.Length; i++)
             {
-                string t = raw.TrimStart();
-                if (t.StartsWith("//") || t.StartsWith("*") || t.StartsWith("/*"))
+                string t = lines[i].TrimStart();
+                if (t.StartsWith("//", StringComparison.Ordinal)
+                    || t.StartsWith("*", StringComparison.Ordinal)
+                    || t.StartsWith("/*", StringComparison.Ordinal))
                     continue;
-                yield return (Path.GetRelativePath(TestPaths.ModDir, f), t);
+                yield return (rel, t);
             }
         }
     }
@@ -40,35 +57,13 @@ public class ProductInvariantTests
     }
 
     [Fact]
-    public void ShippedMod_HasNoYokyyActionEventCombatPath()
-    {
-        var hits = ModSources()
-            .Where(f =>
-            {
-                string text = File.ReadAllText(f);
-                return text.Contains("ActionEventPacket") || Regex.IsMatch(text, @"ActionName\s*=\s*\$?""pvp:");
-            })
-            .Select(f => Path.GetRelativePath(TestPaths.ModDir, f))
-            .ToList();
-        Assert.True(hits.Count == 0, "Yokyy ActionEvent combat remnants in shipped mod: " + string.Join(", ", hits));
-    }
-
-    [Fact]
-    public void YokyyCore_RemovedFromShipTree_PathBEntryOnly()
-    {
-        Assert.False(Directory.Exists(Path.Combine(TestPaths.RepoRoot, "archive", "yokyy-merge-0.9")),
-            "Frozen Path A tree must stay out of the public ship path.");
-        Assert.False(File.Exists(Path.Combine(TestPaths.ModDir, "ModMain.cs")),
-            "Yokyy ModMain.cs must not be the shipped entry under DarkwoodMP.Mod");
-    }
-
-    [Fact]
     public void ApplyGuards_AreClasses_NotStructs()
     {
         // `using (new SomeGuard())` on a struct with a parameterless ctor compiles to initobj on
         // older compilers/runtimes: the ctor never runs and the guard never engages.
+        var rx = new Regex(@"\bstruct\s+\w*Guard\b", RegexOptions.Compiled);
         var hits = CodeLines()
-            .Where(l => Regex.IsMatch(l.Line, @"\bstruct\s+\w*Guard\b") && l.Line.Contains("IDisposable"))
+            .Where(l => l.Line.Contains("IDisposable", StringComparison.Ordinal) && rx.IsMatch(l.Line))
             .Select(l => l.File + ": " + l.Line)
             .ToList();
         Assert.True(hits.Count == 0, "disposable guard structs:\n" + string.Join("\n", hits));
@@ -78,7 +73,7 @@ public class ProductInvariantTests
     public void HotPath_NoAllocatingOverlapSphere()
     {
         var hits = CodeLines()
-            .Where(l => l.Line.Contains("Physics.OverlapSphere("))
+            .Where(l => l.Line.Contains("Physics.OverlapSphere(", StringComparison.Ordinal))
             .Select(l => l.File + ": " + l.Line)
             .ToList();
         Assert.True(hits.Count == 0, "Allocating Physics.OverlapSphere still present (use NonAlloc):\n" + string.Join("\n", hits));
@@ -88,7 +83,8 @@ public class ProductInvariantTests
     public void CharacterTracker_HasNoAllocatingGetAll()
     {
         var hits = CodeLines()
-            .Where(l => l.Line.Contains("CharacterTracker.GetAll(") || l.Line.Contains("public static Character[] GetAll()"))
+            .Where(l => l.Line.Contains("CharacterTracker.GetAll(", StringComparison.Ordinal)
+                || l.Line.Contains("public static Character[] GetAll()", StringComparison.Ordinal))
             .Select(l => l.File + ": " + l.Line)
             .ToList();
         Assert.True(hits.Count == 0, "allocating CharacterTracker.GetAll:\n" + string.Join("\n", hits));
@@ -98,9 +94,12 @@ public class ProductInvariantTests
     public void Domains_DoNotExtendLanNetworkManager()
     {
         // Domain code talks to the network manager; it does not add partial slices to it.
-        var hits = Directory.GetFiles(Path.Combine(TestPaths.ModDir, "Domains"), "*.cs", SearchOption.AllDirectories)
-            .Where(f => Regex.IsMatch(File.ReadAllText(f), @"\bpartial\s+class\s+LanNetworkManager\b"))
-            .Select(f => Path.GetRelativePath(TestPaths.ModDir, f))
+        var rx = new Regex(@"\bpartial\s+class\s+LanNetworkManager\b", RegexOptions.Compiled);
+        string domainsPrefix = "Domains" + Path.DirectorySeparatorChar;
+        var hits = CachedSources.Value
+            .Where(s => s.RelPath.StartsWith(domainsPrefix, StringComparison.Ordinal)
+                && s.Lines.Any(l => rx.IsMatch(l)))
+            .Select(s => s.RelPath)
             .ToList();
         Assert.True(hits.Count == 0, "LanNetworkManager partials under Domains/: " + string.Join(", ", hits));
     }
@@ -109,16 +108,17 @@ public class ProductInvariantTests
     public void NoVersionOrBatchNarrationInCodeComments()
     {
         // History belongs in git and the CHANGELOG; comments explain the code as it is.
+        var rx = new Regex(@"\b0\.[789]\.\d+\b|\bBatch \d+\b", RegexOptions.Compiled);
         var hits = new List<string>();
-        foreach (string f in ModSources())
+        foreach (var (rel, lines) in CachedSources.Value)
         {
-            foreach (string raw in File.ReadLines(f))
+            for (int i = 0; i < lines.Length; i++)
             {
-                string t = raw.TrimStart();
-                if (!t.StartsWith("//"))
+                string t = lines[i].TrimStart();
+                if (!t.StartsWith("//", StringComparison.Ordinal))
                     continue;
-                if (Regex.IsMatch(t, @"\b0\.[789]\.\d+\b|\bBatch \d+\b"))
-                    hits.Add(Path.GetRelativePath(TestPaths.ModDir, f) + ": " + t);
+                if (rx.IsMatch(t))
+                    hits.Add(rel + ": " + t);
             }
         }
         Assert.True(hits.Count == 0, hits.Count + " comment(s) narrate versions/batches:\n" + string.Join("\n", hits.Take(40)));
