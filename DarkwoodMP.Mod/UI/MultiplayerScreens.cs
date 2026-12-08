@@ -758,7 +758,7 @@ namespace DWMPHorde
         private static readonly string[] NameValues = { "off", "pointed", "always" };
         private static readonly string[] LobbyChoices = { "Friends only", "Public", "Invite only" };
         private static readonly string[] LobbyValues = { "friends", "public", "private" };
-        private static readonly string[] LootChoices = { "Off", "Grows with the party" };
+        private static readonly string[] LootChoices = { "Off", "Scales with party" };
         private static readonly string[] BenchChoices = { "1", "2", "3" };
         private static readonly int[] BenchValues = { 1, 2, 3 };
         private static readonly string[] PingDistanceChoices = { "650", "1300", "2600" };
@@ -864,7 +864,7 @@ namespace DWMPHorde
             b.Choice("Friendly fire", z, YesNo, () => ModConfig.FriendlyFireEnabled == null || ModConfig.FriendlyFireEnabled.Value ? 1 : 0,
                 i => { if (ModConfig.FriendlyFireEnabled != null) ModConfig.FriendlyFireEnabled.Value = i == 1; });
             z -= step;
-            b.Choice("Extra loot", z, LootChoices, () => ModConfig.GetLootShareMode() == LootShareMode.Off ? 0 : 1, SetLoot);
+            b.Choice("Oven essence", z, LootChoices, () => ModConfig.GetLootShareMode() == LootShareMode.Off ? 0 : 1, SetLoot);
             z -= step;
             b.Choice("Shared reputation", z, YesNo, () => ModConfig.SharedTraderReputation == null || ModConfig.SharedTraderReputation.Value ? 1 : 0,
                 i => { if (ModConfig.SharedTraderReputation != null) ModConfig.SharedTraderReputation.Value = i == 1; });

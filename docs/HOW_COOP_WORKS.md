@@ -1276,7 +1276,7 @@ By design:
   pause it only when every player is in the pause menu
   ([section 5](#5-time-pause-and-the-clock)).
 - **Nobody can sleep or skip time** (the game has no such mechanic).
-- **A client cannot change balance settings.** Friendly fire, extra loot, the night
+- **A client cannot change balance settings.** Friendly fire, oven essence scaling, the night
   monster count and whether creatures hear voices come from the host.
 - **Two players cannot talk to the same NPC at once.** The second one listens in.
 - **A shared story item cannot be handed over twice.**
