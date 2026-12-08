@@ -208,7 +208,7 @@ namespace DWMPHorde
         private static void BuildVoiceControls(VmBuilder b)
         {
             b.Header("Voice controls", 178f + 110f);
-            StatusLabel(b, -235f);
+            StatusLabel(b, -235f, flashOnly: true);
             float z = 100f + 95f;
             const float step = 36f;
             bool pttOn = VoiceIndex() == 1;
