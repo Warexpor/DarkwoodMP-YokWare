@@ -111,7 +111,7 @@ namespace DWMPHorde
         private static void BuildChatSettings(VmBuilder b)
         {
             BuildSettingsTabs(b, 2, _chatSettingsPage);
-            StatusLabel(b, -230f);
+            StatusLabel(b, -230f, flashOnly: true);
             float z = 100f + 80f;
             const float step = Vm.RowStep;
 
@@ -238,7 +238,7 @@ namespace DWMPHorde
         {
             _partyRefreshAt = Time.realtimeSinceStartup + 2f;
             b.Header("Party", 178f + 100f);
-            StatusLabel(b, -155f);
+            StatusLabel(b, -150f, flashOnly: true);
 
             var net = Net;
             if (net == null || net.Role == NetworkRole.Offline)
@@ -276,8 +276,8 @@ namespace DWMPHorde
             int start = _partyPage * PartyRowsPerPage;
             int end = Math.Min(ids.Count, start + PartyRowsPerPage);
 
-            float z = 95f;
-            const float step = 42f;
+            float z = totalPages > 1 ? 100f : 95f;
+            float step = totalPages > 1 ? 36f : 42f;
             for (int i = start; i < end; i++)
             {
                 int pid = ids[i];
@@ -295,8 +295,8 @@ namespace DWMPHorde
 
             if (totalPages > 1)
             {
-                b.Name(Loc.T("Page") + " " + (_partyPage + 1) + "/" + totalPages, -120f);
-                b.Value(Loc.T("Next page"), -120f, () =>
+                b.Name(Loc.T("Page") + " " + (_partyPage + 1) + "/" + totalPages, -118f);
+                b.Value(Loc.T("Next page"), -118f, () =>
                 {
                     _partyPage = (_partyPage + 1) % totalPages;
                     _party.Rebuild();

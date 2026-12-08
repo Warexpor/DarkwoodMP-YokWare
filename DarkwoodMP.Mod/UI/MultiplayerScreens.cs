@@ -182,14 +182,16 @@ namespace DWMPHorde
         private static string _statusShown; // process-scoped: menu status line
         private static string _statusLine; // process-scoped: untranslated line _statusShown was made from
         private static string _statusLang; // process-scoped: Loc.Language _statusShown was made in
+        private static bool _statusFlashOnly; // process-scoped: true on settings/sub-screens that only show flash notices
         private static string _hostLine; // process-scoped: last host status line
         private static string _hostLineWhere; // process-scoped: its session kind
         private static int _hostLineOthers = -1; // process-scoped: its player count
 
-        /// <summary>The status line sits between a screen's entries and its Back.</summary>
-        private static void StatusLabel(VmBuilder b, float z = -125f)
+        /// <summary>The status line for the active screen; <paramref name="flashOnly"/> suppresses persistent session banners on settings sub-screens.</summary>
+        private static void StatusLabel(VmBuilder b, float z = -125f, bool flashOnly = false)
         {
             _statusShown = null;
+            _statusFlashOnly = flashOnly;
             _status = b.Label("", 0f, z, TextAnchor.MiddleCenter, Vm.Grey, 560);
             TickStatus();
         }
@@ -218,6 +220,8 @@ namespace DWMPHorde
             string flash = MainMenuMultiplayerInject.FlashLine;
             if (flash != null)
                 return flash;
+            if (_statusFlashOnly)
+                return null;
             var net = Net;
             if (net == null)
                 return null;
@@ -270,7 +274,7 @@ namespace DWMPHorde
                 b.Back();
                 return;
             }
-            StatusLabel(b);
+            StatusLabel(b, 192f);
             var items = new List<KeyValuePair<string, Action>>(6);
             var net = Net;
             NetworkRole role = Role;
@@ -332,9 +336,10 @@ namespace DWMPHorde
             if (role != NetworkRole.Offline)
                 items.Add(Entry("Disconnect", ConfirmDisconnect));
 
-            float step = items.Count >= 7 ? 38f : items.Count >= 6 ? 44f : Vm.ItemStep;
+            float topZ = items.Count >= 7 ? 142f : Vm.ItemTopZ;
+            float step = items.Count >= 9 ? 34f : items.Count >= 7 ? 38f : items.Count >= 6 ? 44f : Vm.ItemStep;
             for (int i = 0; i < items.Count; i++)
-                b.Item(items[i].Key, Vm.ItemTopZ - step * i, items[i].Value);
+                b.Item(items[i].Key, topZ - step * i, items[i].Value);
             b.Back();
             // A LAN host has nothing to hand out but this: the address the others type in.
             if (role == NetworkRole.Host && net != null && !net.IsSteamSession)
@@ -637,7 +642,7 @@ namespace DWMPHorde
         {
             _friendsRefreshAt = Time.realtimeSinceStartup + 5f;
             b.Header("Steam friends");
-            StatusLabel(b, -160f);
+            StatusLabel(b, 196f);
             if (Role != NetworkRole.Offline || MainMenuMultiplayerInject.JoinPending)
             {
                 // The join is under way: its progress and buttons are the Join screen's.
@@ -758,7 +763,7 @@ namespace DWMPHorde
         private static readonly string[] NameValues = { "off", "pointed", "always" };
         private static readonly string[] LobbyChoices = { "Friends only", "Public", "Invite only" };
         private static readonly string[] LobbyValues = { "friends", "public", "private" };
-        private static readonly string[] LootChoices = { "Off", "Grows with the party" };
+        private static readonly string[] LootChoices = { "Off", "Scales with party" };
         private static readonly string[] BenchChoices = { "1", "2", "3" };
         private static readonly int[] BenchValues = { 1, 2, 3 };
         private static readonly string[] PingDistanceChoices = { "650", "1300", "2600" };
@@ -864,7 +869,7 @@ namespace DWMPHorde
             b.Choice("Friendly fire", z, YesNo, () => ModConfig.FriendlyFireEnabled == null || ModConfig.FriendlyFireEnabled.Value ? 1 : 0,
                 i => { if (ModConfig.FriendlyFireEnabled != null) ModConfig.FriendlyFireEnabled.Value = i == 1; });
             z -= step;
-            b.Choice("Extra loot", z, LootChoices, () => ModConfig.GetLootShareMode() == LootShareMode.Off ? 0 : 1, SetLoot);
+            b.Choice("Oven essence", z, LootChoices, () => ModConfig.GetLootShareMode() == LootShareMode.Off ? 0 : 1, SetLoot);
             z -= step;
             b.Choice("Shared reputation", z, YesNo, () => ModConfig.SharedTraderReputation == null || ModConfig.SharedTraderReputation.Value ? 1 : 0,
                 i => { if (ModConfig.SharedTraderReputation != null) ModConfig.SharedTraderReputation.Value = i == 1; });

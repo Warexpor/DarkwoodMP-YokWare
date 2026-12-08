@@ -3,8 +3,13 @@
 ## Versioning
 
 The current product line is `0.9.x`. The product version is
-**0.9.37-RO**. The current Horde wire protocol is **93**. Every install in a session
+**0.9.38-RO**. The current Horde wire protocol is **93**. Every install in a session
 needs the same DLL; the protocol is checked on join.
+
+## 0.9.38-RO — Settings Voice tab bar, VoiceHud solo-host cycling, menu layout & slider fixes
+
+- **Fixed VoiceHud level indicator when hosting solo & Multiplayer menu status overlap:** `VoiceChatService` previously gated `VoiceLevelKey` / `VoiceMuteKey` behind `net.IsConnected` (`PeerCount > 0`), so a host waiting for players could not cycle Whisper / Normal / Shout or see the center-bottom `VoiceHud` fade text; local level cycling and self-mute now work in any active session (`Role != Offline`). Moved the **Multiplayer** and **Steam friends** status lines cleanly under their headings (and tightened spacing for 7+ entries) so **Disconnect** and **Back** no longer overlap status text, suppressed redundant persistent session banners on **Settings > Text chat**, **Voice controls**, and **Party** (keeping temporary flash notices), and fixed **Party** 6-row paging overlap.
+- **Fixed Settings tab bar, 3-button row alignment, slider click-through, and Host settings loot label:** `Vm.TabSource` previously cloned vanilla's sprite-based `VideoBtn` instead of a `tk2dTextMesh`, causing **General / Voice / Text chat** to skip rendering; it now clones a real text button (`ReturnBtn`, falling back to `ItemSource` / `AnyMenuTextSource`). `VmBuilder.CentreRow` now pins the middle button of 3-item rows (**Return / Apply / Revert to default** and **General / Voice / Text chat**) to screen center to match vanilla Options instead of pushing **Apply** left. `VmSlider` now requires a fresh mouse-down after the screen opens so clicking **Settings** in the Multiplayer menu no longer bleeds through and drags **Other players' steps** to zero. Renamed **Extra loot: Grows with the party** in Host settings to **Oven essence: Scales with party** to accurately describe essence-item pickup scaling.
 
 ## 0.9.37-RO — VOIP 2.0 overhaul, chat identity hardening, separate host/join keys, LAN address & copy QoL, Steam Join Game fixes
 

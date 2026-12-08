@@ -401,7 +401,9 @@ namespace DWMPHorde.Audio
             var net = ModRuntime.Network;
             bool enabled = ModConfig.VoiceEnabled != null && ModConfig.VoiceEnabled.Value;
             bool connected = net != null && net.IsConnected;
-            bool inGame = connected && Player.Instance != null && !Core.loadingGame;
+            bool sessionActive = net != null && net.Role != NetworkRole.Offline;
+            bool inWorld = Player.Instance != null && !Core.loadingGame;
+            bool inGame = connected && inWorld;
             bool meter = Time.unscaledTime < MeterWantedUntil;
 
             // Automatically stop loopback test as soon as the player leaves the Voice menu.
@@ -438,6 +440,36 @@ namespace DWMPHorde.Audio
             UpdateSelfEcho(net, Time.unscaledDeltaTime);
             TickRemoteKnobs(net);
 
+            // Refresh keyboard binds and handle local voice-level cycling / mute whenever in a live
+            // co-op session (including a host waiting for the first peer to join).
+            if (sessionActive && inWorld)
+            {
+                RefreshKey(ModConfig.VoicePttKey?.Value ?? "V", KeyCode.V, "VoicePttKey", ref _pttKeyText, ref _pttKey);
+                RefreshKey(ModConfig.VoiceLevelKey?.Value ?? "Z", KeyCode.Z, "VoiceLevelKey", ref _levelKeyText, ref _levelKey);
+                RefreshKey(ModConfig.VoiceMuteKey?.Value ?? "None", KeyCode.None, "VoiceMuteKey", ref _muteKeyText, ref _muteKey);
+
+                bool downLocal = DeathStateTracker.LocalNightDeath;
+                bool inputFree = !UiInputLock.IsHeld && WalkieTxAllowed();
+                if (!downLocal && inputFree)
+                {
+                    bool cycleKb = _levelKey != KeyCode.None && Input.GetKeyDown(_levelKey);
+                    bool cyclePad = VoicePadInput.Check(ModConfig.VoicePadLevelButton?.Value ?? "DpadRight", down: true);
+                    if (cycleKb || cyclePad)
+                    {
+                        LocalProjection = VoiceCodec.Cycle(LocalProjection);
+                        VoiceHud.ShowProjection(LocalProjection);
+                    }
+
+                    bool muteKb = _muteKey != KeyCode.None && Input.GetKeyDown(_muteKey);
+                    bool mutePad = VoicePadInput.Check(ModConfig.VoicePadMuteButton?.Value ?? "None", down: true);
+                    if (muteKb || mutePad)
+                    {
+                        LocalMuted = !LocalMuted;
+                        VoiceHud.ShowMute(LocalMuted);
+                    }
+                }
+            }
+
             if (!inGame)
             {
                 _transmitting = false;
@@ -449,33 +481,7 @@ namespace DWMPHorde.Audio
                 return;
             }
 
-            // Refresh keyboard binds.
-            RefreshKey(ModConfig.VoicePttKey?.Value ?? "V", KeyCode.V, "VoicePttKey", ref _pttKeyText, ref _pttKey);
-            RefreshKey(ModConfig.VoiceLevelKey?.Value ?? "Z", KeyCode.Z, "VoiceLevelKey", ref _levelKeyText, ref _levelKey);
-            RefreshKey(ModConfig.VoiceMuteKey?.Value ?? "None", KeyCode.None, "VoiceMuteKey", ref _muteKeyText, ref _muteKey);
-
             bool down = DeathStateTracker.LocalNightDeath;
-            bool inputFree = !UiInputLock.IsHeld && WalkieTxAllowed();
-
-            // Cycle Whisper -> Normal -> Shout -> Whisper (keyboard or controller).
-            if (!down && inputFree)
-            {
-                bool cycleKb = _levelKey != KeyCode.None && Input.GetKeyDown(_levelKey);
-                bool cyclePad = VoicePadInput.Check(ModConfig.VoicePadLevelButton?.Value ?? "DpadRight", down: true);
-                if (cycleKb || cyclePad)
-                {
-                    LocalProjection = VoiceCodec.Cycle(LocalProjection);
-                    VoiceHud.ShowProjection(LocalProjection);
-                }
-
-                bool muteKb = _muteKey != KeyCode.None && Input.GetKeyDown(_muteKey);
-                bool mutePad = VoicePadInput.Check(ModConfig.VoicePadMuteButton?.Value ?? "None", down: true);
-                if (muteKb || mutePad)
-                {
-                    LocalMuted = !LocalMuted;
-                    VoiceHud.ShowMute(LocalMuted);
-                }
-            }
 
             bool ptt = !down && !LocalMuted && ((_pttKey != KeyCode.None && Input.GetKey(_pttKey) && !UiInputLock.IsHeld)
                 || (VoicePadInput.Check(ModConfig.VoicePadTalkButton?.Value ?? "DpadLeft", down: false) && WalkieTxAllowed()));
