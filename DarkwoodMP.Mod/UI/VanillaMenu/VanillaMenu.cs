@@ -185,8 +185,13 @@ namespace YokWare.VanillaMenu
         public static GameObject ValueSource(MainMenu m) => FindChild(m.VideoMenu != null ? m.VideoMenu.transform : null, "FullscreenBtn");
         public static GameObject ItemSource(MainMenu m) => m.profilesMenuBack != null ? m.profilesMenuBack.gameObject : null;
         public static GameObject ReturnSource(MainMenu m) => FindChild(m.OptionsMenu != null ? m.OptionsMenu.transform : null, "ReturnBtn");
-        public static GameObject TabSource(MainMenu m) =>
-            m != null && m.VideoMenu != null && m.VideoMenu.Button != null ? m.VideoMenu.Button.gameObject : ReturnSource(m);
+        public static GameObject TabSource(MainMenu m)
+        {
+            GameObject src = ReturnSource(m);
+            if (src != null && src.GetComponent<tk2dTextMesh>() != null)
+                return src;
+            return ItemSource(m);
+        }
         public static GameObject SliderSource(MainMenu m) => m.AudioMenu != null && m.AudioMenu.soundSlider != null ? m.AudioMenu.soundSlider.gameObject : null;
 
         private static bool _warnedMenuFallback; // process-scoped: log once per process when vanilla pieces are renamed
@@ -758,8 +763,9 @@ namespace YokWare.VanillaMenu
         /// </summary>
         public static void CentreRow(params Button[] row)
         {
+            var items = new List<tk2dTextMesh>(row.Length);
+            var widths = new List<float>(row.Length);
             float total = 0f;
-            int count = 0;
             for (int i = 0; i < row.Length; i++)
             {
                 tk2dTextMesh tm = row[i] != null ? row[i].textMesh : null;
@@ -768,22 +774,41 @@ namespace YokWare.VanillaMenu
                 // Left-anchored on its own line, so its x is its left edge.
                 tm.anchor = (TextAnchor)((int)tm.anchor / 3 * 3);
                 tm.Commit();
-                total += Width(tm);
-                count++;
+                float w = Width(tm);
+                items.Add(tm);
+                widths.Add(w);
+                total += w;
             }
+            int count = items.Count;
             if (count == 0)
                 return;
+            if (count == 3)
+            {
+                // Match vanilla Options (Return / Apply / Revert and Video / Audio / Controls):
+                // pin the middle entry to screen centre and flank it evenly on both sides.
+                float midHalf = widths[1] / 2f;
+                float[] xs =
+                {
+                    -midHalf - Vm.ReturnGap - widths[0],
+                    -midHalf,
+                    midHalf + Vm.ReturnGap,
+                };
+                for (int i = 0; i < 3; i++)
+                {
+                    Vector3 p = items[i].transform.localPosition;
+                    items[i].transform.localPosition = new Vector3(xs[i], p.y, p.z);
+                    Vm.FitCollider(items[i]);
+                }
+                return;
+            }
             total += Vm.ReturnGap * (count - 1);
             float x = -total / 2f;
-            for (int i = 0; i < row.Length; i++)
+            for (int i = 0; i < count; i++)
             {
-                tk2dTextMesh tm = row[i] != null ? row[i].textMesh : null;
-                if (tm == null)
-                    continue;
-                Vector3 p = tm.transform.localPosition;
-                tm.transform.localPosition = new Vector3(x, p.y, p.z);
-                Vm.FitCollider(tm);
-                x += Width(tm) + Vm.ReturnGap;
+                Vector3 p = items[i].transform.localPosition;
+                items[i].transform.localPosition = new Vector3(x, p.y, p.z);
+                Vm.FitCollider(items[i]);
+                x += widths[i] + Vm.ReturnGap;
             }
         }
 
@@ -867,7 +892,7 @@ namespace YokWare.VanillaMenu
             MainMenu m = Vm.Menu;
             GameObject src = null;
             try { src = Vm.ReturnSource(m); } catch (Exception ex) { ModLog.Swallowed(ex); }
-            if (src == null)
+            if (src == null || src.GetComponent<tk2dTextMesh>() == null)
                 src = Vm.AnyMenuTextSource(m);
             tk2dTextMesh tm = Text(src, "Return", 0f, Vm.ReturnZ, Vm.Vanilla("Return"));
             Button b = Wire(tm, onFire ?? Vm.Back);
@@ -882,7 +907,7 @@ namespace YokWare.VanillaMenu
             MainMenu m = Vm.Menu;
             GameObject src = null;
             try { src = Vm.ReturnSource(m); } catch (Exception ex) { ModLog.Swallowed(ex); }
-            if (src == null)
+            if (src == null || src.GetComponent<tk2dTextMesh>() == null)
                 src = Vm.AnyMenuTextSource(m);
             tk2dTextMesh tm = Text(src, "OptionsButton", x, Vm.ReturnZ, shown);
             return Wire(tm, onFire);
@@ -900,7 +925,7 @@ namespace YokWare.VanillaMenu
             MainMenu m = Vm.Menu;
             GameObject src = null;
             try { src = Vm.TabSource(m); } catch (Exception ex) { ModLog.Swallowed(ex); }
-            if (src == null)
+            if (src == null || src.GetComponent<tk2dTextMesh>() == null)
                 src = Vm.AnyMenuTextSource(m);
 
             var buttons = new Button[tabs.Length];
@@ -1619,6 +1644,7 @@ namespace YokWare.VanillaMenu
         private Action<float> _set;
         private BoxCollider _col;
         private bool _dragging;
+        private int _createdFrame;
 
         public void Init(Transform knob, float xSize, Func<float> get, Action<float> set)
         {
@@ -1627,6 +1653,7 @@ namespace YokWare.VanillaMenu
             _get = get;
             _set = set;
             _col = GetComponent<BoxCollider>();
+            _createdFrame = Time.frameCount;
             PlaceKnob(_get != null ? _get() : 0f);
         }
 
@@ -1636,6 +1663,14 @@ namespace YokWare.VanillaMenu
                 return;
             t = Mathf.Clamp01(t);
             _knob.localPosition = new Vector3(-_xSize / 2f + t * _xSize, -2f, -5f);
+        }
+
+        private void ApplyWorldPoint(Vector3 worldPoint)
+        {
+            float lx = transform.InverseTransformPoint(worldPoint).x;
+            float t = Mathf.Clamp01((lx + _xSize / 2f) / _xSize);
+            _set?.Invoke(t);
+            PlaceKnob(t);
         }
 
         private void Update()
@@ -1648,19 +1683,23 @@ namespace YokWare.VanillaMenu
             if (_col == null || Core.CamUI == null)
                 return;
             Ray ray = Core.CamUI.GetComponent<Camera>().ScreenPointToRay(Input.mousePosition);
-            if (_col.Raycast(ray, out RaycastHit hit, 2000f))
+            if (!_dragging)
             {
-                if (!_dragging)
-                {
-                    _dragging = true;
-                    try { Vm.SliderDrag?.Invoke(true); }
-                    catch (Exception ex) { Debug.LogError("[YokWare menu] slider: " + ex); }
-                }
-                float lx = transform.InverseTransformPoint(hit.point).x;
-                float t = Mathf.Clamp01((lx + _xSize / 2f) / _xSize);
-                _set?.Invoke(t);
-                PlaceKnob(t);
+                // Require a fresh click on this slider so a mouse button still held from clicking
+                // the previous screen's button cannot accidentally drag a slider on open.
+                if (Time.frameCount == _createdFrame || !Input.GetMouseButtonDown(0))
+                    return;
+                if (!_col.Raycast(ray, out RaycastHit hit, 2000f))
+                    return;
+                _dragging = true;
+                try { Vm.SliderDrag?.Invoke(true); }
+                catch (Exception ex) { Debug.LogError("[YokWare menu] slider: " + ex); }
+                ApplyWorldPoint(hit.point);
+                return;
             }
+            var plane = new Plane(Vector3.up, transform.position);
+            if (plane.Raycast(ray, out float enter))
+                ApplyWorldPoint(ray.GetPoint(enter));
         }
 
         private void EndDrag()
