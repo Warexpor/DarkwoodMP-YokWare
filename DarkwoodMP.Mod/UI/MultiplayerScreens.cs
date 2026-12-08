@@ -642,7 +642,7 @@ namespace DWMPHorde
         {
             _friendsRefreshAt = Time.realtimeSinceStartup + 5f;
             b.Header("Steam friends");
-            StatusLabel(b, -160f);
+            StatusLabel(b, 196f);
             if (Role != NetworkRole.Offline || MainMenuMultiplayerInject.JoinPending)
             {
                 // The join is under way: its progress and buttons are the Join screen's.
