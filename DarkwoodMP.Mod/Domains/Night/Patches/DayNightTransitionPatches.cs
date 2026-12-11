@@ -29,7 +29,7 @@ namespace DWMPHorde.Patches
             if (net.Role == NetworkRole.Host && MorningResetStateScope.Active
                 && __instance != null && __instance.isAfterNight && MorningHideoutHold.SomeoneStillInside())
             {
-                __instance.removeAfterNightEffect();
+                MorningHideoutHold.ClearLocalMorningFreeze(__instance);
                 ModRuntime.LegacyInfo("[DayNight] host reset (death/respawn) — hideout still occupied, morning stays");
                 return false;
             }
@@ -42,7 +42,7 @@ namespace DWMPHorde.Patches
                 {
                     // This player's morning is over (vanilla fades the end-of-night effect on
                     // leaving); the shared one ends on the host when the hideout is empty.
-                    __instance.removeAfterNightEffect();
+                    MorningHideoutHold.ClearLocalMorningFreeze(__instance);
                     net.Send(NetMessageType.AfterNightEndRequest,
                         w => new AfterNightEndRequestMessage().Serialize(w),
                         DeliveryMethod.ReliableOrdered);
@@ -123,6 +123,13 @@ namespace DWMPHorde.Patches
     {
         private static void Postfix()
         {
+            if (NetGuard.Host(out _))
+            {
+                MorningHideoutHold.Reset();
+                if (Player.Instance != null && Player.Instance.effects != null
+                    && Player.Instance.effects.hasEffectType(CharacterEffectType.timeFreeze))
+                    MorningHideoutHold.MarkLocalMorningFreezeAdded();
+            }
             StartDayTimeSyncPatch.FlushHostTime("startAfterNight");
         }
     }
@@ -145,7 +152,12 @@ namespace DWMPHorde.Patches
     [HarmonyPatch(typeof(NightScenario), nameof(NightScenario.setMe))]
     public static class NightStartTimeSyncPatch
     {
-        private static void Postfix() => StartDayTimeSyncPatch.FlushHostTime("night start");
+        private static void Postfix()
+        {
+            if (NetGuard.Host(out _))
+                MorningHideoutHold.Reset();
+            StartDayTimeSyncPatch.FlushHostTime("night start");
+        }
     }
 
     [HarmonyPatch(typeof(Controller), "skipDay")]
@@ -230,12 +242,30 @@ namespace DWMPHorde.Patches
         /// </summary>
         public static bool ClockReleased { get; private set; }
 
+        /// <summary>
+        /// True while the local player's active <c>timeFreeze</c> was added by the morning path
+        /// (not a non-morning freeze such as the Wolf's trap or GameEvent.setTimeFreeze).
+        /// </summary>
+        public static bool LocalMorningFreezeActive { get; private set; }
+
+        public static void MarkLocalMorningFreezeAdded() => LocalMorningFreezeActive = true;
+
+        public static void ClearLocalMorningFreeze(Controller ctrl)
+        {
+            if (!LocalMorningFreezeActive)
+                return;
+            LocalMorningFreezeActive = false;
+            try { ctrl?.removeAfterNightEffect(); }
+            catch (System.Exception ex) { ModLog.Swallowed(ex); }
+        }
+
         public static void Reset()
         {
             Left.Clear();
             SeenOutside.Clear();
             Pending.Clear();
             ClockReleased = false;
+            LocalMorningFreezeActive = false;
         }
 
         public static bool HasPending => Pending.Count > 0;
@@ -260,10 +290,16 @@ namespace DWMPHorde.Patches
             Left.Add(playerId);
             SeenOutside.Add(playerId);
             if (!ClockReleased)
-            {
-                ClockReleased = true;
-                ModLog.Event(LogCat.Session, "[DayNight] p" + playerId + " left the hideout — the clock runs, the morning holds for those inside");
-            }
+                ReleaseClockAndSync("[DayNight] p" + playerId + " left the hideout — the clock runs, the morning freeze clears for everyone");
+        }
+
+        private static void ReleaseClockAndSync(string logLine)
+        {
+            ClockReleased = true;
+            ModLog.Event(LogCat.Session, logLine);
+            ClearLocalMorningFreeze(Singleton<Controller>.Instance);
+            if (NetGuard.ConnectedHost(out var net))
+                net.SendTimeSyncTo(-1);
         }
 
         /// <summary>
@@ -311,8 +347,7 @@ namespace DWMPHorde.Patches
             }
             if (who <= 0)
                 return;
-            ClockReleased = true;
-            ModLog.Event(LogCat.Session, "[DayNight] p" + who + " is outside every hideout this morning — the clock runs, the morning holds for those inside");
+            ReleaseClockAndSync("[DayNight] p" + who + " is outside every hideout this morning — the clock runs, the morning freeze clears for everyone");
         }
 
         /// <summary>Host position tick: a pending leaver whose body is now outside the hideout.</summary>
@@ -458,7 +493,7 @@ namespace DWMPHorde.Patches
                 MorningHideoutHold.NoteLeft(net.LocalPlayerId, confirmedOutside: true);
                 // The host's own morning is over, as a client's is when it walks out (vanilla
                 // fades the end-of-night look on leaving); the trader stays for those inside.
-                ctrl.removeAfterNightEffect();
+                MorningHideoutHold.ClearLocalMorningFreeze(ctrl);
             }
             ModRuntime.LegacyInfo("[DayNight] hideout still occupied — morning stays");
             return false;

@@ -963,18 +963,21 @@ namespace DWMPHorde.Networking
         public int ProfileDay;
         public float StepInterval;
         public bool Baseline;
+        /// <summary>Someone left the hideout during the morning hold: the clock runs and the freeze visual clears for everyone.</summary>
+        public bool MorningClockReleased;
 
         public void Serialize(NetWriter w)
         {
             w.Put(CurrentTime); w.Put(Day); w.Put(IsAfterNight); w.Put(VillagersAway);
             w.Put(OverworldTime); w.Put(PrologueHold); w.Put(ProfileDay); w.Put(StepInterval); w.Put(Baseline);
+            w.Put(MorningClockReleased);
         }
 
         public static TimeSyncMessage Deserialize(NetReader r) => new TimeSyncMessage
         {
             CurrentTime = r.GetInt(), Day = r.GetInt(), IsAfterNight = r.GetBool(), VillagersAway = r.GetBool(),
             OverworldTime = r.GetInt(), PrologueHold = r.GetByte(), ProfileDay = r.GetInt(),
-            StepInterval = r.GetFloat(), Baseline = r.GetBool()
+            StepInterval = r.GetFloat(), Baseline = r.GetBool(), MorningClockReleased = r.GetBool()
         };
     }
 

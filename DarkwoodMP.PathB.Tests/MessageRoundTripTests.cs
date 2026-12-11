@@ -94,6 +94,56 @@ public class MessageRoundTripTests
     }
 
     [Fact]
+    public void TimeSyncMessage_RoundTripsMorningClockReleased()
+    {
+        var msg = new TimeSyncMessage
+        {
+            CurrentTime = 420, Day = 3, IsAfterNight = true, VillagersAway = false,
+            OverworldTime = 420, PrologueHold = 0, ProfileDay = 3, StepInterval = 1.5f,
+            Baseline = false, MorningClockReleased = true
+        };
+        var r = new NetReader(Bytes(msg.Serialize));
+        var back = TimeSyncMessage.Deserialize(r);
+        Assert.Equal(0, r.AvailableBytes);
+        Assert.True(back.IsAfterNight);
+        Assert.True(back.MorningClockReleased);
+        Assert.Equal(420, back.CurrentTime);
+    }
+
+    [Fact]
+    public void NightmareLocationMutationMessage_RoundTripsSpriteTint()
+    {
+        var tinted = new NightmareLocationMutationMessage
+        {
+            Kind = NightmareLocationMutationKind.Spawn, Id = 42,
+            LocationName = "loc_a", ObjectName = "expObj_mushrooms_area_01",
+            PrefabPath = "biomes/objects/exp_obj/expObj_mushrooms_area_01",
+            X = 10f, Y = -4.5f, Z = 20f, Rx = 90f, Ry = 45f, Rz = 0f,
+            Sx = 1.15f, Sy = 1.15f, Sz = 1.15f,
+            HasSpriteTint = true, TintR = 0.55f, TintG = 0.75f, TintB = 1f, TintA = 1f,
+            Active = true
+        };
+        var r = new NetReader(Bytes(tinted.Serialize));
+        var back = NightmareLocationMutationMessage.Deserialize(r);
+        Assert.Equal(0, r.AvailableBytes);
+        Assert.True(back.HasSpriteTint);
+        Assert.Equal(0.55f, back.TintR);
+        Assert.Equal(0.75f, back.TintG);
+        Assert.Equal(1f, back.TintB);
+        Assert.Equal(1f, back.TintA);
+        Assert.Equal(-4.5f, back.Y);
+
+        var untinted = tinted;
+        untinted.HasSpriteTint = false;
+        untinted.TintR = 0.1f;
+        var r2 = new NetReader(Bytes(untinted.Serialize));
+        var back2 = NightmareLocationMutationMessage.Deserialize(r2);
+        Assert.Equal(0, r2.AvailableBytes);
+        Assert.False(back2.HasSpriteTint);
+        Assert.Equal(0f, back2.TintR);
+    }
+
+    [Fact]
     public void EnemyAttack_MeleeOmitsFlightFields_ThrownCarriesThem()
     {
         var melee = new EnemyAttackMessage

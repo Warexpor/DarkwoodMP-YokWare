@@ -338,7 +338,11 @@ namespace DWMPHorde.Patches
         internal static bool BeforeShow(LevelingMenu menu)
         {
             if (Core.EnteringDream || Sync.DreamSyncManager.IsDreamActive)
+            {
+                ModLog.Warn(LogCat.World, "[Oven] LevelingMenu.show refused: "
+                    + FormatOvenState(null, "dream_active"));
                 return false;
+            }
             Player p = Player.Instance;
             if (p != null && p.Inventory != null && p.Inventory.open)
                 p.closeInventory();
@@ -348,9 +352,19 @@ namespace DWMPHorde.Patches
         internal static bool AllowTweenedOpen()
         {
             if (Core.EnteringDream || Sync.DreamSyncManager.IsDreamActive)
+            {
+                ModLog.Warn(LogCat.World, "[Oven] LevelingMenu.onTweenedBlackScreenTop refused: "
+                    + FormatOvenState(null, "dream_active"));
                 return false;
+            }
             Player p = Player.Instance;
-            return p != null && p.inLevelingMenu;
+            if (p == null || !p.inLevelingMenu)
+            {
+                ModLog.Warn(LogCat.World, "[Oven] LevelingMenu.onTweenedBlackScreenTop refused: "
+                    + FormatOvenState(null, p == null ? "no_player" : "not_in_leveling_menu"));
+                return false;
+            }
+            return true;
         }
 
         internal static void AfterPositionInventory(LevelingMenu menu)
@@ -380,7 +394,48 @@ namespace DWMPHorde.Patches
         /// keeps their pending upgrade after the dream, and restores Hotbar + CamMain immediately
         /// instead of leaving delayed disableGO/onTweenedBlackScreenTop callbacks racing the dream.
         /// </summary>
-        internal static void ForceCloseForDreamEntry()
+        internal static void ForceCloseForDreamEntry() => ForceClose("peer dream entry");
+
+        /// <summary>
+        /// Local death cleanup: vanilla Player.die/resetState clears Player.inDialogue and
+        /// Player.inLevelingMenu without closing DialogueWindow or LevelingMenu, leaving
+        /// NpcDialogueLock leases renewing every 30s and LevelingMenu state dirty.
+        /// </summary>
+        internal static void CleanupOnLocalDeath(LanNetworkManager net)
+        {
+            try
+            {
+                var dw = Singleton<UI>.Instance?.dialogueWindow;
+                if (dw != null && (dw.opened || dw.npc != null))
+                {
+                    dw.tweening = false;
+                    dw.close();
+                }
+            }
+            catch (System.Exception ex) { ModLog.Swallowed(ex); }
+
+            if (net != null && net.LocalPlayerId > 0)
+            {
+                if (net.Role == NetworkRole.Host)
+                {
+                    Sync.DialogMirror.HostPeerLeft(net, net.LocalPlayerId);
+                    var deadTalks = Sync.NpcDialogueLock.HostReleaseAllForPlayer(net, net.LocalPlayerId, "death");
+                    for (int i = 0; i < deadTalks.Count; i++)
+                    {
+                        net.DialogOutcomeApplyHandlers?.RushWorldOnlyDrainForRelease(deadTalks[i], net.LocalPlayerId);
+                        net.DialogOutcomeCloseHandlers?.HostFireNpcCloseDialogue(deadTalks[i]);
+                    }
+                }
+                else
+                {
+                    Sync.NpcDialogueLock.ReleaseAllForPlayer(net.LocalPlayerId);
+                }
+            }
+
+            ForceClose("player death");
+        }
+
+        internal static void ForceClose(string reason)
         {
             Player p = Player.Instance;
             UI ui = Singleton<UI>.Instance;
@@ -399,11 +454,11 @@ namespace DWMPHorde.Patches
                 catch (System.Exception ex) { ModLog.Swallowed(ex); }
                 if (sm.thisUI != null)
                     sm.thisUI.SetActive(false);
-                ModLog.Event(LogCat.World, "[Leveling] closed SkillsMenu for peer dream entry (pending upgrade preserved)");
+                ModLog.Event(LogCat.World, "[Leveling] closed SkillsMenu for " + reason + " (pending upgrade preserved)");
             }
 
             LevelingMenu lm = ui.LevelingMenu;
-            if (lm != null && (lm.gameObject.activeInHierarchy || p.inLevelingMenu))
+            if (lm != null && (lm.gameObject.activeInHierarchy || p.inLevelingMenu || lm.tweening || lm.openedAndTweened))
             {
                 lm.StopAllCoroutines();
                 lm.wantToLevel = false;
@@ -445,8 +500,33 @@ namespace DWMPHorde.Patches
                 }
                 lm.gameObject.SetActive(false);
                 PauseSuppression.ReleaseLevelingHold();
-                ModLog.Event(LogCat.World, "[Leveling] closed LevelingMenu for peer dream entry");
+                ModLog.Event(LogCat.World, "[Leveling] closed LevelingMenu for " + reason);
             }
+        }
+
+        internal static string FormatOvenState(ExperienceMachine oven, string reason)
+        {
+            Player p = Player.Instance;
+            Controller ctrl = Singleton<Controller>.Instance;
+            NPC npc = oven != null ? oven.GetComponent<NPC>() : null;
+            int lockOwner = npc != null ? Sync.NpcDialogueLock.GetOwner(Sync.NpcRef.Of(npc)) : -1;
+            return "reason=" + reason
+                + " ovenOn=" + (oven != null && oven.isOn)
+                + " isDay=" + Core.isDay()
+                + " hardNight=" + (ctrl != null && ctrl.isHardNight)
+                + " time=" + (ctrl != null ? ctrl.CurrentTime : -1)
+                + " canCook=" + (p != null && p.canCook())
+                + " alive=" + (p != null && p.alive)
+                + " inDlg=" + (p != null && p.inDialogue)
+                + " inLvl=" + (p != null && p.inLevelingMenu)
+                + " inShop=" + (p != null && p.inShop)
+                + " act=" + (p != null && p.performingAction)
+                + " immob=" + (p != null && p.immobilised)
+                + " forbid=" + Core.forbidInputs
+                + " uiLock=" + UiInputLock.IsHeld
+                + " dream=" + (Core.EnteringDream || Sync.DreamSyncManager.IsDreamActive)
+                + " wantsTalk=" + (npc != null && npc.wantsToTalk)
+                + " lockOwner=" + lockOwner;
         }
 
         private static void DestroyFieldGo(System.Reflection.FieldInfo field, LevelingMenu lm)
@@ -490,5 +570,44 @@ namespace DWMPHorde.Patches
     {
         private static void Postfix(LevelingMenu __instance)
             => LevelingMenuLayoutStabilizer.AfterPositionInventory(__instance);
+    }
+
+    [HarmonyPatch(typeof(ExperienceMachine), nameof(ExperienceMachine.tryToCook))]
+    internal static class OvenTryToCookDiagPatch
+    {
+        private static void Prefix(ExperienceMachine __instance)
+        {
+            if (__instance == null)
+                return;
+            if (!__instance.isOn)
+            {
+                ModLog.Warn(LogCat.World, "[Oven] tryToCook refused: "
+                    + LevelingMenuLayoutStabilizer.FormatOvenState(__instance, "oven_off"));
+                return;
+            }
+            Player p = Player.Instance;
+            if (p == null || !p.canCook())
+            {
+                ModLog.Warn(LogCat.World, "[Oven] tryToCook refused: "
+                    + LevelingMenuLayoutStabilizer.FormatOvenState(__instance, p == null ? "no_player" : "cannot_cook"));
+            }
+        }
+    }
+
+    [HarmonyPatch(typeof(ExperienceMachine), nameof(ExperienceMachine.tryToTalk))]
+    internal static class OvenTryToTalkDiagPatch
+    {
+        private static void Prefix(ExperienceMachine __instance)
+        {
+            if (__instance == null)
+                return;
+            NPC npc = __instance.GetComponent<NPC>();
+            if (npc == null || npc.characterDialogue == null || !npc.wantsToTalk)
+            {
+                ModLog.Warn(LogCat.World, "[Oven] tryToTalk refused: "
+                    + LevelingMenuLayoutStabilizer.FormatOvenState(__instance,
+                        npc == null ? "no_npc" : npc.characterDialogue == null ? "no_dialogue" : "does_not_want_to_talk"));
+            }
+        }
     }
 }

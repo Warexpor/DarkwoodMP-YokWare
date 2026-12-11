@@ -56,6 +56,10 @@ namespace DWMPHorde.Patches
             // Client: optimistic local check + request host grant.
             if (NpcDialogueLock.IsLockedByOther(npcRef, localId))
             {
+                ExperienceMachine oven = _npc.GetComponent<ExperienceMachine>();
+                if (oven != null)
+                    ModLog.Warn(LogCat.World, "[Oven] initiateDialogue refused: "
+                        + LevelingMenuLayoutStabilizer.FormatOvenState(oven, "locked_by_other"));
                 try
                 {
                     if (Player.Instance != null)

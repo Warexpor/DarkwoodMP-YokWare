@@ -21,6 +21,8 @@ namespace DWMPHorde.Networking
         public NightmareFixtureState Fixture;
         public uint ThrownGasId;
         public string PreviousObjectName;
+        public bool HasSpriteTint;
+        public float TintR, TintG, TintB, TintA;
 
         public void Serialize(NetWriter w)
         {
@@ -36,6 +38,11 @@ namespace DWMPHorde.Networking
                 w.Put(PrefabPath ?? "");
                 w.Put(Rx); w.Put(Ry); w.Put(Rz);
                 w.Put(Sx); w.Put(Sy); w.Put(Sz);
+                w.Put(HasSpriteTint);
+                if (HasSpriteTint)
+                {
+                    w.Put(TintR); w.Put(TintG); w.Put(TintB); w.Put(TintA);
+                }
             }
             if (Kind == NightmareLocationMutationKind.Spawn || Kind == NightmareLocationMutationKind.RefreshItem)
             {
@@ -66,6 +73,14 @@ namespace DWMPHorde.Networking
                 state.PrefabPath = r.GetString();
                 state.Rx = r.GetFloat(); state.Ry = r.GetFloat(); state.Rz = r.GetFloat();
                 state.Sx = r.GetFloat(); state.Sy = r.GetFloat(); state.Sz = r.GetFloat();
+                state.HasSpriteTint = r.GetBool();
+                if (state.HasSpriteTint)
+                {
+                    state.TintR = r.GetFloat();
+                    state.TintG = r.GetFloat();
+                    state.TintB = r.GetFloat();
+                    state.TintA = r.GetFloat();
+                }
             }
             if (state.Kind == NightmareLocationMutationKind.Spawn || state.Kind == NightmareLocationMutationKind.RefreshItem)
             {

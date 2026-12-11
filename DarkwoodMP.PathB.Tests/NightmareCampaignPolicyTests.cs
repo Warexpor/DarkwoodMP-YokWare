@@ -101,4 +101,61 @@ public class NightmareCampaignPolicyTests
             Assert.True(text.Contains("Prepare()"), $"Missing Prepare() gate in {Path.GetFileName(file)}");
         }
     }
+
+    [Theory]
+    [InlineData("ChomperBlack", true, true, true, true, false, true)]
+    [InlineData("ChomperBlack", true, true, true, false, false, false)]
+    [InlineData("ChomperBlack", true, true, false, true, false, false)]
+    [InlineData("ChomperBlack", false, true, true, true, false, false)]
+    [InlineData("ChomperBlack", true, false, true, true, false, false)]
+    [InlineData("ChomperBlack2", true, true, true, true, false, false)]
+    [InlineData("Chomper", true, true, true, true, false, false)]
+    [InlineData("ChomperBlack", true, true, true, true, true, false)]
+    public void IsChasingBlackChomper_MatchesExactVanillaCriteria(
+        string name, bool alive, bool active, bool chasing, bool targetMatches, bool personalPad, bool expected)
+    {
+        Assert.Equal(expected, NightmareCampaignPolicy.IsChasingBlackChomper(
+            name, alive, active, chasing, targetMatches, personalPad));
+    }
+
+    [Theory]
+    [InlineData(false, true, false, 100f, true, "nightMusic", "Trumpet")]
+    [InlineData(false, true, true, 100f, true, "nightMusic", null)]
+    [InlineData(false, true, true, 100f, true, "Trumpet", "glos")]
+    [InlineData(false, true, true, 100f, false, "Trumpet", "glos")]
+    [InlineData(true, true, false, 100f, true, "nightMusic", null)]
+    [InlineData(false, false, false, 100f, true, "nightMusic", null)]
+    [InlineData(false, true, false, 0f, true, "Trumpet", "nightMusic")]
+    [InlineData(false, true, false, 100f, false, "Trumpet", "nightMusic")]
+    [InlineData(false, true, false, 100f, false, "nightMusic", null)]
+    public void ResolveClientNightChomperTrack_RespectsRainHealthDifficultyAndChase(
+        bool isDay, bool nightmareDiff, bool raining, float health, bool chased, string currentTrack, string expected)
+    {
+        Assert.Equal(expected, NightmareCampaignPolicy.ResolveClientNightChomperTrack(
+            isDay, nightmareDiff, raining, health, chased, currentTrack));
+    }
+
+    [Fact]
+    public void TryExtractUniformSpriteTint_DetectsUniformNonWhiteAndSkipsWhiteOrMixed()
+    {
+        // Uniform RN blue mushroom tint across multiple child sprites.
+        float[] blue = { 0.55f, 0.75f, 1f, 1f, 0.55f, 0.75f, 1f, 1f };
+        Assert.True(NightmareCampaignPolicy.TryExtractUniformSpriteTint(blue, out float r, out float g, out float b, out float a));
+        Assert.Equal(0.55f, r, 3);
+        Assert.Equal(0.75f, g, 3);
+        Assert.Equal(1f, b, 3);
+        Assert.Equal(1f, a, 3);
+
+        // Default white is skipped.
+        float[] white = { 1f, 1f, 1f, 1f, 1f, 1f, 1f, 1f };
+        Assert.False(NightmareCampaignPolicy.TryExtractUniformSpriteTint(white, out _, out _, out _, out _));
+
+        // Mixed per-child randomized colors are skipped.
+        float[] mixed = { 0.8f, 0.8f, 0.8f, 1f, 0.9f, 0.85f, 0.8f, 0.75f };
+        Assert.False(NightmareCampaignPolicy.TryExtractUniformSpriteTint(mixed, out _, out _, out _, out _));
+
+        // Empty / malformed arrays return false.
+        Assert.False(NightmareCampaignPolicy.TryExtractUniformSpriteTint(Array.Empty<float>(), out _, out _, out _, out _));
+        Assert.False(NightmareCampaignPolicy.TryExtractUniformSpriteTint(new[] { 0.5f, 0.5f }, out _, out _, out _, out _));
+    }
 }

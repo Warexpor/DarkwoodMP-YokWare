@@ -86,6 +86,34 @@ public class CoopPolicyTests
         Assert.False(DreamOutcomePolicy.IsFailureCleanup("allDead"));
     }
 
+    [Theory]
+    // Entering morning inside hideout before release -> Add freeze visual.
+    [InlineData(false, true, false, true, false, CoopTimePolicy.MorningFreezeVisualAction.Add)]
+    // Entering morning outside hideout -> None.
+    [InlineData(false, true, false, false, false, CoopTimePolicy.MorningFreezeVisualAction.None)]
+    // Already in morning, not released -> None (no re-add).
+    [InlineData(true, true, false, true, true, CoopTimePolicy.MorningFreezeVisualAction.None)]
+    // Clock released while still inside with local effect -> Remove!
+    [InlineData(true, true, true, true, true, CoopTimePolicy.MorningFreezeVisualAction.Remove)]
+    // Clock released, effect already gone (or leaver walks back in) -> None (never re-add).
+    [InlineData(true, true, true, true, false, CoopTimePolicy.MorningFreezeVisualAction.None)]
+    // Late join mid-morning after clock released -> None (never add).
+    [InlineData(false, true, true, true, false, CoopTimePolicy.MorningFreezeVisualAction.None)]
+    // Morning ends after being in morning -> Remove.
+    [InlineData(true, false, true, true, true, CoopTimePolicy.MorningFreezeVisualAction.Remove)]
+    [InlineData(true, false, false, true, false, CoopTimePolicy.MorningFreezeVisualAction.Remove)]
+    // Outside morning (e.g. Wolf's trap personal timeFreeze) -> None (do not clobber).
+    [InlineData(false, false, false, false, true, CoopTimePolicy.MorningFreezeVisualAction.None)]
+    public void MorningFreezeVisual_ClearsForEveryoneOnReleaseAndNeverReAdds(
+        bool wasAfterNight, bool isAfterNight, bool morningClockReleased,
+        bool localInsideHideout, bool hasLocalTimeFreezeEffect,
+        CoopTimePolicy.MorningFreezeVisualAction expected)
+    {
+        Assert.Equal(expected, CoopTimePolicy.ResolveMorningFreezeVisual(
+            wasAfterNight, isAfterNight, morningClockReleased,
+            localInsideHideout, hasLocalTimeFreezeEffect));
+    }
+
     [Fact]
     public void PermadeathPolicy_MorningWipeApplies_PartyDownAndEligible()
     {

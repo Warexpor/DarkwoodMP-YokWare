@@ -293,6 +293,40 @@ namespace DWMPHorde.Patches
             state.ItemHealth = item != null ? item.health : NoItemHealth;
             state.ItemMaxHealth = item != null ? item.maxHealth : NoItemHealth;
             state.Fixture = BarricadeNetHandlers.CaptureFixture(obj);
+            CaptureSpriteTint(ref state, obj);
+        }
+
+        private static void CaptureSpriteTint(ref NightmareLocationMutationMessage state, GameObject obj)
+        {
+            state.HasSpriteTint = false;
+            if (obj == null)
+                return;
+            tk2dSprite[] sprites = obj.GetComponentsInChildren<tk2dSprite>(includeInactive: true);
+            if (sprites == null || sprites.Length == 0)
+                return;
+            var rgba = new float[sprites.Length * 4];
+            int filled = 0;
+            for (int i = 0; i < sprites.Length; i++)
+            {
+                if (sprites[i] == null)
+                    continue;
+                Color c = sprites[i].color;
+                rgba[filled++] = c.r;
+                rgba[filled++] = c.g;
+                rgba[filled++] = c.b;
+                rgba[filled++] = c.a;
+            }
+            if (filled != rgba.Length)
+                Array.Resize(ref rgba, filled);
+            if (NightmareCampaignPolicy.TryExtractUniformSpriteTint(rgba,
+                out float r, out float g, out float b, out float a))
+            {
+                state.HasSpriteTint = true;
+                state.TintR = r;
+                state.TintG = g;
+                state.TintB = b;
+                state.TintA = a;
+            }
         }
 
         private static void Record(LanNetworkManager net, NightmareLocationMutationMessage state, GameObject obj)
@@ -481,6 +515,16 @@ namespace DWMPHorde.Patches
                     Applied.Add(msg.Id);
                     return true;
                 }
+                // Prevent PositionOverride.init (scheduled 1 frame after Awake) from overwriting
+                // the host's authoritative Y with a randomized default PosType on the client.
+                PositionOverride[] overrides = target.GetComponentsInChildren<PositionOverride>(includeInactive: true);
+                for (int i = 0; i < overrides.Length; i++)
+                {
+                    if (overrides[i] != null)
+                        UnityEngine.Object.Destroy(overrides[i]);
+                }
+                target.transform.position = at;
+                target.transform.eulerAngles = new Vector3(msg.Rx, msg.Ry, msg.Rz);
                 target.name = msg.ObjectName;
                 area.addToObjects(target);
             }
@@ -497,6 +541,7 @@ namespace DWMPHorde.Patches
                     if (msg.Kind == NightmareLocationMutationKind.Spawn)
                     {
                         target.transform.localScale = new Vector3(msg.Sx, msg.Sy, msg.Sz);
+                        ApplySpriteTint(target, msg);
                         ApplyStorySpawnPresentation(target, msg);
                         if (msg.ThrownGasId != 0)
                         {
@@ -542,6 +587,19 @@ namespace DWMPHorde.Patches
                 if (IsTarget(child.gameObject, at, msg.ObjectName))
                     return child.gameObject;
             return null;
+        }
+
+        private static void ApplySpriteTint(GameObject target, NightmareLocationMutationMessage msg)
+        {
+            if (target == null || !msg.HasSpriteTint)
+                return;
+            var tint = new Color(msg.TintR, msg.TintG, msg.TintB, msg.TintA);
+            tk2dSprite[] sprites = target.GetComponentsInChildren<tk2dSprite>(includeInactive: true);
+            for (int i = 0; i < sprites.Length; i++)
+            {
+                if (sprites[i] != null)
+                    sprites[i].color = tint;
+            }
         }
 
         private static void ApplyStorySpawnPresentation(GameObject target, NightmareLocationMutationMessage msg)

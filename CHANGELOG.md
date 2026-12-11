@@ -3,8 +3,16 @@
 ## Versioning
 
 The current product line is `0.9.x`. The product version is
-**0.9.38-RO**. The current Horde wire protocol is **93**. Every install in a session
+**0.9.39-RO**. The current Horde wire protocol is **94**. Every install in a session
 needs the same DLL; the protocol is checked on join.
+
+## 0.9.39-RO — Black Chomper chase music, oven death cleanup, Supernature scenery tint & layering, shared morning thaw, trader reputation label
+
+- **Fixed Nightmare Black Chomper drum music ("Trumpet") playing constantly on clients:** `NightmareChomperChaseMusicPatch` previously scanned for any live `ChomperBlack*` within 900 units on the client, so the drum track started at spawn instead of only while chased. The host now tracks per-peer active chasers in `CombatMusicSync.Tick` (exact `ChomperBlack` name, `chasingTarget`, targeting that peer's proxy, alive, outside personal pads) and sends edge-triggered `PlayerSpecial` updates (`NightmareChomperChase=1/0`), matching vanilla rain precedence and clearing on death, despawn, or disconnect.
+- **Hardened post-death dialogue/oven cleanup and added oven refusal diagnostics:** `CombatDeathStateNetHandlers.HandlePlayerDied` previously did not release `NpcDialogueLock` leases held by a dying player, and vanilla `Player.die` / `resetState` cleared `Player.inDialogue` and `Player.inLevelingMenu` without closing `DialogueWindow` or tearing down `LevelingMenu` (leaving leases renewing every 30 s and menu state dirty). Death now closes open dialogue/leveling menus and releases the dead player's NPC locks on both host and client, morning night-death release clears stuck interaction flags (`performingAction`, `jumping`, `weaponIsStuck`, `inBearTrap`, `immobilised`, `UiInputLock`), and refused oven interactions (`tryToCook`, `tryToTalk`, `LevelingMenu.show`, `onTweenedBlackScreenTop`, and locked oven dialogue) log `[Oven]` diagnostics with full state.
+- **Fixed Supernature scenery tint and layering on clients (protocol 94):** `NightmareLocationMutationMessage` now carries uniform sprite tint (such as Reoccurring Nightmare's blue `expObj_mushrooms_area_01` patches) and applies it across child `tk2dSprite` components on clients. Replicated location spawns now destroy `PositionOverride` components immediately after `Core.AddPrefab` and re-assert the host's exact position and rotation so client-side `PositionOverride.init` cannot overwrite the host's layering Y one frame later. Added a `supernature` TestPilot dump command for host/client diffing.
+- **Cleared morning time-freeze visuals for everyone when any player leaves the hideout (protocol 94):** `TimeSyncMessage` now carries `MorningClockReleased`, set and broadcast immediately when `MorningHideoutHold` releases the clock. Both the host and all clients still inside the hideout clear the grey LUT and `timeFreeze` icon at once while keeping the morning trader hold untouched until the hideout empties, and returning players or late joiners do not re-freeze.
+- **Clarified Shared trader reputation label and docs:** renamed Host settings > **Shared reputation** to **Shared trader reputation** (with matching Russian localization and `docs/CONFIG.md` entry), and updated `README.md` and `docs/HOW_COOP_WORKS.md` to reflect that trader reputation is shared by default with a Host settings toggle for per-player morning standing.
 
 ## 0.9.38-RO — Settings Voice tab bar, VoiceHud solo-host cycling, menu layout & slider fixes
 

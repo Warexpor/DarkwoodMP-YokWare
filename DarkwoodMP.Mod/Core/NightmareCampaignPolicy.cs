@@ -205,5 +205,45 @@ namespace DWMPHorde
         internal static bool ShouldReleaseLevelingHold(bool forceHide, bool skillsMenuOpen,
             bool wantToLevel, bool activeInHierarchy, bool openedAndTweened)
             => forceHide || (!skillsMenuOpen && !wantToLevel && activeInHierarchy && openedAndTweened);
+
+        internal static bool IsChasingBlackChomper(string objectName, bool alive, bool activeInHierarchy,
+            bool chasingTarget, bool targetMatchesProxy, bool inPersonalPad)
+            => !inPersonalPad && alive && activeInHierarchy && chasingTarget && targetMatchesProxy
+                && string.Equals(objectName, "ChomperBlack", StringComparison.Ordinal);
+
+        internal static string ResolveClientNightChomperTrack(bool isDay, bool isNightmareDifficulty,
+            bool isRaining, float playerHealth, bool chasedByBlackChomper, string currentTrack)
+        {
+            if (isDay || !isNightmareDifficulty)
+                return null;
+            if (isRaining)
+                return string.Equals(currentTrack, "Trumpet", StringComparison.Ordinal) ? "glos" : null;
+            if (chasedByBlackChomper && playerHealth > 0f)
+                return "Trumpet";
+            if (string.Equals(currentTrack, "Trumpet", StringComparison.Ordinal))
+                return "nightMusic";
+            return null;
+        }
+
+        internal static bool TryExtractUniformSpriteTint(float[] rgba,
+            out float r, out float g, out float b, out float a)
+        {
+            r = g = b = a = 1f;
+            if (rgba == null || rgba.Length < 4 || (rgba.Length & 3) != 0)
+                return false;
+            float r0 = rgba[0], g0 = rgba[1], b0 = rgba[2], a0 = rgba[3];
+            const float eps = 0.01f;
+            if (Math.Abs(r0 - 1f) <= eps && Math.Abs(g0 - 1f) <= eps
+                && Math.Abs(b0 - 1f) <= eps && Math.Abs(a0 - 1f) <= eps)
+                return false;
+            for (int i = 4; i < rgba.Length; i += 4)
+            {
+                if (Math.Abs(rgba[i] - r0) > eps || Math.Abs(rgba[i + 1] - g0) > eps
+                    || Math.Abs(rgba[i + 2] - b0) > eps || Math.Abs(rgba[i + 3] - a0) > eps)
+                    return false;
+            }
+            r = r0; g = g0; b = b0; a = a0;
+            return true;
+        }
     }
 }

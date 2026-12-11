@@ -7,6 +7,7 @@ using DWMPHorde.Players;
 using DWMPHorde.Sync;
 using DG.Tweening;
 using HarmonyLib;
+using LiteNetLib;
 using UnityEngine;
 
 namespace DWMPHorde.Patches
@@ -261,52 +262,96 @@ namespace DWMPHorde.Patches
     }
 
     /// <summary>
-    /// NIGHT-26: Derives Nightmare Black Chomper chase music ("Trumpet") on clients from
-    /// nearby live host-synced ChomperBlack entities, since AI targeting runs on the host.
+    /// Host tracks which client a live ChomperBlack is actively chasing and sends edge-triggered
+    /// PlayerSpecial messages so clients only hear the Nightmare "Trumpet" track while chased.
+    /// </summary>
+    internal static class NightmareChomperChaseMusic
+    {
+        internal const string ChaseStarted = "NightmareChomperChase=1";
+        internal const string ChaseEnded = "NightmareChomperChase=0";
+
+        private static readonly HashSet<int> _chasedPeers = new HashSet<int>(); // reset-in: Reset
+        private static bool _localChased; // reset-in: Reset
+
+        internal static bool LocalChased => _localChased;
+
+        internal static void Reset()
+        {
+            _chasedPeers.Clear();
+            _localChased = false;
+        }
+
+        internal static void ClearPeer(int playerId) => _chasedPeers.Remove(playerId);
+
+        internal static void ClearLocal()
+        {
+            _localChased = false;
+            NightmareChomperChaseMusicPatch.ApplyToLocal();
+        }
+
+        internal static bool IsChasingBlackChomper(Character c)
+            => c != null && NightmareCampaignPolicy.IsChasingBlackChomper(
+                c.gameObject.name,
+                c.alive,
+                c.gameObject.activeInHierarchy,
+                c.behaviour == Character.Behaviour.chasingTarget,
+                c.target != null,
+                PersonalPads.Contains(c.transform));
+
+        internal static void SyncPeer(LanNetworkManager net, int playerId, bool chased)
+        {
+            if (!net.IsPeerReadyForGameplay(playerId))
+                return;
+            bool changed = chased ? _chasedPeers.Add(playerId) : _chasedPeers.Remove(playerId);
+            if (!changed)
+                return;
+            var msg = new PlayerSpecialMessage { Method = chased ? ChaseStarted : ChaseEnded };
+            net.SendToPlayer(playerId, NetMessageType.PlayerSpecial, msg.Serialize, DeliveryMethod.ReliableOrdered);
+        }
+
+        internal static void ApplyChase(bool chased)
+        {
+            _localChased = chased;
+            NightmareChomperChaseMusicPatch.ApplyToLocal();
+        }
+    }
+
+    /// <summary>
+    /// Applies host-authoritative Nightmare Black Chomper chase music ("Trumpet") on clients,
+    /// matching vanilla rain precedence and health/difficulty checks.
     /// </summary>
     [HarmonyPatch(typeof(WhereAmI), nameof(WhereAmI.checkWhereAmI))]
     internal static class NightmareChomperChaseMusicPatch
     {
         private static bool Prepare() => InstalledGame.NightmareCoopEnabled;
 
-        private static void Postfix()
+        private static void Postfix() => ApplyToLocal();
+
+        internal static void ApplyToLocal()
         {
-            if (!ClientWorldHelper.IsClient || Core.isDay() || Core.currentProfile == null
-                || Core.currentProfile.difficulty != GameProfile.Difficulty.nightmare)
-                return;
-            if (Singleton<Rain>.Instance != null && Singleton<Rain>.Instance.Raining)
+            if (!ClientWorldHelper.IsClient || Core.currentProfile == null)
                 return;
             Player p = Player.Instance;
             Controller ctrl = Singleton<Controller>.Instance;
-            if (p == null || ctrl == null || p.Health <= 0f)
+            if (p == null || ctrl == null)
                 return;
-
-            bool chased = false;
-            Character[] all;
-            int count = CharacterTracker.CopyAll(out all);
-            Vector3 myPos = p.transform.position;
-            for (int i = 0; i < count; i++)
-            {
-                Character c = all[i];
-                if (c != null && c.alive && c.gameObject.activeInHierarchy
-                    && c.gameObject.name.StartsWith("ChomperBlack", StringComparison.Ordinal)
-                    && Core.trueDistance(myPos, c.transform.position) <= 900f)
-                {
-                    chased = true;
-                    break;
-                }
-            }
-
-            if (chased && (ctrl.musicTrack != "Trumpet" || !ctrl.isPlayingMusic()))
+            bool raining = Singleton<Rain>.Instance != null && Singleton<Rain>.Instance.Raining;
+            bool nightmareDifficulty = Core.currentProfile.difficulty == GameProfile.Difficulty.nightmare;
+            string desired = NightmareCampaignPolicy.ResolveClientNightChomperTrack(
+                Core.isDay(), nightmareDifficulty, raining, p.Health,
+                NightmareChomperChaseMusic.LocalChased, ctrl.musicTrack);
+            if (desired == null)
+                return;
+            if (desired == "Trumpet" && (ctrl.musicTrack != "Trumpet" || !ctrl.isPlayingMusic()))
             {
                 ctrl.stopMusic();
                 ctrl.musicTrack = "Trumpet";
                 ctrl.startMusic(0.8f);
             }
-            else if (!chased && ctrl.musicTrack == "Trumpet")
+            else if ((desired == "nightMusic" || desired == "glos") && ctrl.musicTrack == "Trumpet")
             {
                 ctrl.stopMusic();
-                ctrl.musicTrack = "nightMusic";
+                ctrl.musicTrack = desired;
                 ctrl.startMusic(1f);
             }
         }
