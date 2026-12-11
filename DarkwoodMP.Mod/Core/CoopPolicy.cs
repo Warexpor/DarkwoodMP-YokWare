@@ -30,6 +30,31 @@ namespace DWMPHorde
         public static bool SharedClockSteps(bool worldHeld, bool hostCounts, bool anyRemoteCounts)
             => !worldHeld && (hostCounts || anyRemoteCounts);
 
+        public enum MorningFreezeVisualAction : byte
+        {
+            None = 0,
+            Add = 1,
+            Remove = 2
+        }
+
+        /// <summary>
+        /// Client morning freeze visual (grey LUT + timeFreeze icon) decision from host TimeSync.
+        /// Once any player leaves the hideout (<paramref name="morningClockReleased"/>), the freeze
+        /// clears for everyone and is never re-added even while the trader hold keeps isAfterNight true.
+        /// </summary>
+        public static MorningFreezeVisualAction ResolveMorningFreezeVisual(
+            bool wasAfterNight, bool isAfterNight, bool morningClockReleased,
+            bool localInsideHideout, bool hasLocalTimeFreezeEffect)
+        {
+            if (!isAfterNight)
+                return wasAfterNight ? MorningFreezeVisualAction.Remove : MorningFreezeVisualAction.None;
+            if (morningClockReleased)
+                return hasLocalTimeFreezeEffect ? MorningFreezeVisualAction.Remove : MorningFreezeVisualAction.None;
+            return !wasAfterNight && localInsideHideout && !hasLocalTimeFreezeEffect
+                ? MorningFreezeVisualAction.Add
+                : MorningFreezeVisualAction.None;
+        }
+
         public const int MinutesPerDay = 1440;
 
         public static int WrapMinute(int time)

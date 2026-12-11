@@ -420,12 +420,12 @@ namespace DWMPHorde.Sync
         }
 
         /// <summary>
-        /// Host disconnect: drop every NPC lock held by the leaver and fan release so
+        /// Host disconnect/death: drop every NPC lock held by the player and fan release so
         /// remaining peers are not stuck "Someone is already talking…" for up to the
         /// 90s lease. Local-only <see cref="ReleaseAllForPlayer"/> covers roster prune.
         /// </summary>
-        /// <returns>The NPCs whose talk the leaver still held (their close events have not run).</returns>
-        internal static List<NpcRef> HostReleaseAllForPlayer(LanNetworkManager net, int playerId)
+        /// <returns>The NPCs whose talk the player still held (their close events have not run).</returns>
+        internal static List<NpcRef> HostReleaseAllForPlayer(LanNetworkManager net, int playerId, string reason = "disconnect")
         {
             var released = new List<NpcRef>(1);
             if (playerId < 0 || _locks.Count == 0) return released;
@@ -441,7 +441,7 @@ namespace DWMPHorde.Sync
             }
             if (released.Count == 0) return released;
             ModLog.Event(LogCat.Session,
-                "[DialogLock] released " + released.Count + " NPC lock(s) for disconnect p" + playerId);
+                "[DialogLock] released " + released.Count + " NPC lock(s) for " + reason + " p" + playerId);
             return released;
         }
 

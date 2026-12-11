@@ -139,7 +139,7 @@ namespace DWMPHorde
             { "Other players' steps", "Шаги других игроков" },
             { "Friendly fire", "Огонь по своим" },
             { "Oven essence", "Эссенция для печи" },
-            { "Shared reputation", "Общая репутация" },
+            { "Shared trader reputation", "Общая репутация торговцев" },
             { "Shared lives", "Общие жизни" },
             { "Night monsters", "Ночные твари" },
             { "Scale night by party", "Ночные твари от группы" },

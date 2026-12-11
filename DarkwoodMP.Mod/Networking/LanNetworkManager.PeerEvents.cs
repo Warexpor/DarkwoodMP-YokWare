@@ -164,6 +164,7 @@ namespace DWMPHorde.Networking
             Sync.PeerItemPresence.ClearPlayer(playerId);
             Patches.NightmareSharedToolPatch.ClearPeer(playerId);
             Patches.NightmareTankChaseGate.ClearPeer(playerId);
+            Patches.NightmareChomperChaseMusic.ClearPeer(playerId);
             Patches.NightmareThrowableLandingPatch.ClearPeer(playerId);
             Patches.NightmareWorkbenchCraftPatch.ClearPeer(playerId);
             ClearStableClientKey(playerId);

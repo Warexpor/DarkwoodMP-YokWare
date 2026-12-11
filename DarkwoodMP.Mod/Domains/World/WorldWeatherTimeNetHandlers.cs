@@ -183,7 +183,8 @@ namespace DWMPHorde.Networking
                 VillagersAway = Sync.NightVillage.Away,
                 ProfileDay = Core.currentProfile?.day ?? 1,
                 StepInterval = ctrl != null ? ctrl.timeChangeInterval : 1f,
-                Baseline = targetPlayerId > 0
+                Baseline = targetPlayerId > 0,
+                MorningClockReleased = ctrl != null && ctrl.isAfterNight && Patches.MorningHideoutHold.ClockReleased
             };
             Dreams dreams = Dreams.Instance;
             msg.OverworldTime = Sync.PersonalPrologue.HostWorldTime(
@@ -234,19 +235,26 @@ namespace DWMPHorde.Networking
             }
 
             // Apply full isAfterNight from host (true and false).
-                // Do not call startAfterNight or endAfterNight; those spawn traders,
+            // Do not call startAfterNight or endAfterNight; those spawn traders,
             // grant rep, and destroy NPCs; host owns that. Client only mirrors
             // freeze flag + timeFreeze VFX so PlayerState.AfterNightActive matches.
-            if (msg.IsAfterNight && !ctrl.isAfterNight)
+            ctrl.isAfterNight = msg.IsAfterNight;
+            bool hasLocalTimeFreeze = Player.Instance != null && Player.Instance.effects != null
+                && Player.Instance.effects.hasEffectType(CharacterEffectType.timeFreeze);
+            // Only treat timeFreeze as a removable morning freeze if the morning path added it;
+            // otherwise a Wolf trap or GameEvent.setTimeFreeze during a held morning would be cleared.
+            bool hasLocalMorningFreeze = Patches.MorningHideoutHold.LocalMorningFreezeActive && hasLocalTimeFreeze;
+            bool localInsideHideout = Player.Instance != null && Player.Instance.effects != null
+                && Patches.MorningHideoutHold.LocalPositionInside();
+            CoopTimePolicy.MorningFreezeVisualAction visual = CoopTimePolicy.ResolveMorningFreezeVisual(
+                wasAfterNight, msg.IsAfterNight, msg.MorningClockReleased,
+                localInsideHideout, hasLocalMorningFreeze);
+            if (visual == CoopTimePolicy.MorningFreezeVisualAction.Add)
             {
-                ctrl.isAfterNight = true;
                 try
                 {
-                    // Vanilla's end-of-night effect is for the player at home; one out in the
-                    // forest or inside a location at dawn gets no morning, only the flag.
-                    if (Player.Instance != null && Player.Instance.effects != null
-                        && Patches.MorningHideoutHold.LocalPositionInside())
-                        ctrl.addAfterNightEffect();
+                    ctrl.addAfterNightEffect();
+                    Patches.MorningHideoutHold.MarkLocalMorningFreezeAdded();
                 }
                 catch (System.Exception ex)
                 {
@@ -254,22 +262,13 @@ namespace DWMPHorde.Networking
                         ModRuntime.Log?.LogWarning("[TimeSync] addAfterNightEffect: " + ex.Message);
                 }
             }
-            else if (!msg.IsAfterNight && ctrl.isAfterNight)
+            else if (visual == CoopTimePolicy.MorningFreezeVisualAction.Remove)
             {
-                ctrl.isAfterNight = false;
-                try
-                {
-                    ctrl.removeAfterNightEffect();
-                }
-                catch (System.Exception ex)
-                {
-                    if (ModRuntime.VerboseLogging)
-                        ModRuntime.Log?.LogWarning("[TimeSync] removeAfterNightEffect: " + ex.Message);
-                }
-                // Host endAfterNight destroyed the trader; mirror the despawn without advancing time.
-                if (wasAfterNight)
-                    CleanupClientMorningTrader();
+                Patches.MorningHideoutHold.ClearLocalMorningFreeze(ctrl);
             }
+            // Host endAfterNight destroyed the trader; mirror the despawn without advancing time.
+            if (!msg.IsAfterNight && wasAfterNight)
+                CleanupClientMorningTrader();
 
             bool dreamClock = Core.EnteringDream
                 || (Dreams.Instance != null && (Dreams.Instance.dreaming || Dreams.Instance.dreamPrepared || Dreams.Instance.switchingDream))

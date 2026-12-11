@@ -871,7 +871,7 @@ namespace DWMPHorde
             z -= step;
             b.Choice("Oven essence", z, LootChoices, () => ModConfig.GetLootShareMode() == LootShareMode.Off ? 0 : 1, SetLoot);
             z -= step;
-            b.Choice("Shared reputation", z, YesNo, () => ModConfig.SharedTraderReputation == null || ModConfig.SharedTraderReputation.Value ? 1 : 0,
+            b.Choice("Shared trader reputation", z, YesNo, () => ModConfig.SharedTraderReputation == null || ModConfig.SharedTraderReputation.Value ? 1 : 0,
                 i => { if (ModConfig.SharedTraderReputation != null) ModConfig.SharedTraderReputation.Value = i == 1; });
             z -= step;
             b.Choice("Shared lives", z, YesNo, () => ModConfig.SharedLivesEnabled == null || ModConfig.SharedLivesEnabled.Value ? 1 : 0,

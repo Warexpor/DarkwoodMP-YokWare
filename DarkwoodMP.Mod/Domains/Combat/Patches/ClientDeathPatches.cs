@@ -101,6 +101,9 @@ namespace DWMPHorde.Patches
                 w => new PlayerLightStateMessage { LightOn = false }.Serialize(w),
                 DeliveryMethod.ReliableOrdered);
 
+            NightmareChomperChaseMusic.ClearLocal();
+            LevelingMenuLayoutStabilizer.CleanupOnLocalDeath(net);
+
             if (isNight)
             {
                 DeathStateTracker.OnLocalNightDeath(pos, permadeathEligible);

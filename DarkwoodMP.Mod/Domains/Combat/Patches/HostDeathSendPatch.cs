@@ -100,6 +100,8 @@ namespace DWMPHorde.Patches
                 w => new PlayerLightStateMessage { LightOn = false }.Serialize(w),
                 DeliveryMethod.ReliableOrdered);
 
+            LevelingMenuLayoutStabilizer.CleanupOnLocalDeath(net);
+
             if (isNight)
             {
                 DeathStateTracker.OnLocalNightDeath(pos, permadeathEligible, vanillaEndsRun);

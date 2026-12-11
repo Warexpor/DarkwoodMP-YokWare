@@ -59,7 +59,23 @@ namespace DWMPHorde.Networking
             }
 
             if (_net.Role == NetworkRole.Host)
+            {
                 Patches.MorningHideoutHold.TryEndIfHideoutEmpty();
+                Patches.NightmareChomperChaseMusic.ClearPeer(playerId);
+                // Release any NPC/oven dialogue locks held by the dead peer so nobody (including
+                // the peer after respawn) is blocked on a stale lease until disconnect.
+                DialogMirror.HostPeerLeft(_net, playerId);
+                var deadTalks = NpcDialogueLock.HostReleaseAllForPlayer(_net, playerId, "death");
+                for (int i = 0; i < deadTalks.Count; i++)
+                {
+                    _net.DialogOutcomeApplyHandlers?.RushWorldOnlyDrainForRelease(deadTalks[i], playerId);
+                    _net.DialogOutcomeCloseHandlers?.HostFireNpcCloseDialogue(deadTalks[i]);
+                }
+            }
+            else
+            {
+                NpcDialogueLock.ReleaseAllForPlayer(playerId);
+            }
 
             // Shared lives: every remote death dips the pool for the party. Hitting zero
             // ends the run for everyone on the spot instead of spectating the wipe out.

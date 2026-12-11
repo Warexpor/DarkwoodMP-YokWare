@@ -554,17 +554,22 @@ reinstall), so a returning player is not taken for a new one.
 - **Morning is per hideout and per player.** Every hideout a living player greets
   the dawn in gets its own morning: the screen effect, cleared night creatures.
   The trader (or the Wolfman) is one man and comes to one hideout: the one with
-  the most players, a tie going to the host's. Each surviving player standing in
-  a hideout at dawn gets their own reward (trader standing), trader there or not.
-  A player away from a hideout or fallen during the night gets no survival reward.
+  the most players, a tie going to the host's. Morning trader reputation is shared
+  by default (`Shared trader reputation` in Host settings): each surviving player
+  standing in a hideout at dawn adds their survival reward to the shared pool,
+  trader there or not (turning the setting off restores per-player morning trader
+  standing while keeping stock and story NPC reputation shared). A player away
+  from a hideout or fallen during the night gets no survival reward.
   In Reoccurring Nightmare, the trader applies a fallen player's signed
   Survival Pittance at the hideout where the player respawns, and a fallen
-  player with Vigilant still receives their trader reputation independently.
+  player with Vigilant still receives their trader reputation reward.
   When the Wolfman visits at dawn, living players receive his morning standing.
-- **The morning holds until the hideout is empty, the clock does not.** One player
+- **The morning holds until the hideout is empty, the clock and freeze visual do not.** One player
   walking out does not despawn the trader for the others, but the clock runs again
-  for everyone from the moment the first player (host or client) walks out into the
-  open world. A player who spent the night in a village (or any other location that
+  and the grey morning time-freeze look and icon clear for everyone (including
+  players still inside the hideout) from the moment the first player (host or client)
+  walks out into the open world. Walking back in or joining mid-morning after release
+  does not re-freeze. A player who spent the night in a village (or any other location that
   stops the clock) does not start it: while the party stays in hideouts and villages
   the morning stays frozen. A morning still held at dusk ends then. The trader restocks only when nobody is trading with it.
 - **Generators:** fuel is host-owned. A client's switch or refuel is a request. The
@@ -1295,9 +1300,13 @@ By design:
 ### Reoccurring Nightmare v1.1g
 
 The host evaluates Radio Tower gates against the player attempting entry and
-publishes shared location changes from padlock 8684. Clients use the host's
+publishes shared location changes from padlock 8684, including Supernature
+scenery sprite tints and exact host layering (disabling client-side
+`PositionOverride` re-randomization on replicated spawns). Clients use the host's
 clock for Dread Night and Weak Oven warnings and defer shared expiry and
-overworld spawns to the host.
+overworld spawns to the host. Nightmare Black Chomper chase music (`Trumpet`)
+is driven by the host's live chaser check per player rather than client
+proximity, respecting vanilla rain precedence and clearing on death or chase end.
 
 Trader stock and reputation are shared. The host runs stock rolls with the
 interacting player's location, inventory and vital upgrades, and prices

@@ -4,8 +4,8 @@ Host-authoritative co-op multiplayer mod for **Darkwood** (vanilla 1.4.2 and Reo
 
 | | |
 |---|---|
-| Product | YokWare Branch **0.9.38-RO** |
-| Wire | Horde protocol **93** |
+| Product | YokWare Branch **0.9.39-RO** |
+| Wire | Horde protocol **94** |
 | Players | Up to 16 (`MaxPlayers`, default 8, host included) |
 | Transport | LAN (LiteNetLib) or Steam lobbies (SteamNetworkingSockets) |
 | Loaders | BepInEx 5.x or MelonLoader 0.7.x |
@@ -19,7 +19,7 @@ All players in a session must run the same mod version; joining with a mismatch 
 ## How co-op works
 
 - **Shared world, host authority.** The host runs the simulation, AI, story, clock, and world save. Items are unique, containers and doors open for everyone, and story choices, journal entries, NPCs, and workbenches are shared.
-- **Personal characters.** Each player keeps their own inventory, health, skills, level, recipes, home hideout, and trader reputation.
+- **Personal characters.** Each player keeps their own inventory, health, skills, level, recipes, and home hideout. Trader reputation is shared by default, with a Host settings toggle (`Shared trader reputation`) for per-player morning trader standing.
 - **Adapted single-player rules.** Menus protect the player instead of pausing the world (the world pauses only when everyone opens the pause menu). Dying at night lets you spectate until morning instead of ending the night for everyone. Each player plays their own prologue; dreams pull the whole party together.
 - **Built-in voice, radio, and chat.** Proximity voice chat works over both LAN and Steam without needing a Steam client, plus craftable walkie-talkies (level 3 workbench by default: 2 scrap, 1 wire) and text chat.
 

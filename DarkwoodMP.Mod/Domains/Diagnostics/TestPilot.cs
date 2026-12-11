@@ -628,6 +628,44 @@ namespace DWMPHorde.Sync
                     Out($"  {ovens.Count} oven(s) cached");
                     return;
                 }
+                case "supernature":
+                {
+                    // Dump Supernature scenery poses, Y, scale, sprite tint, and parent for host/client diffing.
+                    string[] prefixes =
+                    {
+                        "roots_mutated_", "roots_forest_", "expObj_mushrooms_area_01",
+                        "hole_medium_forest_01", "hole_inv_dynamic", "mushroomHuge_"
+                    };
+                    var matches = new List<Transform>();
+                    foreach (Transform t in UnityEngine.Object.FindObjectsOfType<Transform>(includeInactive: true))
+                    {
+                        if (t == null) continue;
+                        string n = t.gameObject.name;
+                        for (int i = 0; i < prefixes.Length; i++)
+                        {
+                            if (n.StartsWith(prefixes[i], System.StringComparison.Ordinal))
+                            {
+                                matches.Add(t);
+                                break;
+                            }
+                        }
+                    }
+                    matches.Sort((x, y) => Flat(p.transform.position, x.position).CompareTo(Flat(p.transform.position, y.position)));
+                    int shown = 0;
+                    foreach (Transform t in matches)
+                    {
+                        if (shown >= 30) break;
+                        tk2dSprite sp = t.GetComponentInChildren<tk2dSprite>(includeInactive: true);
+                        string tint = sp != null
+                            ? $"({sp.color.r:F2},{sp.color.g:F2},{sp.color.b:F2},{sp.color.a:F2})"
+                            : "-";
+                        string par = t.parent != null ? t.parent.name : "null";
+                        Out($"  {t.name} pos=({t.position.x:F1},{t.position.y:F2},{t.position.z:F1}) scale=({t.localScale.x:F2},{t.localScale.y:F2},{t.localScale.z:F2}) tint={tint} parent={par}");
+                        shown++;
+                    }
+                    Out($"  {matches.Count} supernature object(s) found");
+                    return;
+                }
                 case "nightroster":
                 {
                     // Host: the live night roster, original and per-hideout copy, plus quota state.

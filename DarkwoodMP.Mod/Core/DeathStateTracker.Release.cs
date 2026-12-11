@@ -229,6 +229,19 @@ namespace DWMPHorde
 
             player.invulnerable = false;
             player.noClipMode = false;
+            if (player.immobilised)
+                player.stopImmobilise();
+            player.performingAction = false;
+            player.jumping = false;
+            player.weaponIsStuck = false;
+            player.inBearTrap = false;
+            player.startingInBearTrap = false;
+            player.inDialogue = false;
+            player.inLevelingMenu = false;
+            player.inShop = false;
+            if (player.Rigidbody != null)
+                player.Rigidbody.constraints = player.normalConstraints;
+            UiInputLock.ReleaseAll();
             try
             {
                 if (worldAuthority)
