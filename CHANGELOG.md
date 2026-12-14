@@ -3,8 +3,12 @@
 ## Versioning
 
 The current product line is `0.9.x`. The product version is
-**0.9.39-RO**. The current Horde wire protocol is **94**. Every install in a session
+**0.9.40-RO**. The current Horde wire protocol is **94**. Every install in a session
 needs the same DLL; the protocol is checked on join.
+
+## 0.9.40-RO — Frozen enemy pathfinding fix after dream/location static saves
+
+- **Fixed all enemies freezing in place (only attacking in melee reach) after reloading a co-op save:** vanilla `AstarData.RemoveGraph` (called when leaving the prologue, a dream, or an outside location) leaves a `null` slot in `astarData.graphs[]`. When a later static save (`SaveManager.saveStatic`, including host world-share resends) serialized that array, `AstarSerializer` wrote `null` entries into `meta.json`; on the next load, A*'s `TinyJsonDeserializer` failed to consume the comma after `null` in `List<string>`, shifting every later graph's GUID/type and throwing a mismatch that silently wiped all pathfinding graphs to empty (`NavGraph[0]`), and the next static save overwrote `savs.dat` without pathfinding data. Added `AstarGraphSavePatches` / `AstarGraphSavePolicy` to strip `null` holes before serializing graphs, repair comma-shifted `meta.json` lists on load, refuse to overwrite an existing generated world's `savs.dat` with an empty pathfinding graph, and automatically rebuild all overworld and outside-location pathfinding graphs from the loaded world geometry when loading a save whose `savs.dat` was already stripped to zero graphs (persisting the repaired `savs.dat` on the next save).
 
 ## 0.9.39-RO — Black Chomper chase music, oven death cleanup, Supernature scenery tint & layering, shared morning thaw, trader reputation label
 
