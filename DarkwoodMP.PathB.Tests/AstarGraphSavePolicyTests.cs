@@ -63,5 +63,17 @@ namespace DarkwoodMP.PathB.Tests
             Assert.Equal(expectedBlock,
                 AstarGraphSavePolicy.ShouldBlockEmptyGraphStaticSave(isRandomGen, existsOnDisk, nonNullCount));
         }
+
+        [Theory]
+        [InlineData(true, true, 0, true)]
+        [InlineData(true, true, 9, false)]
+        [InlineData(false, true, 0, false)]
+        [InlineData(true, false, 0, false)]
+        public void ShouldRebuildMissingGraphsOnLoad_OnlyTriggersDuringSaveLoadWithZeroGraphs(
+            bool loadingGame, bool hasWorldGen, int nonNullCount, bool expectedRebuild)
+        {
+            Assert.Equal(expectedRebuild,
+                AstarGraphSavePolicy.ShouldRebuildMissingGraphsOnLoad(loadingGame, hasWorldGen, nonNullCount));
+        }
     }
 }

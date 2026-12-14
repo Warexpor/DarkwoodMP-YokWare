@@ -1,8 +1,11 @@
+using System;
+using System.Collections.Generic;
 using System.IO;
 using DWMPHorde.Logging;
 using HarmonyLib;
 using Pathfinding;
 using Pathfinding.Serialization;
+using UnityEngine;
 
 namespace DWMPHorde.Patches
 {
@@ -109,6 +112,153 @@ namespace DWMPHorde.Patches
                 return false;
             }
             return true;
+        }
+    }
+
+    /// <summary>
+    /// Auto-recovers saves whose <c>savs.dat</c> was previously overwritten with 0 pathfinding
+    /// graphs. Runs right before <see cref="WorldGrid.registerOnStartObjects"/> during
+    /// <see cref="SaveManager.Load"/>: temporarily activates inactive non-character cullables
+    /// (and spawned locations) so every wall/tree/rock collider is present for the physics scan,
+    /// rebuilds the 9 overworld <see cref="GridGraph"/>s via <see cref="WorldGenerator.scanPaths"/>
+    /// plus any spawned outside-location graphs, restores every object's exact active state, and
+    /// marks <see cref="OutsideLocations.addedNewLocation"/> so the next save persists the
+    /// repaired <c>savs.dat</c>.
+    /// </summary>
+    [HarmonyPatch(typeof(WorldGrid), nameof(WorldGrid.registerOnStartObjects))]
+    public static class WorldGridRebuildMissingAstarGraphsOnLoadPatch
+    {
+        private const int VanillaObstacleLayerMask = 25198592;
+
+        private static void Prefix(WorldGrid __instance)
+        {
+            if (AstarPath.active == null || AstarPath.active.astarData == null)
+                return;
+
+            WorldGenerator wg = Singleton<WorldGenerator>.Instance;
+            int nonNull = AstarGraphSavePolicy.CountNonNull(AstarPath.active.astarData.graphs);
+            if (!AstarGraphSavePolicy.ShouldRebuildMissingGraphsOnLoad(Core.loadingGame, wg != null, nonNull))
+                return;
+
+            ModLog.Warn(LogCat.Save,
+                "[AstarSave] loaded save has 0 pathfinding graphs — rebuilding from world geometry");
+
+            var reactivated = new List<GameObject>(256);
+            try
+            {
+                // Activate inactive world/location static geometry so A* physics checks see walls,
+                // trees, fences, and rocks even if the save was written while distant nodes were culled.
+                if (__instance != null && __instance.grids != null)
+                {
+                    for (int g = 0; g < __instance.grids.Count; g++)
+                    {
+                        var grid = __instance.grids[g];
+                        if (grid?.cullables == null)
+                            continue;
+                        for (int i = 0; i < grid.cullables.Count; i++)
+                        {
+                            CullableObject co = grid.cullables[i];
+                            if (co == null)
+                                continue;
+                            GameObject go = co.gameObject;
+                            if (go == null || go.activeSelf)
+                                continue;
+                            if (co.GetComponent<Character>() != null)
+                                continue;
+                            go.SetActive(true);
+                            reactivated.Add(go);
+                        }
+                    }
+                }
+
+                OutsideLocations outside = Singleton<OutsideLocations>.Instance;
+                if (outside != null && outside.spawnedLocations != null)
+                {
+                    foreach (var kv in outside.spawnedLocations)
+                    {
+                        Location loc = kv.Value;
+                        if (loc == null || loc.gameObject == null || loc.gameObject.activeSelf)
+                            continue;
+                        loc.gameObject.SetActive(true);
+                        reactivated.Add(loc.gameObject);
+                    }
+                }
+
+                Physics.SyncTransforms();
+                wg.scanPaths();
+
+                int outsideRebuilt = RebuildOutsideLocationGraphs(outside);
+                int totalGraphs = AstarGraphSavePolicy.CountNonNull(AstarPath.active.astarData.graphs);
+
+                if (outside != null && totalGraphs > 0)
+                    outside.addedNewLocation = true;
+
+                ModLog.Event(LogCat.Save,
+                    "[AstarSave] rebuilt " + totalGraphs + " pathfinding graph(s) (outside="
+                    + outsideRebuilt + ", reactivated=" + reactivated.Count
+                    + "); next save will persist repaired savs.dat");
+            }
+            catch (Exception ex)
+            {
+                ModLog.Error(LogCat.Save, "[AstarSave] failed to rebuild missing pathfinding graphs", ex);
+            }
+            finally
+            {
+                for (int i = reactivated.Count - 1; i >= 0; i--)
+                {
+                    if (reactivated[i] != null)
+                        reactivated[i].SetActive(false);
+                }
+            }
+        }
+
+        private static int RebuildOutsideLocationGraphs(OutsideLocations outside)
+        {
+            if (outside == null || outside.spawnedLocations == null)
+                return 0;
+
+            int built = 0;
+            foreach (var kv in outside.spawnedLocations)
+            {
+                string locName = kv.Key;
+                Location loc = kv.Value;
+                if (string.IsNullOrEmpty(locName) || loc == null)
+                    continue;
+                if (AstarPath.active.astarData.GetGraph(locName) != null)
+                    continue;
+
+                LocationPreset preset = LocationPreset.getPreset(locName);
+                if (preset != null && preset.noPathfinding)
+                    continue;
+
+                GridGraph gridGraph = (GridGraph)AstarPath.active.astarData.CreateGraph(typeof(GridGraph));
+                gridGraph.name = locName;
+                gridGraph.center = loc.transform.position;
+                gridGraph.neighbours = IntPtr.Size == 4 ? NumNeighbours.Four : NumNeighbours.Eight;
+                gridGraph.nodeSize = 40f;
+                if (preset != null)
+                {
+                    preset.applyPathfinding(gridGraph, (int)loc.transform.rotation.eulerAngles.y);
+                }
+                else
+                {
+                    gridGraph.width = 200;
+                    gridGraph.depth = 200;
+                    gridGraph.UpdateSizeFromWidthDepth();
+                }
+                gridGraph.cutCorners = false;
+                gridGraph.collision.diameter = 1f;
+                gridGraph.collision.mask = VanillaObstacleLayerMask;
+                gridGraph.collision.heightMask = VanillaObstacleLayerMask;
+                gridGraph.collision.unwalkableWhenNoGround = false;
+                AstarPath.active.astarData.AddGraph(gridGraph);
+
+                int idx = Array.IndexOf(AstarPath.active.graphs, gridGraph);
+                if (idx >= 0)
+                    AstarPath.active.ScanLoop(null, 1 << idx);
+                built++;
+            }
+            return built;
         }
     }
 }

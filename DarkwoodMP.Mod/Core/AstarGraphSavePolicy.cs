@@ -84,5 +84,18 @@ namespace DWMPHorde
         {
             return isRandomGenerationWorld && staticFileExistsOnDisk && nonNullGraphCount <= 0;
         }
+
+        /// <summary>
+        /// True when a random-generation save finished loading its world objects with 0 live
+        /// pathfinding graphs, so we should rebuild the overworld and outside-location graphs
+        /// from the loaded scene geometry before <c>WorldGrid</c> culls distant objects.
+        /// </summary>
+        public static bool ShouldRebuildMissingGraphsOnLoad(
+            bool loadingGame,
+            bool hasWorldGenerator,
+            int nonNullGraphCount)
+        {
+            return loadingGame && hasWorldGenerator && nonNullGraphCount <= 0;
+        }
     }
 }
