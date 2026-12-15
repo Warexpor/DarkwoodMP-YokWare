@@ -3,8 +3,12 @@
 ## Versioning
 
 The current product line is `0.9.x`. The product version is
-**0.9.40-RO**. The current Horde wire protocol is **94**. Every install in a session
+**0.9.41-RO**. The current Horde wire protocol is **94**. Every install in a session
 needs the same DLL; the protocol is checked on join.
+
+## 0.9.41-RO — Prevent corpses from hijacking live enemies or landing late swings
+
+- **Fixed corpses briefly standing up or attacking clients:** when a living host enemy without a matched save twin (such as a night spawn or pack creature) passed near a same-type corpse, client fallback position/name matchers (`FindByPositionAndName`, `FindClosestByName`, `FindInactiveCharacter`, `FindSoleUnmapped`) could bind the live enemy to the dead corpse and revive it via `PresentHostRevive` until the real twin matched. Fallback matchers now refuse dead, dying, or finalized `_corpse` bodies when matching a live host enemy (`SaveId` twin lookups still allow real revives). Also guarded host `EnemyAttackSender.Eligible`, client `EnemyAttackNetHandlers.HandleEnemyAttack`, and `ClientEnemySensorPatch.TryHitLocalPlayer` so dead or dying enemies cannot emit, spawn, or land late melee/projectile hits from beyond the grave.
 
 ## 0.9.40-RO — Frozen enemy pathfinding fix after dream/location static saves
 

@@ -19,6 +19,30 @@ namespace DWMPHorde.Networking
         private static readonly Dictionary<int, short> _saveIdOwners = new Dictionary<int, short>(64); // reset-in: Reset
         /// <summary>Host id the next position search is for (argument of <see cref="RejectOtherSaveTwin"/>).</summary>
         private static short _matchHostId; // process-scoped: call-scoped argument, set before each search
+        /// <summary>Whether the host body being matched is alive (prevents live enemies from hijacking corpses).</summary>
+        private static bool _matchHostAlive; // process-scoped: call-scoped argument, set before each search
+
+        /// <summary>True when a local body is dead, dying, or already finalized as a lootable corpse.</summary>
+        internal static bool IsDeadOrCorpse(Character c)
+        {
+            if (c == null)
+                return true;
+            if (!c.alive || c.dying)
+                return true;
+            Item item = c.GetComponent<Item>();
+            return item != null && item.name != null
+                && item.name.EndsWith("_corpse", System.StringComparison.Ordinal);
+        }
+
+        /// <summary>True when the host has already marked this entity dead (not downed/pre-death).</summary>
+        internal static bool IsEntityKnownDead(short hostId)
+        {
+            if (hostId == 0)
+                return false;
+            if (_states.TryGetValue(hostId, out EntityInterpState s) && !s.alive && !s.downed)
+                return true;
+            return _deathAnimationPlayed.Contains(hostId);
+        }
 
         /// <summary>
         /// A position candidate that is the save twin of another host body is not this one's. The
@@ -26,10 +50,13 @@ namespace DWMPHorde.Networking
         /// world gives its bodies ids in this machine's own load order (the chapter-1 village's
         /// woodcutter got the id of a host villager elsewhere and was refused as that one's twin,
         /// so the client never showed him). As in <see cref="FindSaveTwin"/>, it is the other body's
-        /// twin only under that body's name.
+        /// twin only under that body's name. Also refuses dead/corpse bodies when matching a live
+        /// host enemy by position so a nearby corpse is never hijacked and revived.
         /// </summary>
         private static readonly System.Predicate<Character> RejectOtherSaveTwin = c =>
         {
+            if (_matchHostAlive && IsDeadOrCorpse(c))
+                return true;
             int sid = SaveIdOf(c);
             if (sid <= 0 || !_saveIdOwners.TryGetValue(sid, out short owner) || owner == _matchHostId)
                 return false;

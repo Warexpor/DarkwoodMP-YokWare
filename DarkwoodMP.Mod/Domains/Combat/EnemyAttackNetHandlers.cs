@@ -46,6 +46,15 @@ namespace DWMPHorde.Networking
                 return;
 
             Character c = CharacterTracker.FindByStableId(m.EntityId);
+            // A corpse or dying body must never swing or deal damage (late attack packet arriving
+            // right after death, or a corpse whose interpolation state already ended).
+            if ((c != null && ClientEntityInterpolationService.IsDeadOrCorpse(c))
+                || ClientEntityInterpolationService.IsEntityKnownDead(m.EntityId))
+            {
+                EntitySyncLog.CombatTrace("enemyatk:dead", () =>
+                    "[EnemyAttack] drop from dead id=" + m.EntityId, 1f);
+                return;
+            }
             if (c != null && (!ClientEntityInterpolationService.IsHostSynced(m.EntityId) || c.gameObject == null
                 || !c.gameObject.activeInHierarchy))
                 c = null;
