@@ -187,6 +187,7 @@ namespace DWMPHorde.Networking
                                 phantomExcludeBuilt = true;
                             }
                             _matchHostId = e.Index;
+                            _matchHostAlive = e.Alive;
                             Character real = CharacterTracker.FindByPositionAndName(
                                 targetPos, e.EntityName, MatchRadius, _phantomReplaceExclude, RejectOtherSaveTwin);
                             if (real != null)
@@ -224,6 +225,7 @@ namespace DWMPHorde.Networking
 
                 // No save twin: a body at the host position, never another body's save twin.
                 _matchHostId = e.Index;
+                _matchHostAlive = e.Alive;
                 c = CharacterTracker.FindByPositionAndName(targetPos, e.EntityName, MatchRadius, _hostSyncedIds,
                     RejectOtherSaveTwin);
                 if (c != null)

@@ -110,6 +110,8 @@ namespace DWMPHorde.Patches
             id = 0;
             if (!NetGuard.ConnectedHost(out net) || c == null)
                 return false;
+            if (!c.alive || c.dying)
+                return false;
             if (!PlayerPositionManager.HasRemotePlayer)
                 return false;
             if (c.GetComponentInParent<RemotePlayerProxy>() != null)
@@ -427,6 +429,11 @@ namespace DWMPHorde.Patches
             if (col == null || col.transform == null) return;
             Transform attacker = sensor.attackerTransform;
             if (attacker == null) return;
+            if (ClientEntityInterpolationService.IsEntityKnownDead(m.EntityId))
+                return;
+            Character attackerChar = attacker.GetComponent<Character>();
+            if (attackerChar != null && ClientEntityInterpolationService.IsDeadOrCorpse(attackerChar))
+                return;
             if (IsIgnored(sensor, col)) return;
 
             Player local = Player.Instance;

@@ -4,7 +4,7 @@ Host-authoritative co-op multiplayer mod for **Darkwood** (vanilla 1.4.2 and Reo
 
 | | |
 |---|---|
-| Product | YokWare Branch **0.9.40-RO** |
+| Product | YokWare Branch **0.9.41-RO** |
 | Wire | Horde protocol **94** |
 | Players | Up to 16 (`MaxPlayers`, default 8, host included) |
 | Transport | LAN (LiteNetLib) or Steam lobbies (SteamNetworkingSockets) |

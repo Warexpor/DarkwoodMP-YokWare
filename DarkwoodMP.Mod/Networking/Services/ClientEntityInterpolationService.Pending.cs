@@ -96,6 +96,7 @@ namespace DWMPHorde.Networking
                 if (c == null)
                 {
                     _matchHostId = p.HostId;
+                    _matchHostAlive = p.Alive;
                     c = CharacterTracker.FindByPositionAndNameIn(
                         pendingChars, nPendingChars, p.Position, p.EntityName, MatchRadius, _hostSyncedIds,
                         RejectOtherSaveTwin);
@@ -131,6 +132,7 @@ namespace DWMPHorde.Networking
             }
 
             _matchHostId = p.HostId;
+            _matchHostAlive = p.Alive;
             Character inactive = FindInactiveCharacter(p.EntityName, p.Position, MatchRadius * 2f);
             if (inactive != null)
             {
@@ -139,6 +141,7 @@ namespace DWMPHorde.Networking
             }
 
             _matchHostId = p.HostId;
+            _matchHostAlive = p.Alive;
             Character closest = CharacterTracker.FindClosestByName(
                 p.EntityName, p.Position, _hostSyncedIds, RejectOtherSaveTwin);
             if (closest != null)
@@ -152,6 +155,8 @@ namespace DWMPHorde.Networking
                 }
             }
 
+            _matchHostId = p.HostId;
+            _matchHostAlive = p.Alive;
             Character sole = FindSoleUnmapped(chars, nChars, p.EntityName);
             if (sole != null && SamePresentationWorld(sole.transform.position, p.Position))
             {
@@ -183,6 +188,7 @@ namespace DWMPHorde.Networking
                     if (!CharacterTracker.BaseNameEquals(cname, p.EntityName))
                         continue;
                     _matchHostId = p.HostId;
+                    _matchHostAlive = p.Alive;
                     if (RejectOtherSaveTwin(cand))
                         continue;
                     Vector3 cp = cand.transform.position;
@@ -345,6 +351,7 @@ namespace DWMPHorde.Networking
                     if (c == null || !c.gameObject.scene.IsValid() || !CharacterTracker.BaseNameEquals(c.name, p.EntityName))
                         continue;
                     _matchHostId = p.HostId;
+                    _matchHostAlive = p.Alive;
                     CharacterTracker.TryGetStableId(c, out short sid);
                     bool inCache = System.Array.IndexOf(all, c) >= 0;
                     sb.Append(" [local d=").Append(Vector3.Distance(c.transform.position, p.Position).ToString("0"))

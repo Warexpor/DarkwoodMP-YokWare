@@ -89,6 +89,7 @@ namespace DWMPHorde.Networking
                 sb.Append(" | pending id=").Append(p.HostId).Append(" save=").Append(p.SaveId)
                     .Append(" at ").Append(p.Position.x.ToString("F0")).Append(',').Append(p.Position.z.ToString("F0"));
                 _matchHostId = p.HostId;
+                _matchHostAlive = p.Alive;
                 foreach (Character c in all)
                 {
                     if (c == null || !CharacterTracker.BaseNameEquals(c.name, entityName)) continue;
