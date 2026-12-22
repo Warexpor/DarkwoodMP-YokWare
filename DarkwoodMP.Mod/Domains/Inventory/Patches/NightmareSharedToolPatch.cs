@@ -147,7 +147,7 @@ namespace DWMPHorde.Patches
             {
                 Action = ContainerAction.UseSharedTool, PosX = at.x, PosY = at.y, PosZ = at.z,
                 SaveId = WorldQueryHelper.ContainerSaveId(dest), SlotIndex = (byte)destIndex,
-                ItemType = destItem.type, Amount = destItem.amount, Durability = destItem.durability, Ammo = destItem.ammo,
+                ItemType = destItem.type, Amount = ContainerSyncHelpers.EffectiveItemAmount(destItem), Durability = destItem.durability, Ammo = destItem.ammo,
                 NightmareExtras = InvItemTransferApply.CaptureExtras(destItem), Upgrades = InvItemUpgradeWire.CollectNames(destItem),
                 ToolType = tool, ToolRequestId = ++_requestId, ToolGrabId = grabId,
                 ToolInSharedSlot = sharedSource && stillInSlot, ToolSourceSlot = (byte)Mathf.Max(0, originIndex),
@@ -211,7 +211,9 @@ namespace DWMPHorde.Patches
             InvItemClass target = GetSlotItem(targetInv, msg.SlotIndex);
             var mutation = Mutation(target, msg.ToolType);
             if (mutation.ChangesItem && WithinReach(actor, targetInv) && msg.NightmareExtras.Present
-                && target.type == msg.ItemType && target.amount == msg.Amount && target.durability == msg.Durability
+                && target.type == msg.ItemType
+                && ContainerSyncHelpers.EffectiveItemAmount(target) == ContainerItemAmountPolicy.NormalizeAmount(msg.Amount, ContainerSyncHelpers.IsStackable(target))
+                && target.durability == msg.Durability
                 && target.ammo == msg.Ammo && InvItemTransferApply.IdentityMatches(target, msg.NightmareExtras, msg.Upgrades)
                 && TryConsumeRemote(net, actor, msg))
             {

@@ -40,7 +40,7 @@ namespace DWMPHorde.Patches
                     {
                         Index = i,
                         Type = isRecipe ? slot.invItem.recipeFor : slot.invItem.type,
-                        Amount = slot.invItem.amount,
+                        Amount = ContainerSyncHelpers.EffectiveItemAmount(slot.invItem),
                         Durability = slot.invItem.durability,
                         Ammo = slot.invItem.ammo,
                         IsRecipe = isRecipe,

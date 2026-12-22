@@ -57,7 +57,7 @@ namespace DWMPHorde.Patches
             {
                 InvItemClass it = items[i];
                 bag.addSlot();
-                bag.getNextFreeSlot().createItem(it, it.amount);
+                bag.getNextFreeSlot().createItem(it, ContainerSyncHelpers.EffectiveItemAmount(it));
                 it.slot.removeItem();
             }
             return items.Count;

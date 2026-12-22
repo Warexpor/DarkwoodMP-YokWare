@@ -117,15 +117,23 @@ namespace DWMPHorde.Networking
         private static Inventory FindTraderShop(Vector3 pos)
         {
             NPC[] all = WorldQueryHelper.GetCachedSceneComponents<NPC>();
+            Inventory best = null;
+            float bestXzSq = float.MaxValue;
+            float bestAbsDy = float.MaxValue;
             for (int i = 0; i < all.Length; i++)
             {
                 NPC npc = all[i];
                 if (npc == null || !npc.trader || npc.inventory == null)
                     continue;
-                if (Vector3.Distance(npc.inventory.transform.position, pos) <= 2.5f)
-                    return npc.inventory;
+                Vector3 ip = npc.inventory.transform.position;
+                if (ContainerItemAmountPolicy.IsBetterHorizontalCandidate(
+                    ip.x - pos.x, ip.z - pos.z, ip.y - pos.y, 2.5f,
+                    ref bestXzSq, ref bestAbsDy))
+                {
+                    best = npc.inventory;
+                }
             }
-            return null;
+            return best;
         }
 
         internal void HandleContainerItem(ContainerItemMessage msg)
@@ -228,7 +236,9 @@ namespace DWMPHorde.Networking
             {
                 InvSlot lightSlot = msg.SlotIndex >= 0 && msg.SlotIndex < inv.slots.Count ? inv.slots[msg.SlotIndex] : null;
                 InvItemClass item = lightSlot != null ? lightSlot.invItem : null;
-                if (!InvItemTransferApply.HasMountedFlashlight(item) || item.type != msg.ItemType || item.amount != msg.Amount)
+                int lightAmt = Patches.ContainerSyncHelpers.EffectiveItemAmount(item);
+                int msgLightAmt = ContainerItemAmountPolicy.NormalizeAmount(msg.Amount, Patches.ContainerSyncHelpers.IsStackable(item));
+                if (!InvItemTransferApply.HasMountedFlashlight(item) || item.type != msg.ItemType || lightAmt != msgLightAmt)
                 {
                     if (fromClient)
                         _net.SuppressRelay();
@@ -271,15 +281,17 @@ namespace DWMPHorde.Networking
                             return;
                         }
 
-                        int taken = Math.Min(msg.Amount, slot.invItem.amount);
-                        if (msg.Amount >= slot.invItem.amount)
+                        bool stackable = Patches.ContainerSyncHelpers.IsStackable(slot.invItem);
+                        int slotAmount = Patches.ContainerSyncHelpers.EffectiveItemAmount(slot.invItem);
+                        int taken = Math.Min(Math.Max(msg.Amount, stackable ? 0 : 1), slotAmount);
+                        if (ContainerItemAmountPolicy.ShouldClearWholeSlot(msg.Amount, slot.invItem.amount, stackable))
                         {
-                            ModRuntime.LegacyInfo($"[Container] HandleContainerItem: removing {slot.invItem.type} x{slot.invItem.amount} from slot {msg.SlotIndex}");
+                            ModRuntime.LegacyInfo($"[Container] HandleContainerItem: removing {slot.invItem.type} x{slotAmount} from slot {msg.SlotIndex}");
                             slot.removeItem();
                         }
                         else
                         {
-                            ModRuntime.LegacyInfo($"[Container] HandleContainerItem: removing {msg.Amount} from {slot.invItem.type} (had {slot.invItem.amount})");
+                            ModRuntime.LegacyInfo($"[Container] HandleContainerItem: removing {msg.Amount} from {slot.invItem.type} (had {slotAmount})");
                             slot.invItem.removeAmount(msg.Amount);
                         }
                         FireRemoteContainerStoryTrigger(inv, EventTrigger.Type.onTakeInvItem, msg);
@@ -334,9 +346,10 @@ namespace DWMPHorde.Networking
                 {
                     InvSlot slot = inv.slots[msg.SlotIndex];
                     bool empty = InvItemClass.isNull(slot.invItem);
-                    bool sameType = !empty && ContainerSyncHelpers.ItemTypeMatchesWire(slot.invItem, msg.ItemType, msg.IsRecipe)
+                    bool canMerge = !empty && ContainerSyncHelpers.IsStackable(slot.invItem)
+                        && ContainerSyncHelpers.ItemTypeMatchesWire(slot.invItem, msg.ItemType, msg.IsRecipe)
                         && InvItemTransferApply.TagsMatch(slot.invItem, msg.NightmareExtras);
-                    if (fromClient && !empty && !sameType)
+                    if (fromClient && !empty && !canMerge)
                     {
                         // Place race: the slot contains a different type; do not overwrite.
                         // Check this before the capacity gate so a full slot of another type
@@ -390,7 +403,7 @@ namespace DWMPHorde.Networking
                             def = Singleton<ItemsDatabase>.Instance?.getItem(msg.IsRecipe ? "recipe" : msg.ItemType, instantiate: false);
                         else
                             def = slot.invItem?.baseClass;
-                        int existing = empty ? 0 : slot.invItem.amount;
+                        int existing = empty ? 0 : ContainerSyncHelpers.EffectiveItemAmount(slot.invItem);
                         int cap = NightmareStrongStackPatch.EffectiveMaxAmount(def,
                             NightmareStrongStackPatch.ActorIsStrong(_net, _net.CurrentReceivePlayerId));
                         if (def == null || (long)existing + msg.Amount > cap)
@@ -407,8 +420,7 @@ namespace DWMPHorde.Networking
                         if (msg.IsPlayerPlaced)
                             Patches.ItemDoublePickupPatch.MarkContainerSlotPlayerPlaced(inv, msg.SlotIndex);
                     }
-                    else if (ContainerSyncHelpers.ItemTypeMatchesWire(slot.invItem, msg.ItemType, msg.IsRecipe)
-                        && InvItemTransferApply.TagsMatch(slot.invItem, msg.NightmareExtras))
+                    else if (canMerge)
                     {
                         // Stack merge race: reject if combined stack would exceed the place cap
                         // (otherwise the placer loses the overflow silently).
@@ -531,21 +543,12 @@ namespace DWMPHorde.Networking
                     + (slot.invItem.isRecipe ? ("/" + slot.invItem.recipeFor) : "");
                 return false;
             }
-            if (msg.Amount <= 0)
-            {
-                reason = "bad amount";
+            bool stackable = Patches.ContainerSyncHelpers.IsStackable(slot.invItem);
+            if (!ContainerItemAmountPolicy.IsTakeAmountValid(msg.Amount, slot.invItem.amount, stackable, out reason))
                 return false;
-            }
             if (!InvItemTransferApply.IdentityMatches(slot.invItem, msg.NightmareExtras, msg.Upgrades))
             {
                 reason = "item tag mismatch";
-                return false;
-            }
-            // A claim larger than the host's slot would apply as "remove the whole slot"
-            // and still grant the claimed amount: reject, the peer refunds the surplus.
-            if (msg.Amount > slot.invItem.amount)
-            {
-                reason = "amount " + msg.Amount + " > slot " + slot.invItem.amount;
                 return false;
             }
             return true;

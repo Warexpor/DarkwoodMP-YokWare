@@ -45,11 +45,24 @@ namespace DWMPHorde.Patches
         /// <c>getNextFreeSlotInPlayer</c> falls through to the Hotbar when the bag is full).
         /// </summary>
         /// <summary>How much a container slot lost to a transfer call (0 when vanilla moved nothing).</summary>
+        internal static bool IsStackable(InvItemClass item)
+            => item != null && item.baseClass != null && item.baseClass.stackable;
+
+        /// <summary>
+        /// Effective item count for a slot. Vanilla <c>InvItemClass.SaveState.loadValues</c>
+        /// restores <c>ammo</c> on firearms (<c>hasAmmo</c>) and leaves <c>amount == 0</c>, so
+        /// raw <c>item.amount</c> cannot be sent or validated directly for non-stackables.
+        /// </summary>
+        internal static int EffectiveItemAmount(InvItemClass item)
+            => InvItemClass.isNull(item)
+                ? 0
+                : Sync.ContainerItemAmountPolicy.NormalizeAmount(item.amount, IsStackable(item));
+
         internal static int AmountMoved(InvSlot slot, int preSlotAmount)
         {
             if (slot == null) return preSlotAmount;
             if (InvItemClass.isNull(slot.invItem)) return preSlotAmount;
-            return preSlotAmount - slot.invItem.amount;
+            return preSlotAmount - EffectiveItemAmount(slot.invItem);
         }
 
         private static List<InvSlot> PlayerGrantSlots()
@@ -80,7 +93,7 @@ namespace DWMPHorde.Patches
             foreach (var slot in PlayerGrantSlots())
             {
                 if (ItemTypeMatchesWire(slot.invItem, wireType, isRecipe))
-                    count += slot.invItem.amount;
+                    count += EffectiveItemAmount(slot.invItem);
             }
             return count;
         }
@@ -117,7 +130,8 @@ namespace DWMPHorde.Patches
                         continue;
                     // removeAmount (not slot.removeItem) so a held / selected hotbar item
                     // unwinds its aim / attack / selection state the way vanilla does.
-                    int take = Mathf.Min(s.invItem.amount, left);
+                    int slotAmt = EffectiveItemAmount(s.invItem);
+                    int take = Mathf.Min(slotAmt, left);
                     left -= take;
                     if (pass == 0)
                         strictRemoved += take;
@@ -169,7 +183,7 @@ namespace DWMPHorde.Patches
             InvItemClass picked = controller != null ? controller.pickedUpItem : null;
             if (InvItemClass.isNull(picked) || !ItemTypeMatchesWire(picked, wireType, isRecipe))
                 return false;
-            if (amount > 0 && picked.amount != amount)
+            if (amount > 0 && EffectiveItemAmount(picked) != amount)
                 return false;
 
             InvSlot origin = picked.slot;
@@ -177,7 +191,7 @@ namespace DWMPHorde.Patches
                 || origin.inventory.slots.IndexOf(origin) != slotIdx)
                 return false;
             Vector3 d = origin.inventory.transform.position - containerPos;
-            if (d.sqrMagnitude > 0.05f * 0.05f)
+            if (d.x * d.x + d.z * d.z > 0.05f * 0.05f)
                 return false;
 
             if (picked.UIInvItem != null)
@@ -352,7 +366,7 @@ namespace DWMPHorde.Patches
             __state.Active = true;
             __state.IsRecipe = __instance.invItem.isRecipe;
             __state.Type = __state.IsRecipe ? __instance.invItem.recipeFor : __instance.invItem.type;
-            __state.Amount = __instance.invItem.amount;
+            __state.Amount = ContainerSyncHelpers.EffectiveItemAmount(__instance.invItem);
             __state.Dur = __instance.invItem.durability;
             __state.Ammo = __instance.invItem.ammo;
             __state.Upgrades = Sync.InvItemUpgradeWire.CollectNames(__instance.invItem);
@@ -395,7 +409,7 @@ namespace DWMPHorde.Patches
             __state.IsRecipe = __instance.invItem.isRecipe;
             __state.Type = __state.IsRecipe ? __instance.invItem.recipeFor : __instance.invItem.type;
             __state.Amount = 1;
-            __state.PreSlotAmount = __instance.invItem.amount;
+            __state.PreSlotAmount = ContainerSyncHelpers.EffectiveItemAmount(__instance.invItem);
             __state.Dur = __instance.invItem.durability;
             __state.Ammo = __instance.invItem.ammo;
             __state.Upgrades = Sync.InvItemUpgradeWire.CollectNames(__instance.invItem);
@@ -434,8 +448,9 @@ namespace DWMPHorde.Patches
             __state.Active = true;
             __state.IsRecipe = __instance.invItem.isRecipe;
             __state.Type = __state.IsRecipe ? __instance.invItem.recipeFor : __instance.invItem.type;
-            __state.Amount = __instance.invItem.amount;
-            __state.PreSlotAmount = __instance.invItem.amount;
+            int effectiveAmt = ContainerSyncHelpers.EffectiveItemAmount(__instance.invItem);
+            __state.Amount = effectiveAmt;
+            __state.PreSlotAmount = effectiveAmt;
             __state.Dur = __instance.invItem.durability;
             __state.Ammo = __instance.invItem.ammo;
             __state.Upgrades = Sync.InvItemUpgradeWire.CollectNames(__instance.invItem);
@@ -485,7 +500,7 @@ namespace DWMPHorde.Patches
             __state.Active = true;
             __state.IsRecipe = placed.isRecipe;
             __state.Type = __state.IsRecipe ? placed.recipeFor : placed.type;
-            __state.Amount = placed.amount;
+            __state.Amount = ContainerSyncHelpers.EffectiveItemAmount(placed);
             __state.Dur = placed.durability;
             __state.Ammo = placed.ammo;
             __state.Upgrades = Sync.InvItemUpgradeWire.CollectNames(placed);

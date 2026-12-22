@@ -55,7 +55,11 @@ namespace DWMPHorde.Networking
             Inventory inv = item.GetComponent<Inventory>();
             InvItemClass held = inv != null && inv.slots != null && inv.slots.Count > 0 && inv.slots[0] != null
                 ? inv.slots[0].invItem : null;
-            if (InvItemClass.isNull(held) || held.isRecipe != msg.IsRecipe || held.amount != msg.Amount)
+            if (InvItemClass.isNull(held) || held.isRecipe != msg.IsRecipe)
+                return false;
+            int heldAmt = Patches.ContainerSyncHelpers.EffectiveItemAmount(held);
+            int msgAmt = Sync.ContainerItemAmountPolicy.NormalizeAmount(msg.Amount, Patches.ContainerSyncHelpers.IsStackable(held));
+            if (heldAmt != msgAmt)
                 return false;
             string type = held.isRecipe ? held.recipeFor : held.type;
             return type == msg.ItemType && InvItemTransferApply.TagsMatch(held, msg.NightmareExtras);
@@ -64,6 +68,10 @@ namespace DWMPHorde.Networking
         internal void HandleDroppedItemSpawn(DroppedItemSpawnMessage msg)
         {
             if (string.IsNullOrEmpty(msg.Guid) || string.IsNullOrEmpty(msg.PrefabPath) || string.IsNullOrEmpty(msg.ItemType))
+                return;
+            // On the title / Join screen before entering the world, ItemsDatabase is not loaded
+            // yet; late-join SyncExistingDroppedItems sends all live ground drops once in-world.
+            if (_net.Role == NetworkRole.Client && !LanNetworkManager.ClientCanApplyWorldBulk())
                 return;
             if (Players.DroppedItemIdentifier.FindById(msg.Guid) != null)
                 return;

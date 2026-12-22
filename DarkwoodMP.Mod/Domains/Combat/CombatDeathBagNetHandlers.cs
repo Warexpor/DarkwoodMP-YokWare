@@ -122,7 +122,7 @@ namespace DWMPHorde.Networking
                             // recipes share type "recipe" — wire craftable + IsRecipe.
                             bool isRecipe = slot.invItem.isRecipe;
                             types.Add(isRecipe ? slot.invItem.recipeFor : slot.invItem.type);
-                            amounts.Add(slot.invItem.amount);
+                            amounts.Add(ContainerSyncHelpers.EffectiveItemAmount(slot.invItem));
                             durabilities.Add(slot.invItem.durability);
                             ammos.Add(slot.invItem.ammo);
                             recipes.Add(isRecipe);
@@ -540,7 +540,7 @@ namespace DWMPHorde.Networking
                     {
                         WireType = isRecipe ? slot.invItem.recipeFor : slot.invItem.type,
                         IsRecipe = isRecipe,
-                        Amount = slot.invItem.amount
+                        Amount = ContainerSyncHelpers.EffectiveItemAmount(slot.invItem)
                     };
                 }
             }

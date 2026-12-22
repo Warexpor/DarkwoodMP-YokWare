@@ -8,7 +8,7 @@ namespace DWMPHorde.Patches
 {
     /// <summary>
     /// Host <see cref="Flags.NPCState.attackedID"/> / <see cref="Flags.NPCState.dead"/> /
-    /// <see cref="Flags.NPCState.deadID"/> are written on the host only (getHit / die2).
+    /// <see cref="Flags.NPCState.deadID"/> are written on the host only (getHit / setDeathCollider).
     /// Clients need them for wolfman despawn-on-death, onlyOneInstance dedup, and
     /// EventTriggerRequirement.npcStateIsDead. UniqueIds are per-peer SaveManager
     /// counters, so clients remap host ids onto the local SaveableObject when present.
@@ -203,16 +203,17 @@ namespace DWMPHorde.Patches
     }
 
     /// <summary>
-    /// When host Character.die2 first sets NPCState.dead + deadID, fan on ReputationSync.
-    /// Clients never run die/die2 for non-player characters (presentation only).
+    /// When host Character.setDeathCollider sets NPCState.dead + deadID (called when the death
+    /// animation completes or on corpse load), fan on ReputationSync. Clients never run
+    /// die/die2/setDeathCollider for non-player characters (presentation only).
     /// </summary>
-    [HarmonyPatch(typeof(Character), "die2")]
+    [HarmonyPatch(typeof(Character), "setDeathCollider")]
     public static class NpcDeadStateHostFanPatch
     {
-        // Pre-die2 NPCState travels in __state: die2 can chain into another die2 and statics
-        // would be overwritten before this Postfix.
+        // Pre-setDeathCollider NPCState travels in __state so nested calls cannot clobber it.
         private struct State
         {
+            public string NpcName;
             public bool DeadBefore;
             public int DeadIdBefore;
         }
@@ -221,33 +222,35 @@ namespace DWMPHorde.Patches
         {
             __state = default;
             if (__instance == null || __instance.npc == null) return;
+            string npcName = __instance.npc.name;
+            if (string.IsNullOrEmpty(npcName)) return;
+            __state.NpcName = npcName;
             var flags = Singleton<Flags>.Instance;
             if (flags == null) return;
-            Flags.NPCState st = flags.getNPCState(__instance.npc.name);
+            Flags.NPCState st = flags.getNPCState(npcName);
             if (st == null) return;
             __state.DeadBefore = st.dead;
             __state.DeadIdBefore = st.deadID;
         }
 
-        private static void Postfix(Character __instance, State __state)
+        private static void Postfix(State __state)
         {
-            if (__instance == null || __instance.npc == null) return;
+            if (string.IsNullOrEmpty(__state.NpcName)) return;
             var net = ModRuntime.Network;
             if (net == null || net.Role != NetworkRole.Host || !net.IsConnected) return;
             // Same as attackedID: fan even under remote-apply so peers get world death marks.
 
             var flags = Singleton<Flags>.Instance;
             if (flags == null) return;
-            string npcName = __instance.npc.name;
-            Flags.NPCState st = flags.getNPCState(npcName);
+            Flags.NPCState st = flags.getNPCState(__state.NpcName);
             if (st == null || !st.dead) return;
             if (__state.DeadBefore && st.deadID == __state.DeadIdBefore) return;
 
             NpcAttackedIdSync.BroadcastFromHost(
-                npcName, st.reputation, st.attackedID,
+                __state.NpcName, st.reputation, st.attackedID,
                 hasDead: true, dead: true, deadId: st.deadID);
             ModRuntime.LegacyInfo(
-                $"[NpcDead] host fan '{npcName}' deadID={st.deadID}");
+                $"[NpcDead] host fan '{__state.NpcName}' deadID={st.deadID}");
         }
     }
 

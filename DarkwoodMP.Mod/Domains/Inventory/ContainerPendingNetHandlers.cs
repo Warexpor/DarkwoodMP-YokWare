@@ -730,7 +730,9 @@ namespace DWMPHorde.Networking
                 return false;
             if (!Patches.ContainerSyncHelpers.ItemTypeMatchesWire(item, entry.ItemType, entry.IsRecipe))
                 return false;
-            if (item.amount != entry.Amount || item.ammo != entry.Ammo || item.shouldBeActive != entry.ShouldBeActive)
+            int itemAmt = Patches.ContainerSyncHelpers.EffectiveItemAmount(item);
+            int entryAmt = ContainerItemAmountPolicy.NormalizeAmount(entry.Amount, Patches.ContainerSyncHelpers.IsStackable(item));
+            if (itemAmt != entryAmt || item.ammo != entry.Ammo || item.shouldBeActive != entry.ShouldBeActive)
                 return false;
             if (Mathf.Abs(item.durability - entry.Durability) > 0.01f)
                 return false;
