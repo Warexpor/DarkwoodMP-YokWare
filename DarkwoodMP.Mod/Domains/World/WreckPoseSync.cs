@@ -90,6 +90,7 @@ namespace DWMPHorde.Sync
         }
 
         private static readonly List<BrokenEntry> _reassert = new List<BrokenEntry>(); // reset-in: Reset
+        private static readonly HashSet<string> _warnedMissing = new HashSet<string>(); // reset-in: Reset
         private static float _nextReassertAt; // reset-in: Reset
         private const float ReassertIntervalSec = 60f;
         private const float ReassertMaxAgeSec = 600f;
@@ -98,6 +99,7 @@ namespace DWMPHorde.Sync
         internal static void Reset()
         {
             _reassert.Clear();
+            _warnedMissing.Clear();
             _nextReassertAt = 0f;
         }
 
@@ -180,6 +182,10 @@ namespace DWMPHorde.Sync
         /// </summary>
         internal static void Handle(ItemPoseMessage msg)
         {
+            if (NetGuard.Connected(out LanNetworkManager net)
+                && net.Role == NetworkRole.Client
+                && !LanNetworkManager.ClientCanApplyWorldBulk())
+                return;
             Vector3 breakPos = new Vector3(msg.BreakX, msg.BreakY, msg.BreakZ);
             Vector3 pos = new Vector3(msg.PosX, msg.PosY, msg.PosZ);
             // The name sent is the GameObject's (the item's own name can differ: the cottage's
@@ -189,8 +195,10 @@ namespace DWMPHorde.Sync
                 item = WorldQueryHelper.FindDestructibleItemByObjectName(msg.Name, breakPos, WorldPhysicsSyncService.ResolvedNameMaxDist);
             if (item == null)
             {
-                ModLog.WarnRate(LogCat.World, "wreck-pose-miss",
-                    "[WreckPose] no " + msg.Name + " (id " + msg.SaveId + ") near " + breakPos);
+                string missKey = msg.SaveId > 0 ? msg.SaveId + ":" + msg.Name : msg.Name + ":" + Mathf.RoundToInt(breakPos.x) + "," + Mathf.RoundToInt(breakPos.z);
+                if (_warnedMissing.Add(missKey))
+                    ModLog.WarnRate(LogCat.World, "wreck-pose-miss:" + missKey,
+                        "[WreckPose] no " + msg.Name + " (id " + msg.SaveId + ") near " + breakPos);
                 return;
             }
             if (!item.destroyed)

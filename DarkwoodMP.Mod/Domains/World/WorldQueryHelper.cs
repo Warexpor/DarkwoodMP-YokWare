@@ -315,42 +315,51 @@ namespace DWMPHorde.Sync
                     overlapBest = inv;
                 }
             }
-            if (overlapBest != null && overlapBestD <= maxDist)
+            // Only short-circuit from 3D overlap on a tight exact-spot hit; a looser hit
+            // (e.g. a neighboring crate 1.8m away at the sender's Y) must yield to the XZ scan
+            // below so a broken/standing copy at the exact XZ spot (~56 units away in Y) wins.
+            if (overlapBest != null && overlapBestD <= Mathf.Min(maxDist, 0.5f))
                 return overlapBest;
 
             // Cache miss / no collider: short-TTL scene scan (rate-limited by SceneScanCache).
+            // Match on XZ (height is the draw layer in Darkwood: a broken wardrobe lies ~56 below
+            // a standing copy at the same XZ spot), breaking near-ties by smallest |dy|.
             Inventory best = null;
-            float bestDist = maxDist;
+            float bestXzSq = float.MaxValue;
+            float bestAbsDy = float.MaxValue;
             Inventory[] all = SceneScanCache<Inventory>.Get();
             for (int i = 0; i < all.Length; i++)
             {
                 Inventory inv = all[i];
                 if (inv == null || (inv.invType != Inventory.InvType.itemInv && inv.invType != Inventory.InvType.deathDrop))
                     continue;
-                float d = Vector3.Distance(inv.transform.position, pos);
-                if (d < bestDist)
+                Vector3 ip = inv.transform.position;
+                if (Sync.ContainerItemAmountPolicy.IsBetterHorizontalCandidate(
+                    ip.x - pos.x, ip.z - pos.z, ip.y - pos.y, maxDist,
+                    ref bestXzSq, ref bestAbsDy))
                 {
-                    bestDist = d;
                     best = inv;
                 }
             }
             if (best != null)
             {
                 if (ModRuntime.VerboseLogging)
-                    ModRuntime.LegacyInfo($"[Container] FindInventoryByPos fallback found '{best.name}' at dist={bestDist:F2} from {pos}");
+                    ModRuntime.LegacyInfo($"[Container] FindInventoryByPos fallback found '{best.name}' at xz={Mathf.Sqrt(bestXzSq):F2} dy={bestAbsDy:F1} from {pos}");
                 return best;
             }
 
             DeathDrop[] bags = GetCachedSceneComponents<DeathDrop>();
             DeathDrop closestBag = null;
-            float closestBagDist = 3f;
+            float closestBagXzSq = float.MaxValue;
+            float closestBagAbsDy = float.MaxValue;
             foreach (DeathDrop bag in bags)
             {
                 if (bag == null) continue;
-                float d = Vector3.Distance(bag.transform.position, pos);
-                if (d < closestBagDist)
+                Vector3 bp = bag.transform.position;
+                if (Sync.ContainerItemAmountPolicy.IsBetterHorizontalCandidate(
+                    bp.x - pos.x, bp.z - pos.z, bp.y - pos.y, 3f,
+                    ref closestBagXzSq, ref closestBagAbsDy))
                 {
-                    closestBagDist = d;
                     closestBag = bag;
                 }
             }
@@ -359,7 +368,7 @@ namespace DWMPHorde.Sync
                 Inventory inv = closestBag.GetComponent<Inventory>();
                 if (inv != null)
                 {
-                    ModRuntime.LegacyInfo($"[Container] FindInventoryByPos: found DeathDrop inventory at {closestBagDist:F2}m from {pos}");
+                    ModRuntime.LegacyInfo($"[Container] FindInventoryByPos: found DeathDrop inventory at xz={Mathf.Sqrt(closestBagXzSq):F2}m from {pos}");
                     return inv;
                 }
             }

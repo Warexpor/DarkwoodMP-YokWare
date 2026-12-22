@@ -263,7 +263,8 @@ namespace DWMPHorde.Networking
                     back = slot.createItem(itemType, amount, 1f, InvItem.ModifierQuality.none, isRecipe);
                     created = true;
                 }
-                else if (ContainerSyncHelpers.ItemTypeMatchesWire(slot.invItem, itemType, isRecipe)
+                else if (ContainerSyncHelpers.IsStackable(slot.invItem)
+                    && ContainerSyncHelpers.ItemTypeMatchesWire(slot.invItem, itemType, isRecipe)
                     && InvItemTransferApply.IdentityMatches(slot.invItem, msg.NightmareExtras, msg.Upgrades))
                 {
                     slot.invItem.amount += amount;

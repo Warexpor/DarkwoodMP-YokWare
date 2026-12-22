@@ -118,7 +118,7 @@ namespace DWMPHorde.Patches
                 {
                     SlotIndex = (byte)i,
                     ItemType = item.isRecipe ? item.recipeFor : item.type,
-                    Amount = item.amount,
+                    Amount = ContainerSyncHelpers.EffectiveItemAmount(item),
                     Durability = item.durability,
                     Ammo = item.ammo,
                     IsRecipe = item.isRecipe,

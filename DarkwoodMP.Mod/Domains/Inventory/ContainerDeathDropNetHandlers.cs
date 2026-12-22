@@ -72,22 +72,24 @@ namespace DWMPHorde.Networking
                     // body may have a disabled collider or the stable ID may not match.
                     Character[] allChars = WorldQueryHelper.GetCachedSceneComponents<Character>();
                     Character closestDead = null;
-                    float closestDeadDist = 10f;
+                    float closestDeadXzSq = float.MaxValue;
+                    float closestDeadAbsDy = float.MaxValue;
                     foreach (Character c in allChars)
                     {
                         if (c == null || c.alive) continue;
                         if (c.GetComponent<Inventory>() == null) continue;
-                        float d = Vector3.Distance(c.transform.position, pos);
-                        if (d < closestDeadDist)
+                        Vector3 cp = c.transform.position;
+                        if (ContainerItemAmountPolicy.IsBetterHorizontalCandidate(
+                            cp.x - pos.x, cp.z - pos.z, cp.y - pos.y, 10f,
+                            ref closestDeadXzSq, ref closestDeadAbsDy))
                         {
-                            closestDeadDist = d;
                             closestDead = c;
                         }
                     }
                     if (closestDead != null)
                     {
                         inv = closestDead.GetComponent<Inventory>();
-                        ModRuntime.LegacyInfo($"[Container] HandleContainerStateRequest: found dead '{closestDead.name}' at {closestDeadDist:F1}m from request pos");
+                        ModRuntime.LegacyInfo($"[Container] HandleContainerStateRequest: found dead '{closestDead.name}' at xz={Mathf.Sqrt(closestDeadXzSq):F1}m from request pos");
                     }
                     else
                     {

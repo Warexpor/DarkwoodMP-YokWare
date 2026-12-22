@@ -174,7 +174,7 @@ namespace DWMPHorde.Networking
                     RotY = euler.y,
                     RotZ = euler.z,
                     ItemType = wireType,
-                    Amount = item.amount,
+                    Amount = Patches.ContainerSyncHelpers.EffectiveItemAmount(item),
                     Durability = item.durability,
                     Ammo = ammo,
                     IsRecipe = isRecipe,

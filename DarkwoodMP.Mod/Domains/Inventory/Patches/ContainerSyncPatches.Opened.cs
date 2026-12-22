@@ -310,7 +310,7 @@ namespace DWMPHorde.Patches
             return new ContainerSlotActionState
             {
                 Active = true, IsRecipe = item.isRecipe, Type = item.isRecipe ? item.recipeFor : item.type,
-                Amount = item.amount, Dur = item.durability, Ammo = item.ammo, ShouldBeActive = item.shouldBeActive,
+                Amount = ContainerSyncHelpers.EffectiveItemAmount(item), Dur = item.durability, Ammo = item.ammo, ShouldBeActive = item.shouldBeActive,
                 Upgrades = InvItemUpgradeWire.CollectNames(item), MountedLightCharge = InvItemTransferApply.MountedLightCharge(item),
                 NightmareExtras = InvItemTransferApply.CaptureExtras(item),
                 Pos = slot.inventory.transform.position, Idx = slot.inventory.slots.IndexOf(slot)
@@ -360,7 +360,7 @@ namespace DWMPHorde.Patches
             __state.Active = true;
             __state.IsRecipe = __instance.invItem.isRecipe;
             __state.Type = __state.IsRecipe ? __instance.invItem.recipeFor : __instance.invItem.type;
-            __state.Amount = __instance.invItem.amount;
+            __state.Amount = ContainerSyncHelpers.EffectiveItemAmount(__instance.invItem);
             __state.Dur = __instance.invItem.durability;
             __state.Ammo = __instance.invItem.ammo;
             __state.Upgrades = Sync.InvItemUpgradeWire.CollectNames(__instance.invItem);
@@ -526,7 +526,7 @@ namespace DWMPHorde.Patches
             __state.Active = true;
             __state.IsRecipe = __instance.invItem.isRecipe;
             __state.Type = __state.IsRecipe ? __instance.invItem.recipeFor : __instance.invItem.type;
-            __state.Amount = __instance.invItem.amount;
+            __state.Amount = ContainerSyncHelpers.EffectiveItemAmount(__instance.invItem);
             __state.Dur = __instance.invItem.durability;
             __state.Ammo = __instance.invItem.ammo;
             __state.Upgrades = Sync.InvItemUpgradeWire.CollectNames(__instance.invItem);

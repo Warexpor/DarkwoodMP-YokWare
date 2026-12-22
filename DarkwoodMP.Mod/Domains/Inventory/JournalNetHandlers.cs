@@ -270,6 +270,9 @@ namespace DWMPHorde.Networking
                 case JournalItemKind.Location:
                     // Journal location names have no world pickup object to despawn.
                     break;
+                case JournalItemKind.Remove:
+                    // Journal removals strip entries/keys/notes from the UI; no world pickup to despawn.
+                    break;
                 default:
                     // Avoid per-frame spam: log once per kind value.
                     ModRuntime.Log?.LogWarning($"[Journal] Unhandled destroy kind: {kind}");

@@ -28,7 +28,7 @@ namespace DWMPHorde.Patches
                 ? bag.slots[0].invItem
                 : null;
             string type = !InvItemClass.isNull(it) ? (it.isRecipe ? it.recipeFor : it.type) : "";
-            int amount = !InvItemClass.isNull(it) ? it.amount : 0;
+            int amount = ContainerSyncHelpers.EffectiveItemAmount(it);
             int pre = string.IsNullOrEmpty(type) ? -1 : ContainerSyncHelpers.CountPlayerItem(type, !InvItemClass.isNull(it) && it.isRecipe);
             Object.Destroy(ident.gameObject);
             FinishGuidPickupClaim(guid, type, amount, !InvItemClass.isNull(it) ? it.durability : -1f,
@@ -60,7 +60,7 @@ namespace DWMPHorde.Patches
             Rigidbody rb = spawned.GetComponent<Rigidbody>();
             Vector3 vel = rb != null ? rb.velocity : Vector3.zero;
 
-            int amt = item.amount;
+            int amt = ContainerSyncHelpers.EffectiveItemAmount(item);
             float dur = item.durability;
             int ammo = 0;
             if (item.baseClass != null && item.baseClass.hasAmmo)

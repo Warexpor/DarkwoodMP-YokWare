@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Globalization;
 using DWMPHorde.Networking;
 
 namespace DWMPHorde.Sync
@@ -26,23 +25,28 @@ namespace DWMPHorde.Sync
 
         internal static bool IsExpired(Entry entry, float now, float maxAge) => now - entry.QueuedAt > maxAge;
 
-        private static string PosKey(float x, float y, float z)
-            => x.ToString("F2", CultureInfo.InvariantCulture) + "_"
-                + y.ToString("F2", CultureInfo.InvariantCulture) + "_"
-                + z.ToString("F2", CultureInfo.InvariantCulture);
-
         /// <summary>An applied snapshot is newer host truth: held edits for it are superseded.</summary>
         internal static void DropForContainer(List<Entry> queue, int saveId, float posX, float posY, float posZ)
         {
             if (queue.Count == 0)
                 return;
-            string posKey = PosKey(posX, posY, posZ);
+            // Match on XZ when no save id is present: a broken/standing container shares XZ across
+            // peers while differing by ~56 units in Y draw-layer height.
+            const float SameContainerXzSq = 2.5f * 2.5f;
             for (int i = queue.Count - 1; i >= 0; i--)
             {
                 ContainerItemMessage m = queue[i].Msg;
-                bool same = saveId > 0 && m.SaveId > 0
-                    ? m.SaveId == saveId
-                    : PosKey(m.PosX, m.PosY, m.PosZ) == posKey;
+                bool same;
+                if (saveId > 0 && m.SaveId > 0)
+                {
+                    same = m.SaveId == saveId;
+                }
+                else
+                {
+                    float dx = m.PosX - posX;
+                    float dz = m.PosZ - posZ;
+                    same = dx * dx + dz * dz <= SameContainerXzSq;
+                }
                 if (same)
                     queue.RemoveAt(i);
             }
