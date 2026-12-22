@@ -180,12 +180,24 @@ namespace DWMPHorde.Networking
         /// </summary>
         internal void PersistOnLinkLoss(string why)
         {
-            if (_net.Role != NetworkRole.Client || ClientPlacementPending)
+            if (_net.Role != NetworkRole.Client)
                 return;
             if (Player.Instance == null || GameScreen.AtTitle || Core.loadingGame || !LanNetworkManager.ClientCanApplyWorldBulk())
                 return;
-            if (Sync.PersonalPrologue.LocalInPrologue)
+            if (!ClientBackupSavePolicy.CanPersistClientCharacter(
+                    isClient: true,
+                    placementPending: ClientPlacementPending,
+                    loadedBodyOwnedByClient: ClientStateBackup.LoadedBodyOwnedByLocalPlayer,
+                    chapterGeneratedLocally: Patches.ClientChapterWorld.GeneratedLocally,
+                    inPrologue: Sync.PersonalPrologue.LocalInPrologue))
+            {
+                ModLog.Event(LogCat.Save,
+                    "[ClientBackup] skip link-loss persist (" + why + ") — own character not active yet"
+                    + " (owned=" + ClientStateBackup.LoadedBodyOwnedByLocalPlayer
+                    + " pending=" + ClientPlacementPending
+                    + " localGen=" + Patches.ClientChapterWorld.GeneratedLocally + ")");
                 return;
+            }
             try
             {
                 if (PersistClientBackupSnapshot(sendToHost: false) != null)
@@ -207,10 +219,15 @@ namespace DWMPHorde.Networking
         {
             if (!_net.IsConnected) return;
             if (_net.Role != NetworkRole.Client) return;
-            // Still waiting for its own character after a join: the body is the one the loaded
-            // world came with (the host's). Stored now, it replaced this player's real backup
-            // on the host and on disk.
-            if (ClientPlacementPending)
+            // Still waiting for its own character after a join or standing in a throwaway local
+            // chapter: the body is the one the loaded world came with (the host's). Stored now,
+            // it replaced this player's real backup on the host and on disk.
+            if (!ClientBackupSavePolicy.CanPersistClientCharacter(
+                    isClient: true,
+                    placementPending: ClientPlacementPending,
+                    loadedBodyOwnedByClient: ClientStateBackup.LoadedBodyOwnedByLocalPlayer,
+                    chapterGeneratedLocally: Patches.ClientChapterWorld.GeneratedLocally,
+                    inPrologue: Sync.PersonalPrologue.LocalInPrologue))
             {
                 ModLog.Event(LogCat.Save, "[ClientBackup] not sent — own character not restored yet");
                 return;

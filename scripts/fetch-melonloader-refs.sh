@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# Fetches MelonLoader v0.7.0 net35 reference DLLs into libs/MelonLoader (build-only).
+# Fetches MelonLoader v0.7.4 net35 reference DLLs into libs/MelonLoader (build-only).
 # GPLv3 project; MelonLoader is third-party — not redistributed in git.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 DEST="$ROOT/libs/MelonLoader"
 mkdir -p "$DEST"
 
-ZIP="${TMPDIR:-/tmp}/MelonLoader.x64.v0.7.0.zip"
-EXTRACT="${TMPDIR:-/tmp}/ML_v0.7.0_extract"
-URI="https://github.com/LavaGang/MelonLoader/releases/download/v0.7.0/MelonLoader.x64.zip"
+ZIP="${TMPDIR:-/tmp}/MelonLoader.x64.v0.7.4.zip"
+EXTRACT="${TMPDIR:-/tmp}/ML_v0.7.4_extract"
+URI="https://github.com/LavaGang/MelonLoader/releases/download/v0.7.4/MelonLoader.x64.zip"
 
 if [[ ! -f "$DEST/MelonLoader.dll" || ! -f "$DEST/0Harmony.dll" ]]; then
   echo "Downloading $URI ..."

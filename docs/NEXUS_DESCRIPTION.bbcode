@@ -34,7 +34,7 @@
 [b]Required:[/b] a legal copy of Darkwood (Steam or GOG), plus one loader:
 [list]
 [*][url=https://github.com/BepInEx/BepInEx/releases/tag/v5.4.23.6]BepInEx 5.x[/url] (recommended) [/*]
-[*][url=https://github.com/LavaGang/MelonLoader/releases/tag/v0.7.3]MelonLoader 0.7.x[/url] [/*]
+[*][url=https://github.com/LavaGang/MelonLoader/releases/tag/v0.7.4]MelonLoader 0.7.x[/url] [/*]
 [/list]
 This mod is [b]YokWare Branch 0.9.25-RO / wire 90[/b]. Get it from Files above. You need [b]DarkwoodMP.Mod.dll[/b] + [b]LiteNetLib.dll[/b].
 [b]Find your game folder[/b] In Steam, right-click [b]Darkwood > Manage > Browse local files[/b]. You want the [b]Darkwood[/b] folder with [b]Darkwood.exe[/b] in it.
@@ -47,7 +47,7 @@ Darkwood\UserLibs[/code]
 [b]3. Linux / Steam Deck only[/b] BepInEx on Steam, set [b]Properties > Launch Options[/b] to:
 [code]./run_bepinex.sh %command%[/code]
 MelonLoader under Wine/Proton, set it to:
-[code]WINEDLLOVERRIDES="version=n,b" %command%[/code]
+[code]WINEDLLOVERRIDES="winhttp,version=n,b" %command%[/code]
 [b]Check that it's running[/b] Open [b]MULTIPLAYER[/b] on the title screen. You should see the YokWare version at the bottom.
 [quote][b]GAME DOESN'T SHOW MULTIPLAYER?[/b] Make sure you used only one loader per install, the two DLLs are in the right folders above, and you launched the game once after installing the loader. GOG copies always join over LAN, Steam invites need Steam running.[/quote]
 [spoiler][b]Hosting / joining[/b] Host: [b]Multiplayer > Host > Local network[/b] or [b]Steam[/b], then pick a profile. You can also host a running campaign from pause with [b]Host this game[/b]. Join LAN: [b]Join[/b], enter host IP (default port 7788) + password if set. Join Steam: [b]Join > Steam friends[/b], accept an invite, or paste a lobby ID. Joining downloads the host world into one of your 5 slots. Occupied slots ask before overwrite. [b]Reoccurring Nightmare:[/b] install the overhaul separately, open [b]Multiplayer[/b], pick [b]Enable on next launch[/b], restart. Everyone needs the same overhaul files. [b]Updating[/b] Overwrite the two DLLs with the newer ones. Your config and saves stay. [b]Uninstalling[/b] Delete [b]DarkwoodMP.Mod.dll[/b] and [b]LiteNetLib.dll[/b] from the folders above. Saves and vanilla files are untouched.[/spoiler]

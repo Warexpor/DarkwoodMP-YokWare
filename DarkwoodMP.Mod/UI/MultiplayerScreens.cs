@@ -24,6 +24,8 @@ namespace DWMPHorde
         private static VmScreen _settings; // process-scoped: menu screens
         private static VmScreen _hostSettings; // process-scoped: menu screens
         private static VmScreen _picker; // process-scoped: menu screens
+        private static VmScreen _restore; // process-scoped: character backup history screen
+        private static int _restorePage; // process-scoped: paging for backup history screen
         private static VmScreen _nightmare; // process-scoped: Nightmare setup and settings screen
         private static bool _nightmareInvite; // process-scoped: invite context while the setup screen is open
         private static bool _nightmareSaveFailed; // process-scoped: visible until the next settings attempt or screen entry
@@ -50,6 +52,7 @@ namespace DWMPHorde
             EnsureVoice();
             EnsureExtra();
             _picker = new VmScreen("MultiplayerWorldCopy") { Build = BuildPicker, Parent = _join, Tick = TickStatus, OnBack = PickerBack };
+            _restore = new VmScreen("MultiplayerRestoreBackup") { Build = BuildRestoreScreen, Parent = _root, Tick = TickStatus };
             _nightmare = new VmScreen("MultiplayerNightmare") { Build = BuildNightmare };
         }
 
@@ -325,7 +328,7 @@ namespace DWMPHorde
                 if (role != NetworkRole.Offline)
                     items.Add(Entry("Party", () => { _partyPage = 0; Vm.Open(_party); }));
                 if (role == NetworkRole.Client && CanRestoreSelf(out _))
-                    items.Add(Entry("Restore my character", ConfirmRestoreSelf));
+                    items.Add(Entry("Restore my character", OpenRestoreScreen));
                 if (ModConfig.StuckRecoveryButton != null && ModConfig.StuckRecoveryButton.Value && Sync.StuckRecovery.CanUse())
                     items.Add(Entry("Back to my hideout", ConfirmGoHome));
             }
@@ -1130,22 +1133,103 @@ namespace DWMPHorde
             });
         }
 
-        private static void ConfirmRestoreSelf()
+        private const int RestoreRowsPerPage = 5;
+
+        private static void OpenRestoreScreen()
         {
             _peekBackupAt = 0f;
-            if (!CanRestoreSelf(out ClientStateBackupData peek))
-                return;
-            string q = Loc.T("Put back your character from the last backup?") + "\n"
-                + Vm.Vanilla("Day") + " " + peek.Day + " · " + Loc.T("level") + " " + peek.CurrentLevel
-                + " · " + Loc.T("items") + " " + ((peek.InventoryItems?.Count ?? 0) + (peek.HotbarItems?.Count ?? 0))
-                + (string.IsNullOrEmpty(peek.Timestamp) ? "" : " · " + peek.Timestamp);
-            _root.Confirm(q, yes => { if (yes) RestoreSelf(); });
+            _restorePage = 0;
+            Vm.Open(_restore);
         }
 
-        private static void RestoreSelf()
+        private static void BuildRestoreScreen(VmBuilder b)
+        {
+            b.Header("Restore my character", 178f + 100f);
+            StatusLabel(b, -150f, flashOnly: true);
+
+            List<ClientStateBackup.CharacterBackupEntry> history = ClientStateBackup.ListLocalSelfBackupHistory();
+            if (history.Count == 0)
+            {
+                b.Label(Loc.T("No backup of your character yet"), 0f, 80f, TextAnchor.MiddleCenter, Vm.Grey, 560);
+                b.Back();
+                return;
+            }
+
+            int totalPages = (history.Count + RestoreRowsPerPage - 1) / RestoreRowsPerPage;
+            _restorePage = Mathf.Clamp(_restorePage, 0, Math.Max(0, totalPages - 1));
+            int start = _restorePage * RestoreRowsPerPage;
+            int end = Math.Min(history.Count, start + RestoreRowsPerPage);
+
+            float z = totalPages > 1 ? 110f : 100f;
+            float step = totalPages > 1 ? 38f : 42f;
+            for (int i = start; i < end; i++)
+            {
+                ClientStateBackup.CharacterBackupEntry entry = history[i];
+                ClientStateBackupData d = entry.Data;
+                int items = (d.InventoryItems?.Count ?? 0) + (d.HotbarItems?.Count ?? 0);
+                string tag = FormatBackupTag(entry.KindTag);
+                string ch = d.Chapter > 0 ? " · " + Loc.T("Ch") + d.Chapter : "";
+                string label = tag + ch + " · " + Vm.Vanilla("Day") + " " + d.Day
+                    + " · " + Loc.T("level") + " " + d.CurrentLevel
+                    + " · " + Loc.T("items") + " " + items;
+                b.Name(label, z);
+                b.Value(Loc.T("Restore"), z, () => ConfirmRestoreEntry(entry), Vm.ValueX + 95f);
+                z -= step;
+            }
+
+            if (totalPages > 1)
+            {
+                b.Name(Loc.T("Page") + " " + (_restorePage + 1) + "/" + totalPages, -118f);
+                b.Value(Loc.T("Next page"), -118f, () =>
+                {
+                    _restorePage = (_restorePage + 1) % totalPages;
+                    _restore.Rebuild();
+                });
+            }
+
+            b.Back();
+        }
+
+        private static string FormatBackupTag(string kindTag)
+        {
+            if (string.IsNullOrEmpty(kindTag))
+                return Loc.T("Backup");
+            if (kindTag == "Latest")
+                return Loc.T("Latest");
+            if (kindTag == "Backup")
+                return Loc.T("Backup");
+            if (kindTag.StartsWith("Pre-Ch", StringComparison.Ordinal))
+                return Loc.T("Pre-Ch") + kindTag.Substring("Pre-Ch".Length);
+            if (kindTag.StartsWith("Ch", StringComparison.Ordinal))
+                return Loc.T("Ch") + kindTag.Substring(2);
+            if (kindTag.StartsWith("Day ", StringComparison.Ordinal))
+                return Vm.Vanilla("Day") + kindTag.Substring(3);
+            return kindTag;
+        }
+
+        private static void ConfirmRestoreEntry(ClientStateBackup.CharacterBackupEntry entry)
+        {
+            if (entry?.Data == null)
+                return;
+            ClientStateBackupData peek = entry.Data;
+            int items = (peek.InventoryItems?.Count ?? 0) + (peek.HotbarItems?.Count ?? 0);
+            int skills = peek.Skills?.Count ?? 0;
+            string q = Loc.T("Put back your character from this backup?") + "\n"
+                + FormatBackupTag(entry.KindTag)
+                + (peek.Chapter > 0 ? " · " + Loc.T("Ch") + peek.Chapter : "")
+                + " · " + Vm.Vanilla("Day") + " " + peek.Day
+                + " · " + Loc.T("level") + " " + peek.CurrentLevel
+                + " · " + Loc.T("skills") + " " + skills
+                + " · " + Loc.T("items") + " " + items
+                + (string.IsNullOrEmpty(peek.Timestamp) ? "" : "\n" + peek.Timestamp);
+            VmScreen host = Vm.Current ?? _root;
+            host.Confirm(q, yes => { if (yes) RestoreSelfEntry(entry); });
+        }
+
+        private static void RestoreSelfEntry(ClientStateBackup.CharacterBackupEntry entry)
         {
             _peekBackupAt = 0f;
-            ClientStateBackupData data = ClientStateBackup.LoadLocalSelfBackupFile();
+            ClientStateBackupData data = entry?.Data ?? ClientStateBackup.LoadLocalSelfBackupFile();
             if (data == null || Player.Instance == null)
             {
                 MainMenuMultiplayerInject.Flash("No backup of your character yet");
@@ -1159,9 +1243,19 @@ namespace DWMPHorde
                 MainMenuMultiplayerInject.Flash(WrongSaveWarning.Format("campaign mismatch, empty, or stale backup — restore refused"));
                 return;
             }
+            // Promote the restored character as the active backup with a fresh timestamp and sync
+            // it to the host so the previous broken state cannot win on the next rejoin.
+            var net = Net;
+            if (net != null && net.IsConnected && net.Role == NetworkRole.Client)
+                net.SendClientStateBackup();
+            else
+                ClientStateBackup.SaveLocalSelfBackupFile(ClientStateBackup.SerializeToJson(ClientStateBackup.CollectBackupData()));
+
             MainMenuMultiplayerInject.Flash("Character restored");
             ModLog.Event(LogCat.Save,
-                "Applied local self-backup (before lvl=" + beforeLvl + " hp=" + beforeHp.ToString("F0") + ").");
+                "Applied character backup [" + (entry?.KindTag ?? "Latest") + "] (before lvl=" + beforeLvl
+                + " hp=" + beforeHp.ToString("F0") + ").");
+            _restore?.Rebuild();
         }
     }
 }

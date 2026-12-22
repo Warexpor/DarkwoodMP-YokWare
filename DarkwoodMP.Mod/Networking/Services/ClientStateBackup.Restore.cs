@@ -8,6 +8,15 @@ namespace DWMPHorde.Networking
     /// <summary>Apply a backup snapshot onto the local Player (stats, inv, skills, pose).</summary>
     public static partial class ClientStateBackup
     {
+        /// <summary>
+        /// False after a client enters a downloaded host world save (which loads the host's
+        /// Player from sav.dat) until this client's own character is restored or created fresh.
+        /// </summary>
+        internal static bool LoadedBodyOwnedByLocalPlayer { get; private set; } = true; // process-scoped: cleared on host-world enter, restored on own-character restore / fresh start / title
+
+        internal static void MarkLoadedBodyUnowned() => LoadedBodyOwnedByLocalPlayer = false;
+        internal static void MarkLoadedBodyOwned() => LoadedBodyOwnedByLocalPlayer = true;
+
         /// <returns>True when inv/skills/pose were applied; false on refuse/no-op.</returns>
         /// <param name="afterNightDeath">The snapshot is this night's death (an empty kit is its real state, not a wipe).</param>
         public static bool RestoreFromBackup(ClientStateBackupData data, bool afterNightDeath = false)
@@ -131,6 +140,7 @@ namespace DWMPHorde.Networking
 
             ModRuntime.LegacyInfo(
                 $"[ClientBackup] restored from backup — level={data.CurrentLevel} exp={data.Experience} skills={(data.Skills?.Count ?? 0)} pts={data.SkillPoints} inv={(data.InventoryItems?.Count ?? 0)} items pos=({data.PosX.ToString("F0")},{data.PosZ.ToString("F0")})");
+            MarkLoadedBodyOwned();
             return true;
         }
 

@@ -4,7 +4,7 @@ Host-authoritative co-op multiplayer mod for **Darkwood** (vanilla 1.4.2 and Reo
 
 | | |
 |---|---|
-| Product | YokWare Branch **0.9.41-RO** |
+| Product | YokWare Branch **0.9.42-RO** |
 | Wire | Horde protocol **94** |
 | Players | Up to 16 (`MaxPlayers`, default 8, host included) |
 | Transport | LAN (LiteNetLib) or Steam lobbies (SteamNetworkingSockets) |
@@ -41,7 +41,7 @@ Use one loader per Darkwood installation. Download the matching archive (`BepInE
 
 1. Install MelonLoader 0.7.x for Darkwood.
 2. Extract `Mods/DarkwoodMP.Mod.dll` and `UserLibs/LiteNetLib.dll` into your `Darkwood/` folder.
-3. Launch Darkwood. Under Wine/Proton, set Steam launch options to `WINEDLLOVERRIDES="version=n,b" %command%`.
+3. Launch Darkwood. Under Wine/Proton, set Steam launch options to `WINEDLLOVERRIDES="winhttp,version=n,b" %command%` (MelonLoader 0.7.4+ uses `winhttp.dll`; 0.7.0–0.7.3 used `version.dll`).
 
 Open **MULTIPLAYER** on the title screen to verify the installed version at the bottom of the menu.
 

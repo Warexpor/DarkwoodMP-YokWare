@@ -356,6 +356,12 @@ ever written inside a dream: such a save strands the player on the pad at the ne
   from the moment the client leaves. A returning player loads their latest
   character at their own spawn. A player without a backup starts fresh. The
   world remains on its normal save schedule.
+- Before overwriting a character backup, the previous snapshot is archived under
+  `character_history/` in the profile folder (per-chapter anchors, frozen pre-chapter
+  snapshots, the last 7 in-game days, and up to 8 rolling snapshots captured on first
+  session overwrite, every 5 minutes, or on a chapter/level/skill/item jump). Clients
+  can pick any archived backup from **Multiplayer > Restore my character** in the
+  pause menu; restoring promotes it to the active backup and syncs it to the host.
 - A client loading the host's checkpoint takes its morning state from the host
   after reconnecting. Loading a dawn save does not rerun the morning event on
   the joining copy.

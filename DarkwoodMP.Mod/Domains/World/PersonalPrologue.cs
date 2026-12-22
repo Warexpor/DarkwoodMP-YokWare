@@ -491,6 +491,7 @@ namespace DWMPHorde.Sync
             try
             {
                 ApplyChapterStart(p, wg);
+                ClientStateBackup.MarkLoadedBodyOwned();
                 Location home = wg != null && wg.playerBase != null ? wg.playerBase.GetComponent<Location>() : null;
                 if (home == null || home.playerSpawn == null)
                 {
@@ -784,6 +785,7 @@ namespace DWMPHorde.Sync
                         return false;
                     _joinerStage = JoinerStage.Arrived;
                     _freshCharacter = false;
+                    ClientStateBackup.MarkLoadedBodyOwned();
                     MarkKnown();
                     RestoreWorldFlags();
                     _journalToShare.Clear();
