@@ -33,6 +33,37 @@ public class CoopPolicyTests
             isClient, placementPending, loadedBodyOwned, chapterGeneratedLocally, inPrologue));
     }
 
+    [Theory]
+    // First overwrite in a session always archives the prior on-disk state.
+    [InlineData(true, false, false, false, 0, 0.1, true)]
+    // Chapter / level / skill / major item jump always archives immediately.
+    [InlineData(false, true, false, false, 0, 0.1, true)]
+    [InlineData(false, false, true, false, 0, 0.1, true)]
+    [InlineData(false, false, false, true, 0, 0.1, true)]
+    [InlineData(false, false, false, false, 5, 0.1, true)]
+    [InlineData(false, false, false, false, -7, 0.1, true)]
+    // Routine save within 5 minutes without major jump is throttled.
+    [InlineData(false, false, false, false, 2, 1.5, false)]
+    // Routine save at or past 5 minutes archives a new rolling snapshot.
+    [InlineData(false, false, false, false, 0, 5.0, true)]
+    public void ClientBackupHistoryPolicy_CapturesMilestonesAndMajorJumps(
+        bool firstInSession, bool chapterChanged, bool levelChanged, bool skillsChanged,
+        int itemDelta, double minutesSinceLast, bool expected)
+    {
+        Assert.Equal(expected, ClientBackupHistoryPolicy.ShouldWriteRollingSnapshot(
+            firstInSession, chapterChanged, levelChanged, skillsChanged, itemDelta, minutesSinceLast));
+    }
+
+    [Fact]
+    public void ClientBackupHistoryPolicy_PrunesOldestPastCap()
+    {
+        var files = new[] { "f5", "f4", "f3", "f2", "f1" };
+        var prune = ClientBackupHistoryPolicy.SelectFilesToPrune(files, 3);
+        Assert.Equal(new[] { "f2", "f1" }, prune);
+        Assert.Empty(ClientBackupHistoryPolicy.SelectFilesToPrune(files, 5));
+        Assert.Empty(ClientBackupHistoryPolicy.SelectFilesToPrune(files, 10));
+    }
+
     [Fact]
     public void MorningVisitor_GoesToTheFullestHideout_TieToTheHost()
     {

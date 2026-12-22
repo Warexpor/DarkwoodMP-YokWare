@@ -198,4 +198,51 @@ namespace DWMPHorde
                && !chapterGeneratedLocally
                && !inPrologue;
     }
+
+    /// <summary>
+    /// Tiered retention rules for archived character backups so repeated routine saves in a new
+    /// session or chapter can never evict pre-session, previous-day, or previous-chapter snapshots.
+    /// </summary>
+    public static class ClientBackupHistoryPolicy
+    {
+        public const int MaxDayAnchors = 7;
+        public const int MaxRollingSnapshots = 8;
+        public const double RollingSpacingMinutes = 5.0;
+        public const int MajorItemCountDelta = 5;
+
+        /// <summary>
+        /// True when the existing backup being overwritten should also be preserved as a
+        /// timestamped rolling snapshot (in addition to chapter and day anchors).
+        /// </summary>
+        public static bool ShouldWriteRollingSnapshot(
+            bool firstOverwriteInSession,
+            bool chapterChanged,
+            bool levelChanged,
+            bool skillsChanged,
+            int itemCountDelta,
+            double minutesSinceLastRolling)
+        {
+            if (firstOverwriteInSession || chapterChanged || levelChanged || skillsChanged)
+                return true;
+            if (System.Math.Abs(itemCountDelta) >= MajorItemCountDelta)
+                return true;
+            return minutesSinceLastRolling >= RollingSpacingMinutes;
+        }
+
+        /// <summary>
+        /// Given filenames sorted newest-first, returns the excess filenames past
+        /// <paramref name="maxKeep"/> that should be pruned.
+        /// </summary>
+        public static System.Collections.Generic.List<string> SelectFilesToPrune(
+            System.Collections.Generic.IReadOnlyList<string> newestFirst,
+            int maxKeep)
+        {
+            var prune = new System.Collections.Generic.List<string>();
+            if (newestFirst == null || maxKeep < 0 || newestFirst.Count <= maxKeep)
+                return prune;
+            for (int i = maxKeep; i < newestFirst.Count; i++)
+                prune.Add(newestFirst[i]);
+            return prune;
+        }
+    }
 }

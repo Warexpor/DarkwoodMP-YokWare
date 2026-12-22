@@ -374,6 +374,7 @@ namespace DWMPHorde.Networking
                     catch (Exception ex) { ModLog.Swallowed(ex); /* use path from GetBackupFilePathForPlayer */ }
                 }
 
+                ArchiveBeforeOverwrite(path, json, parsed);
                 CoopWorldCopyMeta.WriteAllTextAtomic(path, json);
                 InvalidateSelfPeek();
                 CampaignFiles.OnCharacterStored(path);
@@ -404,10 +405,11 @@ namespace DWMPHorde.Networking
         {
             try
             {
+                ClientStateBackupData incoming = null;
                 // Never clobber a good self file with an empty collect (title/load race).
                 try
                 {
-                    var incoming = DeserializeFromJson(json);
+                    incoming = DeserializeFromJson(json);
                     if (incoming != null && !HasMeaningfulProgress(incoming))
                     {
                         var existing = TryReadBackup(GetLocalSelfBackupPath())
@@ -426,16 +428,16 @@ namespace DWMPHorde.Networking
                 string path = GetLocalSelfBackupPath();
                 try
                 {
-                    var parsed = DeserializeFromJson(json);
-                    if (parsed != null && !string.IsNullOrEmpty(parsed.CampaignId))
+                    if (incoming != null && !string.IsNullOrEmpty(incoming.CampaignId))
                     {
-                        string c = SanitizeCampaignIdForPath(parsed.CampaignId);
+                        string c = SanitizeCampaignIdForPath(incoming.CampaignId);
                         if (!string.IsNullOrEmpty(c))
                             path = GetProfileBackupDirectory() + "/client_backup_self_" + c + ".json";
                     }
                 }
                 catch (Exception ex) { ModLog.Swallowed(ex); /* default path */ }
 
+                ArchiveBeforeOverwrite(path, json, incoming);
                 CoopWorldCopyMeta.WriteAllTextAtomic(path, json);
                 InvalidateSelfPeek();
                 ModRuntime.LegacyInfo($"[ClientBackup] saved local self → {path}");
