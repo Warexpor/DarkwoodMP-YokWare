@@ -19,6 +19,20 @@ public class CoopPolicyTests
         Assert.False(CoopPausePolicy.WorldPaused(hostInMenu: false, peers: 0, peersInMenu: 0));
     }
 
+    [Theory]
+    [InlineData(true, false, true, false, false, true)]
+    [InlineData(false, false, true, false, false, false)]
+    [InlineData(true, true, true, false, false, false)]
+    [InlineData(true, false, false, false, false, false)]
+    [InlineData(true, false, true, true, false, false)]
+    [InlineData(true, false, true, false, true, false)]
+    public void ClientBackupSavePolicy_RefusesUnownedBodyOrThrowawayLocalChapter(
+        bool isClient, bool placementPending, bool loadedBodyOwned, bool chapterGeneratedLocally, bool inPrologue, bool expected)
+    {
+        Assert.Equal(expected, ClientBackupSavePolicy.CanPersistClientCharacter(
+            isClient, placementPending, loadedBodyOwned, chapterGeneratedLocally, inPrologue));
+    }
+
     [Fact]
     public void MorningVisitor_GoesToTheFullestHideout_TieToTheHost()
     {

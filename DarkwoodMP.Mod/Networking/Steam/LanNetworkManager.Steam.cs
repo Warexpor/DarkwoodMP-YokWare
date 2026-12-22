@@ -293,9 +293,10 @@ namespace DWMPHorde.Networking
             _inviteWhenLobbyReady = false;
             // Half-applied patches would sync half the game: refuse to start a session.
             if (!ModRuntime.CanStartSession(out string patchBlock)) { StatusText = patchBlock; return; }
-            // The kept lobby is not an active transport (StopNetwork(keepSteamLobby) shut the
-            // sockets), so this StopNetwork leaves it alone.
-            StopNetwork();
+            // Chapter resume keeps the existing lobby open through teardown; calling StopNetwork()
+            // with keepSteamLobby=false calls SteamMatchmaking.LeaveLobby on the kept id even while
+            // inactive, destroying the lobby right before StartHost re-listens on it.
+            StopNetwork(keepSteamLobby: reuseLobbyId != 0);
             if (!ModRuntime.SteamworksAvailable)
             {
                 StopNetwork();

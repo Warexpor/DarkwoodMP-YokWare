@@ -233,6 +233,12 @@ namespace DWMPHorde.Networking
                 catch (Exception ex) { ModLog.Swallowed(ex); /* ignore */ }
                 _clientBackupRestoreCo = null;
             }
+            if (Patches.ClientChapterWorld.GeneratedLocally)
+            {
+                ModLog.Event(LogCat.Save,
+                    "[ClientBackup] defer restore wait — locally generated chapter awaits host world");
+                return;
+            }
             _clientBackupRestoreCo = _net.StartCoroutine(ClientBackupRestoreWaitRoutine());
         }
 
@@ -247,6 +253,8 @@ namespace DWMPHorde.Networking
                         yield break;
                     if (_receivedHostClientBackup)
                         yield break;
+                    if (Patches.ClientChapterWorld.GeneratedLocally || Patches.ChapterTransitionHelpers.ChapterShareExpected)
+                        yield break;
                     if (Player.Instance != null && !GameScreen.AtTitle && !Core.loadingGame)
                     {
                         // Nothing is coming from the host: the local file, now.
@@ -258,6 +266,8 @@ namespace DWMPHorde.Networking
                 }
 
                 if (_receivedHostClientBackup || _net.Role != NetworkRole.Client)
+                    yield break;
+                if (Patches.ClientChapterWorld.GeneratedLocally || Patches.ChapterTransitionHelpers.ChapterShareExpected)
                     yield break;
 
                 // The host's night-death character arrived before the player existed.

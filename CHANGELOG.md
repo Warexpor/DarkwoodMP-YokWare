@@ -3,8 +3,14 @@
 ## Versioning
 
 The current product line is `0.9.x`. The product version is
-**0.9.41-RO**. The current Horde wire protocol is **94**. Every install in a session
+**0.9.42-RO**. The current Horde wire protocol is **94**. Every install in a session
 needs the same DLL; the protocol is checked on join.
+
+## 0.9.42-RO — Fix Chapter 2 Steam lobby loss and client character overwrite with host's stats/inventory
+
+- **Fixed Steam host destroying its kept lobby on chapter transition:** `LanNetworkManager.StartHostSteam(reuseLobbyId)` called `StopNetwork()` with default `keepSteamLobby: false` right before re-listening on the kept lobby, causing `SteamCoopTransport.ShutdownInternal` to call `SteamMatchmaking.LeaveLobby` on the preserved lobby id even while inactive. Steam's local cache briefly reported the host as owner before the async leave destroyed the lobby, so returning clients hit `JoinLobby failed response=2` (`DoesntExist`) on every chapter transition. `StartHostSteam` now passes `keepSteamLobby: reuseLobbyId != 0`.
+- **Prevented clients from overwriting their own character backup with the host's character after entering a shared world or chapter:** after offline-loading the host's `sav.dat`, `Player.Instance` holds the host's level, skills, and inventory until the client's own backup is restored. Previously `ClientPlacementPending` was only armed after handshake, so a failed phase-3 reconnect (such as the dead Steam lobby above) or a throwaway locally generated Chapter 2 let `SaveNetHandlers.PersistOnLinkLoss` overwrite `client_backup_self` with the host's character at a newer timestamp — which then outscored/outdated the host's real backup for that client on the next rejoin. Added `ClientBackupSavePolicy` and `ClientStateBackup.LoadedBodyOwnedByLocalPlayer` (cleared in `ClientOfflineEnterCoroutine` after the prior chapter saves, restored on `RestoreFromBackup`, `PersonalPrologue` arrival, or return to title) so neither link-loss snapshots nor coordinated saves can persist an unowned host body or a throwaway local chapter, and deferred `BeginClientBackupRestoreWait` while `ClientChapterWorld.GeneratedLocally` awaits the host's generated world. Also parsed backup timestamps with `CultureInfo.InvariantCulture` first.
+- **MelonLoader 0.7.4 Wine/Proton launch option & build ref update:** updated `README.md` and `scripts/release/INSTALL-MelonLoader.txt` to `WINEDLLOVERRIDES="winhttp,version=n,b" %command%` (covering MelonLoader 0.7.4's new default `winhttp.dll` proxy alongside 0.7.0–0.7.3's `version.dll`) and updated `scripts/fetch-melonloader-refs.sh` to `v0.7.4`.
 
 ## 0.9.41-RO — Prevent corpses from hijacking live enemies or landing late swings
 

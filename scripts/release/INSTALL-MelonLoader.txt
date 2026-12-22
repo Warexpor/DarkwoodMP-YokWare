@@ -14,8 +14,8 @@ INSTALL
    Darkwood/Mods/DarkwoodMP.Mod.dll and Darkwood/UserLibs/LiteNetLib.dll.
 3. Launch Darkwood.
    - Under Proton/Wine (Linux, Steam Deck): set the Steam launch options to
-       WINEDLLOVERRIDES="version=n,b" %command%
-     or MelonLoader is skipped.
+       WINEDLLOVERRIDES="winhttp,version=n,b" %command%
+     or MelonLoader is skipped (0.7.4+ uses winhttp.dll; 0.7.0-0.7.3 used version.dll).
 4. Check: MULTIPLAYER under PLAY on the title screen shows "YokWare Branch {VERSION}"
    at the bottom.
 

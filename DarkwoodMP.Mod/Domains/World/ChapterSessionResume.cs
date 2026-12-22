@@ -184,6 +184,7 @@ namespace DWMPHorde.Sync
             if (string.Equals(scene.name, "Darkwood", System.StringComparison.OrdinalIgnoreCase))
             {
                 Patches.ClientChapterWorld.Reset();
+                ClientStateBackup.MarkLoadedBodyOwned();
                 NightmareCampaign.ClearPreferences();
             }
             if (!_pending) return;

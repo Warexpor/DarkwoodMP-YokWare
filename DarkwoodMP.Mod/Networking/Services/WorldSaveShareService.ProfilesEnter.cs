@@ -92,6 +92,12 @@ namespace DWMPHorde.Networking
                 ModLog.Error(LogCat.Save, "Join pipeline disconnect-before-load failed", ex);
             }
 
+            // About to load the host's sav.dat: the incoming Player belongs to the host until
+            // this client's own character is restored (or created fresh by PersonalPrologue).
+            // Must be set after StopNetwork above so a chapter transition still saves the
+            // previous chapter's real character before tearing down.
+            ClientStateBackup.MarkLoadedBodyUnowned();
+
             _clientApplying = false;
             yield return null;
 

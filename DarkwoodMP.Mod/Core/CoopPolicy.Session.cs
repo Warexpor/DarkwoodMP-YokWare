@@ -174,4 +174,28 @@ namespace DWMPHorde
             System.DateTime heldAt, System.DateTime localAt, bool hasLocal)
             => campaignMatches && hasProgress && (!hasLocal || heldAt > localAt);
     }
+
+    /// <summary>
+    /// Guards against persisting the host's character (loaded from sav.dat) as a client's own
+    /// backup before the client's real character is restored or created.
+    /// </summary>
+    public static class ClientBackupSavePolicy
+    {
+        /// <summary>
+        /// True only when the live Player on a client already belongs to this client (not the
+        /// host's body from a freshly loaded world share, not a throwaway locally generated
+        /// chapter map, not still waiting on restore, and not inside the prologue).
+        /// </summary>
+        public static bool CanPersistClientCharacter(
+            bool isClient,
+            bool placementPending,
+            bool loadedBodyOwnedByClient,
+            bool chapterGeneratedLocally,
+            bool inPrologue)
+            => isClient
+               && !placementPending
+               && loadedBodyOwnedByClient
+               && !chapterGeneratedLocally
+               && !inPrologue;
+    }
 }

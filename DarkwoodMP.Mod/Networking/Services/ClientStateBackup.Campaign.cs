@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using DWMPHorde.Sync;
 using UnityEngine;
 
@@ -169,7 +170,9 @@ namespace DWMPHorde.Networking
         {
             if (data == null || string.IsNullOrEmpty(data.Timestamp))
                 return DateTime.MinValue;
-            if (DateTime.TryParse(data.Timestamp, out DateTime dt))
+            if (DateTime.TryParse(data.Timestamp, CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime dt))
+                return dt;
+            if (DateTime.TryParse(data.Timestamp, out dt))
                 return dt;
             return DateTime.MinValue;
         }
