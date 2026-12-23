@@ -107,6 +107,25 @@ namespace DWMPHorde.Sync
                         // which fought
                         // DragSync and spammed NotifyBodyPushStarted (logs: 53 starts, thrash).
                         var netMgr = ModRuntime.Network;
+                        bool localHostDragging = false;
+                        try
+                        {
+                            Player lp = Player.Instance;
+                            localHostDragging = (lp != null && lp.dragging && lp.itemBeingDragged != null
+                                && lp.itemBeingDragged.gameObject == go)
+                                || (go.TryGetComponent(out Item dragItem) && dragItem.beingDragged)
+                                || (!string.IsNullOrEmpty(obj.Name) && ItemMovingSoundHelper.IsLocalPushOrDragOwner(obj.Name));
+                        }
+                        catch (Exception ex) { ModLog.Swallowed(ex); /* dismantled */ }
+                        if (localHostDragging)
+                        {
+                            RemoveObjectFromInterpolation(go);
+                            int localGid = go.GetInstanceID();
+                            _s.ClientKinematic.Remove(localGid);
+                            ReleaseKinematic(go.GetComponent<Rigidbody>());
+                            objSkipped++;
+                            continue;
+                        }
                         if (netMgr != null && !string.IsNullOrEmpty(obj.Name)
                             && (netMgr.PlayerInteractHandlers.DragClaims.ContainsKey(obj.Name)
                                 || netMgr.PlayerInteractHandlers.RemoteDragItemNames.Contains(obj.Name)))

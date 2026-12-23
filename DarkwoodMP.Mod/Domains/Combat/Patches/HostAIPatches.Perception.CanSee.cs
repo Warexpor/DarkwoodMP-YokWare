@@ -142,7 +142,7 @@ namespace DWMPHorde.Patches
                 return;
             }
 
-            bool assigns = !c.onlyAttackPlayer && (!c.veryHungry || !c.eating);
+            bool assignsPlayer = !c.veryHungry || !c.eating;
             Transform before = __state.Before;
             // Vanilla's top clears a dead target before its loop.
             if (before != null && PlayerTargetArbiter.IsPlayerBody(before))
@@ -153,12 +153,12 @@ namespace DWMPHorde.Patches
             }
 
             if (!c.dummy)
-                SenseStandIns(c, assigns);
+                SenseStandIns(c, assignsPlayer);
 
             Transform pick = PlayerTargetArbiter.Choose(c, before, switchWindow: false,
                 out PlayerTargetReason reason, out bool pickSensed);
             Transform after = c.target;
-            if (assigns && pick != null && after != pick && PlayerTargetArbiter.IsPlayerBody(after))
+            if (assignsPlayer && pick != null && after != pick && PlayerTargetArbiter.IsPlayerBody(after))
             {
                 if (after != before)
                     PlayerTargetArbiter.TraceHold(c, pick, after, "canSeeEnemy", reason);

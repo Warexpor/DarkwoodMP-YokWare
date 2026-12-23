@@ -406,6 +406,8 @@ namespace DWMPHorde.Patches
             if (ModRuntime.Network == null || !ModRuntime.Network.IsConnected) return;
             Inventory inv = ItemInventory(__instance);
             if (inv == null) return;
+            // Workbenches never show "(Searched)" in vanilla/RN.
+            if (ContainerSyncHelpers.IsWorkbenchInventory(inv)) return;
             // A personal pad's container (a solo dream's cupboard) is this player's alone.
             if (PersonalPads.Contains(inv.transform)) return;
             var net = ModRuntime.Network;

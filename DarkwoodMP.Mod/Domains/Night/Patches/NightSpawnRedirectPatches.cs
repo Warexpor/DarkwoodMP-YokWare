@@ -79,7 +79,28 @@ namespace DWMPHorde.Patches
         }
 
         private static readonly List<Body> _bodies = new List<Body>(4); // process-scoped: scratch, filled and emptied within one tick
+        private static readonly RaycastHit[] _wardHits = new RaycastHit[16]; // process-scoped: scratch for layer-4096 ward raycast
         private static readonly HashSet<int> _weakOvenWarned = new HashSet<int>(); // reset-in: Reset
+
+        /// <summary>
+        /// Checks whether <paramref name="pos"/> sits inside an active host-side shadowWard AreaEffect
+        /// using vanilla CharBase's downward layer-4096 raycast. Covers join/enter races where a
+        /// peer's PlayerEffectSync has not yet reported HasShadowWard.
+        /// </summary>
+        internal static bool IsPositionInActiveShadowWard(Vector3 pos)
+        {
+            int hits = Physics.RaycastNonAlloc(pos + new Vector3(0f, 2000f, 0f), Vector3.down, _wardHits, 3000f, 4096);
+            for (int i = 0; i < hits; i++)
+            {
+                Collider col = _wardHits[i].collider;
+                if (col == null)
+                    continue;
+                AreaEffect ae = col.GetComponent<AreaEffect>() ?? _wardHits[i].transform.GetComponent<AreaEffect>();
+                if (ae != null && ae.type == CharacterEffectType.shadowWard)
+                    return true;
+            }
+            return false;
+        }
         private static int _weakOvenWarnedDay = -1; // reset-in: Reset
 
         internal const string WeakOvenWarningMethod = "NightmareWeakOvenWarning";
@@ -233,7 +254,8 @@ namespace DWMPHorde.Patches
                 bool weakOven = IsWeakOvenOverride(
                     Ground.getGround(proxy.transform.position)?.isInside == true,
                     Location.getAtPos(proxy.transform.position, canBeSubLocation: true));
-                if (proxy.RemoteHasShadowWard && !weakOven) continue;
+                bool hasShadowWard = proxy.RemoteHasShadowWard || IsPositionInActiveShadowWard(proxy.transform.position);
+                if (hasShadowWard && !weakOven) continue;
                 if (weakOven && _weakOvenWarned.Add(proxy.PlayerId))
                 {
                     net.SendToPlayer(proxy.PlayerId, NetMessageType.PlayerSpecial,

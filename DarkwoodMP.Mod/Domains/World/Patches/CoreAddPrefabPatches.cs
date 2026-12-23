@@ -16,10 +16,16 @@ namespace DWMPHorde.Patches
     public static class CoreAddPrefabStringPatch
     {
         [HarmonyPriority(Priority.First)]
-        private static bool Prefix(string prefab, Vector3 position, Quaternion quaternion)
+        private static bool Prefix(string prefab, Vector3 position, ref Quaternion quaternion)
         {
             if (!GasolineTrailSpawnPatch.AllowSpawn(prefab, position))
                 return false;
+            // expObj_mushrooms_area_01 children are already authored at 90 deg X on an identity root.
+            // Reoccurring Nightmare spawns it at 90 deg X, lifting half the cluster above the player.
+            if (InstalledGame.IsNightmare
+                && string.Equals(prefab, "biomes/objects/exp_obj/expObj_mushrooms_area_01", System.StringComparison.OrdinalIgnoreCase)
+                && Mathf.Abs(Mathf.DeltaAngle(quaternion.eulerAngles.x, 90f)) < 5f)
+                quaternion = Quaternion.Euler(0f, quaternion.eulerAngles.y, 0f);
             return true;
         }
 

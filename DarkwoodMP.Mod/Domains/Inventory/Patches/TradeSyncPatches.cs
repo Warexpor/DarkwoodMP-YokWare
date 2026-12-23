@@ -541,8 +541,12 @@ namespace DWMPHorde.Patches
             {
                 inv.refreshReputation();
                 inv.refreshIcons();
+                RefreshOpenTradeSlots(inv);
                 if (dw.exchangeTrader != null)
+                {
                     dw.exchangeTrader.refreshIcons();
+                    RefreshOpenTradeSlots(dw.exchangeTrader);
+                }
             }
 
             ModRuntime.LegacyInfo(
@@ -562,6 +566,26 @@ namespace DWMPHorde.Patches
             DialogueWindow dw = Singleton<UI>.Instance != null ? Singleton<UI>.Instance.dialogueWindow : null;
             Player p = Player.Instance;
             return dw != null && dw.opened && dw.npc == npc && p != null && p.inShop && p.talkedToNPC == npc;
+        }
+
+        /// <summary>
+        /// Refreshes every open UI slot frame texture (<c>emptyInv</c> / <c>fullInv</c>) and item
+        /// state so slots populated or emptied by another player's trade show their proper frame.
+        /// </summary>
+        internal static void RefreshOpenTradeSlots(Inventory inv)
+        {
+            if (inv == null || inv.slots == null || !inv.open || inv.thisUI == null)
+                return;
+            for (int i = 0; i < inv.slots.Count; i++)
+            {
+                InvSlot slot = inv.slots[i];
+                if (slot == null)
+                    continue;
+                if (!InvItemClass.isNull(slot.invItem))
+                    slot.invItem.refresh();
+                if (slot.UIInvSlot != null)
+                    slot.switchTexture();
+            }
         }
 
         /// <summary>

@@ -461,10 +461,17 @@ namespace DWMPHorde.Networking
                 Item item = inv.GetComponent<Item>();
                 if (item != null)
                 {
-                    item.searched = true;
-                    Character c = inv.GetComponent<Character>();
-                    if (c != null)
-                        c.searched = true;
+                    if (Patches.ContainerSyncHelpers.IsWorkbenchInventory(inv))
+                    {
+                        item.searched = false;
+                    }
+                    else
+                    {
+                        item.searched = true;
+                        Character c = inv.GetComponent<Character>();
+                        if (c != null)
+                            c.searched = true;
+                    }
                 }
             }
         }

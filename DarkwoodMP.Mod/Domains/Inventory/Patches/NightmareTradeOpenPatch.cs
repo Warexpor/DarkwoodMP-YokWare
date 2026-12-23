@@ -129,7 +129,12 @@ namespace DWMPHorde.Patches
             DialogueWindow window = _pending;
             _pending = null;
             if (window.opened && !window.tweening && !NeedsStock(npc) && Player.Instance != null && !Player.Instance.inShop)
-                window.openTrade();
+            {
+                bool prevAllow = DialogMirror.AllowOwnerCaptureDuringApply;
+                DialogMirror.AllowOwnerCaptureDuringApply = true;
+                try { window.openTrade(); }
+                finally { DialogMirror.AllowOwnerCaptureDuringApply = prevAllow; }
+            }
         }
 
         private static bool InitializingStock() => _initializingStock;

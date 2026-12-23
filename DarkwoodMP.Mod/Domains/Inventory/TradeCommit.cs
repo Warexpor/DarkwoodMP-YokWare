@@ -250,6 +250,7 @@ namespace DWMPHorde.Patches
             {
                 stock.refreshReputation();
                 stock.refreshIcons();
+                TradeInventorySync.RefreshOpenTradeSlots(stock);
             }
 
             var after = TradeInventorySync.BuildMessage(npc);
@@ -462,8 +463,7 @@ namespace DWMPHorde.Patches
                 }
                 else
                 {
-                    slot.invItem = new InvItemClass(sale.Item) { amount = sale.Amount };
-                    slot.invItem.initialize(slot);
+                    slot.createItem(sale.Item, sale.Amount);
                 }
             }
         }
