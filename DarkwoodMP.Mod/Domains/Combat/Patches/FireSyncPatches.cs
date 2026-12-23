@@ -16,7 +16,7 @@ namespace DWMPHorde.Patches
 
             if (!NetGuard.Host(out var net)) return;
             if (effect.type != CharacterEffectType.burn && effect.type != CharacterEffectType.burnSpecial) return;
-            if (TraverseHack.ApplyingFromNetwork) return;
+            if (TraverseHack.ApplyingFromNetwork && (!HostApplyGuard.Active || TraverseHack.GetExplicitFlag())) return;
 
             Character c = __instance.GetComponent<Character>();
             if (c == null) return;
@@ -84,7 +84,7 @@ namespace DWMPHorde.Patches
         private static void Postfix(Burn __instance)
         {
             if (!NetGuard.Host(out var net)) return;
-            if (TraverseHack.ApplyingFromNetwork) return;
+            if (TraverseHack.ApplyingFromNetwork && (!HostApplyGuard.Active || TraverseHack.GetExplicitFlag())) return;
 
             Character c = __instance.GetComponent<Character>();
             if (c == null) return;

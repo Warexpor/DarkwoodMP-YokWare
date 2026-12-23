@@ -39,6 +39,14 @@ namespace DWMPHorde.Patches
             return true;
         }
 
+        internal static bool IsWorkbenchInventory(Inventory inv)
+        {
+            if (inv == null) return false;
+            return inv.isWorkbench || inv.workbench != null
+                || inv.GetComponent<Workbench>() != null
+                || inv.GetComponentInParent<Workbench>() != null;
+        }
+
         /// <summary>
         /// The slots a vanilla grant can land in: bag then hotbar
         /// (<c>Inventory.getAllItemsInPlayer</c> scans Inventory + Hotbar, and

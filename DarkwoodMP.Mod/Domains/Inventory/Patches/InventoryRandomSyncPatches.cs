@@ -137,7 +137,8 @@ namespace DWMPHorde.Patches
                 Slots = entries.ToArray(),
                 HasCapacity = true,
                 Capacity = capacity,
-                Searched = inv.GetComponent<Item>()?.searched == true,
+                Searched = !ContainerSyncHelpers.IsWorkbenchInventory(inv)
+                    && inv.GetComponent<Item>()?.searched == true,
                 SaveId = WorldQueryHelper.ContainerSaveId(inv)
             };
             return true;

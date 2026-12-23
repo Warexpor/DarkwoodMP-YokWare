@@ -144,7 +144,14 @@ namespace DWMPHorde.Networking
             // Shared world: mark container searched for everyone (hover text).
             // Check wasSearched captured before Commit, since Commit marks openItem.searched while
             // IsApplyingRemoteState suppresses ContainerSearchedPatch's broadcast.
-            if (openItem != null && !wasSearched)
+            // Workbenches never show "(Searched)" in vanilla/RN: leave searched false and self-heal.
+            bool isWorkbench = msg.WorkbenchStorage || Patches.ContainerSyncHelpers.IsWorkbenchInventory(inv);
+            if (isWorkbench)
+            {
+                if (openItem != null && openItem.searched)
+                    openItem.searched = false;
+            }
+            else if (openItem != null && !wasSearched)
             {
                 openItem.searched = true;
                 Character oc = inv.GetComponent<Character>();

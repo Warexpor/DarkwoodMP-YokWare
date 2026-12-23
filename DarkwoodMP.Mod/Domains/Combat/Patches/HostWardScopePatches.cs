@@ -82,7 +82,7 @@ namespace DWMPHorde.Patches
             RemotePlayerProxy proxy = body.GetComponent<RemotePlayerProxy>();
             if (proxy == null)
                 return;
-            if (c.afraidOfHideout && proxy.RemoteHasShadowWard)
+            if (c.afraidOfHideout && (proxy.RemoteHasShadowWard || HardNightPartySpawn.IsPositionInActiveShadowWard(body.position)))
             {
                 c.runAway(body.position);
                 c.wantToDespawn = true;

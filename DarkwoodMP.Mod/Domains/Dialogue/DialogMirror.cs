@@ -148,13 +148,15 @@ namespace DWMPHorde.Sync
 
         private static bool _ownerOpen; // reset-in: Reset
         private static bool _ownerDoneSent; // reset-in: Reset
+        internal static bool AllowOwnerCaptureDuringApply; // process-scoped: call-scoped, restored in finally
 
         /// <summary>This window is the local player's own conversation (not a replay, not a listener's view).</summary>
         internal static bool OwnerCapturing(DialogueWindow dw)
         {
             if (dw == null || dw.npc == null || SpectatorActive)
                 return false;
-            if (DialogHostApplyGuard.DialogueApplyActive || LanNetworkManager.IsApplyingRemoteState)
+            if (DialogHostApplyGuard.DialogueApplyActive
+                || (LanNetworkManager.IsApplyingRemoteState && !AllowOwnerCaptureDuringApply))
                 return false;
             return NetGuard.Connected(out _);
         }
@@ -598,6 +600,12 @@ namespace DWMPHorde.Sync
             NpcDialogueLock.HostTryGrant(net, s.Npc, next, fireEnterDialogue: false);
 
             var taken = new Session { Npc = s.Npc, Portrait = s.Portrait };
+            if (s.Screen.HasValue && s.Screen.Value.Kind == DialogMirrorMessage.KindTrade)
+            {
+                DialogMirrorMessage carried = s.Screen.Value;
+                carried.OwnerId = next;
+                taken.Screen = carried;
+            }
             foreach (int id in s.Listeners)
                 taken.Listeners.Add(id);
             _sessions[next] = taken;
@@ -839,6 +847,7 @@ namespace DWMPHorde.Sync
             _pendingSelect = -1;
             _pendingPortrait = -1;
             _portraitOverride = portrait;
+            _autoTradeDone = false;
             Run(OpenWhenIdle(dw));
         }
 
@@ -938,18 +947,27 @@ namespace DWMPHorde.Sync
             NpcDialogueLock.BeginLeaseRenewal(dw.npc);
             // In its own trade: that goes on (and whoever still listens opens theirs); closing it
             // shows its own options (vanilla closeTrade).
-            if (Player.Instance != null && Player.Instance.inShop)
+            bool prevAllow = AllowOwnerCaptureDuringApply;
+            AllowOwnerCaptureDuringApply = true;
+            try
             {
-                // Vanilla closeTrade only brings the options back: whatever the other player's
-                // last screen left behind (a line still written out, an item list, a talk marked
-                // as running) stayed under this player's own options when the trade closed.
-                ClearOtherPlayersScreen(dw);
-                dw.dialogue.gameObject.SetActive(false);
-                dw.showItems.gameObject.SetActive(false);
-                OwnerSimple(dw, DialogMirrorMessage.KindTrade);
-                return;
+                if (Player.Instance != null && Player.Instance.inShop)
+                {
+                    // Vanilla closeTrade only brings the options back: whatever the other player's
+                    // last screen left behind (a line still written out, an item list, a talk marked
+                    // as running) stayed under this player's own options when the trade closed.
+                    ClearOtherPlayersScreen(dw);
+                    dw.dialogue.gameObject.SetActive(false);
+                    dw.showItems.gameObject.SetActive(false);
+                    OwnerSimple(dw, DialogMirrorMessage.KindTrade);
+                    return;
+                }
+                ShowOwnOptions(dw);
             }
-            ShowOwnOptions(dw);
+            finally
+            {
+                AllowOwnerCaptureDuringApply = prevAllow;
+            }
         }
 
         private static void ClearOtherPlayersScreen(DialogueWindow dw)
@@ -1018,6 +1036,8 @@ namespace DWMPHorde.Sync
             }
             if (_pendingScreen.HasValue)
                 RenderPending(dw);
+            else if (dw.npc != null && dw.npc.trader && dw.npc.wantsToTrade)
+                RenderTradeChoice(dw);
         }
 
         private static void RenderPending(DialogueWindow dw)
@@ -1137,6 +1157,8 @@ namespace DWMPHorde.Sync
             }
             if (_pendingScreen.HasValue)
                 RenderPending(dw);
+            else if (dw.npc != null && dw.npc.trader && dw.npc.wantsToTrade)
+                RenderTradeChoice(dw);
         }
 
         private static GameObject Spawn(byte kind, DialogMirrorElement e, Transform parent)
@@ -1525,6 +1547,7 @@ namespace DWMPHorde.Sync
             SpectatorActive = false;
             _viewReady = false;
             _pendingScreen = null;
+            _autoTradeDone = false;
             if (was && sendLeave)
                 SendLeave();
         }

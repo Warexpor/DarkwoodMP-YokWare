@@ -559,9 +559,10 @@ namespace DWMPHorde.Networking
                 }
                 if (InstalledGame.IsNightmare && inv.TryGetComponent(out Item inspected))
                 {
-                    inspected.searched = msg.Searched;
+                    bool searched = !Patches.ContainerSyncHelpers.IsWorkbenchInventory(inv) && msg.Searched;
+                    inspected.searched = searched;
                     if (inspected.TryGetComponent(out Character inspectedChar))
-                        inspectedChar.searched = msg.Searched;
+                        inspectedChar.searched = searched;
                 }
             }
 
