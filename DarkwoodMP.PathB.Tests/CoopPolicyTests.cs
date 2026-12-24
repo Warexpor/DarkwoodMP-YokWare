@@ -534,6 +534,30 @@ public class CoopPolicyTests
     }
 
     [Fact]
+    public void WorldPresence_UndergroundPadFallback_OnlyWhenLocalInsideActiveUndergroundPadSlot()
+    {
+        Assert.True(CoopWorldPresencePolicy.ShouldFallbackToUndergroundPad(
+            hasResolvedBigLocation: false,
+            isLocalPlayerWhereAmI: true,
+            isDreaming: false,
+            playerInOutsideLocation: true,
+            outsideLoading: false,
+            outsideReturningToWorld: false,
+            hasActiveUndergroundPad: true,
+            withinPadSlot: true));
+
+        // Each guard independently blocks the fallback.
+        Assert.False(CoopWorldPresencePolicy.ShouldFallbackToUndergroundPad(true, true, false, true, false, false, true, true));
+        Assert.False(CoopWorldPresencePolicy.ShouldFallbackToUndergroundPad(false, false, false, true, false, false, true, true));
+        Assert.False(CoopWorldPresencePolicy.ShouldFallbackToUndergroundPad(false, true, true, true, false, false, true, true));
+        Assert.False(CoopWorldPresencePolicy.ShouldFallbackToUndergroundPad(false, true, false, false, false, false, true, true));
+        Assert.False(CoopWorldPresencePolicy.ShouldFallbackToUndergroundPad(false, true, false, true, true, false, true, true));
+        Assert.False(CoopWorldPresencePolicy.ShouldFallbackToUndergroundPad(false, true, false, true, false, true, true, true));
+        Assert.False(CoopWorldPresencePolicy.ShouldFallbackToUndergroundPad(false, true, false, true, false, false, false, true));
+        Assert.False(CoopWorldPresencePolicy.ShouldFallbackToUndergroundPad(false, true, false, true, false, false, true, false));
+    }
+
+    [Fact]
     public void NightDeath_SessionRemoteCount_UsesMaxOfProxyAndHandshake()
     {
         Assert.Equal(2, NightDeathPolicy.SessionRemoteCount(proxyCount: 1, handshakedRemoteCount: 2));

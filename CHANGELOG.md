@@ -3,8 +3,12 @@
 ## Versioning
 
 The current product line is `0.9.x`. The product version is
-**0.9.44-RO**. The current Horde wire protocol is **94**. Every install in a session
+**0.9.45-RO**. The current Horde wire protocol is **94**. Every install in a session
 needs the same DLL; the protocol is checked on join.
+
+## 0.9.45-RO — Underground pad ambient & forest-noise leak fix
+
+- **Fixed daytime ambient light flooding underground tunnel edges (and overworld forest noises playing underground) while a teammate stays on the overworld:** several vanilla underground outside-location scenes (notably `outside_bunker_underground_02`, whose root `Location` `BoxCollider` spans only `X [-2750, +2750]` while the west collapsed rubble sits at `-3504..-3822` and its ambient mask ends at `-3000`) let a player walk outside the root trigger box, causing `WhereAmI.checkWhereAmI` to clear `location` and `bigLocation` to `null`. Solo Darkwood hides this because entering an outside location pauses the game clock; in co-op, a teammate up on the overworld keeps the shared clock ticking, so `Controller.updateAmbientLight` saw `bigLocation == null` and flooded unmasked tunnel areas (including behind the rubble) with daytime ambient light until the player stepped back east, while `RandomWorldSounds` fired overworld forest noises underground. Added `UndergroundPadBigLocationPatch` (backed by `CoopWorldPresencePolicy.ShouldFallbackToUndergroundPad`) on `WhereAmI.bigLocation` to fall back to the active underground outside-location pad whenever the local player is still inside its pad slot, not dreaming, and not loading/returning to the world.
 
 ## 0.9.44-RO — Torch burn sync, blank trader menu, trader slot backgrounds, Workbench hover label, Black Chomper targeting, Supernature mushroom layering, wardrobe drag guard & Floor Gore ward check
 
