@@ -136,6 +136,31 @@ namespace DWMPHorde
                 return name.Substring(0, name.Length - 5);
             return name;
         }
+
+        /// <summary>
+        /// True when <c>WhereAmI.bigLocation</c> returned null (player walked past a cramped
+        /// underground pad's BoxCollider, e.g. the west rubble of <c>outside_bunker_underground_02</c>)
+        /// and should fall back to the active underground outside-location pad so daytime ambient,
+        /// overworld stingers, and walkie underground rules stay accurate while a co-op teammate
+        /// keeps the shared clock ticking on the overworld.
+        /// </summary>
+        public static bool ShouldFallbackToUndergroundPad(
+            bool hasResolvedBigLocation,
+            bool isLocalPlayerWhereAmI,
+            bool isDreaming,
+            bool playerInOutsideLocation,
+            bool outsideLoading,
+            bool outsideReturningToWorld,
+            bool hasActiveUndergroundPad,
+            bool withinPadSlot)
+            => !hasResolvedBigLocation
+               && isLocalPlayerWhereAmI
+               && !isDreaming
+               && playerInOutsideLocation
+               && !outsideLoading
+               && !outsideReturningToWorld
+               && hasActiveUndergroundPad
+               && withinPadSlot;
     }
 
     /// <summary>
